@@ -216,7 +216,7 @@ function CreateExpandSession({
           <motion.div
             className="absolute inset-0"
             animate={{ opacity: phase === "expand" ? 0 : 1 }}
-            transition={{ duration: 0.28, delay: phase === "expand" ? 0.22 : 0, ease: EASE_OUT }}
+            transition={{ duration: 0.16, ease: EASE_OUT }}
           >
             <PlusMark />
           </motion.div>
