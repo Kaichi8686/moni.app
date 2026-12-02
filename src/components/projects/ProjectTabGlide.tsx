@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { buildRoadmapTemplateRows, PROJECT_LINE_META, projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
 import { ActiveProjectCard } from "@/components/home/ActiveProjectCard";
 import { ProjectCubeCarousel } from "@/components/projects/ProjectCubeCarousel";
+import { CreateProjectExpandOverlay } from "@/components/projects/CreateProjectExpandOverlay";
 import { pickDefaultProjectPhoto } from "@/lib/projects/defaultProjectPhotos";
 import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
 import { ensureOwnerMembership } from "@/lib/projects/ensureOwnerMembership";
@@ -17,6 +18,10 @@ import {
   readRecentProjectIds,
   rememberLastProject,
 } from "@/lib/workspace/lastProject";
+import {
+  originFromElement,
+  type CreateExpandOrigin,
+} from "@/lib/projects/createExpandOrigin";
 
 export type AppFeatureKey = "projects" | "articles" | "mentor" | "discovery" | "chat" | "account";
 
@@ -154,11 +159,36 @@ export function ProjectTabGlide({
   const [err, setErr] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(startCreate);
+  const [createOrigin, setCreateOrigin] = useState<CreateExpandOrigin | null>(null);
+  const [createSkipExpand, setCreateSkipExpand] = useState(startCreate);
+  const createOpenLockRef = useRef(false);
+  const gridCreateBtnRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (startCreate) setCreateOpen(true);
+    if (startCreate) {
+      setCreateSkipExpand(true);
+      setCreateOrigin(null);
+      setCreateOpen(true);
+    }
   }, [startCreate]);
+
+  const openCreate = useCallback((origin?: CreateExpandOrigin, skipExpand = false) => {
+    if (createOpenLockRef.current || createOpen) return;
+    createOpenLockRef.current = true;
+    setCreateSkipExpand(skipExpand);
+    setCreateOrigin(origin ?? null);
+    setCreateOpen(true);
+    window.setTimeout(() => {
+      createOpenLockRef.current = false;
+    }, 800);
+  }, [createOpen]);
+
+  const closeCreate = useCallback(() => {
+    setCreateOpen(false);
+    setCreateOrigin(null);
+    setCreateSkipExpand(false);
+  }, []);
 
   useEffect(() => {
     const syncRecent = () => setRecentIds(readRecentProjectIds());
@@ -407,7 +437,7 @@ export function ProjectTabGlide({
     } catch (e) {
       console.warn("[projects] project group conversation seed skipped:", e);
     }
-    setCreateOpen(false);
+    closeCreate();
     setForm({
       name: "",
       business_type: "software",
@@ -517,7 +547,7 @@ export function ProjectTabGlide({
                 currentUserId={currentUserId}
                 joinedIds={joinedIds}
                 loading={loading}
-                onCreate={() => setCreateOpen(true)}
+                onCreate={(origin) => openCreate(origin)}
               />
             </div>
           ) : (
@@ -525,9 +555,10 @@ export function ProjectTabGlide({
               {loading ? <p className="text-sm text-zinc-500">読み込み中…</p> : null}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 <button
+                  ref={gridCreateBtnRef}
                   type="button"
-                  onClick={() => setCreateOpen(true)}
-                  className="group flex flex-col overflow-hidden rounded-2xl border-2 border-dashed border-zinc-200 bg-zinc-50/80 transition hover:border-zinc-300 hover:bg-zinc-100/80"
+                  onClick={() => openCreate(originFromElement(gridCreateBtnRef.current))}
+                  className="group flex flex-col overflow-hidden rounded-2xl border-2 border-dashed border-zinc-200 bg-zinc-50/80 transition hover:border-zinc-300 hover:bg-zinc-100/80 active:scale-[0.97]"
                 >
                   <div className="flex aspect-[4/3] w-full items-center justify-center bg-zinc-100/90">
                     <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-900 text-2xl font-light text-white shadow-sm transition group-hover:scale-105">
@@ -601,104 +632,101 @@ export function ProjectTabGlide({
         </div>
       </div>
 
-      {createOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={() => setCreateOpen(false)}>
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-zinc-200 bg-white p-4 shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold">新規プロジェクト</h3>
-              <button type="button" className="text-sm text-zinc-500" onClick={() => setCreateOpen(false)}>閉じる</button>
+      <CreateProjectExpandOverlay
+        open={createOpen}
+        origin={createOrigin}
+        skipExpand={createSkipExpand}
+        onClose={closeCreate}
+      >
+        <div className="mt-3 space-y-2">
+          <input
+            className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
+            placeholder="名前 *"
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          />
+          <p className="text-[11px] leading-relaxed text-zinc-500">
+            きっかけやゴールは、作成後の概要画面で最初に入力できます。
+          </p>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-zinc-700">プロジェクトの系統</p>
+            <p className="text-[11px] leading-relaxed text-zinc-500">
+              ロードマップのテンプレートが変わります。途中から変更もできます。
+            </p>
+            <div className="grid gap-2">
+              {(["software", "maker", "social"] as const).map((bt) => {
+                const meta = PROJECT_LINE_META[bt];
+                const selected = form.business_type === bt;
+                return (
+                  <button
+                    key={bt}
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, business_type: bt }))}
+                    className={`flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
+                      selected
+                        ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500"
+                        : "border-zinc-200 bg-white hover:border-zinc-300"
+                    }`}
+                  >
+                    <span className="text-xl leading-none" aria-hidden>
+                      {meta.emoji}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-zinc-900">{meta.shortLabel}</span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-zinc-500">{meta.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <div className="mt-3 space-y-2">
+          </div>
+          <select
+            className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
+            value={form.visibility}
+            onChange={(e) => setForm((f) => ({ ...f, visibility: e.target.value as "public" | "private" }))}
+          >
+            <option value="public">公開</option>
+            <option value="private">非公開</option>
+          </select>
+          <button
+            type="button"
+            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-left text-xs font-semibold text-zinc-600"
+            onClick={() => setShowAdvancedFields((prev) => !prev)}
+          >
+            {showAdvancedFields ? "詳細設定を閉じる" : "詳細設定（任意）を開く"}
+          </button>
+          {showAdvancedFields ? (
+            <div className="space-y-2 rounded-xl border border-zinc-100 bg-zinc-50 p-2">
               <input
                 className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                placeholder="名前 *"
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                placeholder="カテゴリ（任意）"
+                value={form.category}
+                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
               />
-              <p className="text-[11px] leading-relaxed text-zinc-500">
-                きっかけやゴールは、作成後の概要画面で最初に入力できます。
-              </p>
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-zinc-700">プロジェクトの系統</p>
-                <p className="text-[11px] leading-relaxed text-zinc-500">
-                  ロードマップのテンプレートが変わります。途中から変更もできます。
-                </p>
-                <div className="grid gap-2">
-                  {(["software", "maker", "social"] as const).map((bt) => {
-                    const meta = PROJECT_LINE_META[bt];
-                    const selected = form.business_type === bt;
-                    return (
-                      <button
-                        key={bt}
-                        type="button"
-                        onClick={() => setForm((f) => ({ ...f, business_type: bt }))}
-                        className={`flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
-                          selected
-                            ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500"
-                            : "border-zinc-200 bg-white hover:border-zinc-300"
-                        }`}
-                      >
-                        <span className="text-xl leading-none" aria-hidden>
-                          {meta.emoji}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold text-zinc-900">{meta.shortLabel}</span>
-                          <span className="mt-0.5 block text-[11px] leading-snug text-zinc-500">{meta.description}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <select
+              <input
                 className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                value={form.visibility}
-                onChange={(e) => setForm((f) => ({ ...f, visibility: e.target.value as "public" | "private" }))}
-              >
-                <option value="public">公開</option>
-                <option value="private">非公開</option>
-              </select>
-              <button
-                type="button"
-                className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-left text-xs font-semibold text-zinc-600"
-                onClick={() => setShowAdvancedFields((prev) => !prev)}
-              >
-                {showAdvancedFields ? "詳細設定を閉じる" : "詳細設定（任意）を開く"}
-              </button>
-              {showAdvancedFields ? (
-                <div className="space-y-2 rounded-xl border border-zinc-100 bg-zinc-50 p-2">
-                  <input
-                    className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                    placeholder="カテゴリ（任意）"
-                    value={form.category}
-                    onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-                  />
-                  <input
-                    className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                    placeholder="タグ（任意・カンマ区切り）"
-                    value={form.tags}
-                    onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-                  />
-                  <input
-                    className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                    placeholder="サムネURL（任意）"
-                    value={form.thumbnail_url}
-                    onChange={(e) => setForm((f) => ({ ...f, thumbnail_url: e.target.value }))}
-                  />
-                </div>
-              ) : null}
+                placeholder="タグ（任意・カンマ区切り）"
+                value={form.tags}
+                onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
+              />
+              <input
+                className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
+                placeholder="サムネURL（任意）"
+                value={form.thumbnail_url}
+                onChange={(e) => setForm((f) => ({ ...f, thumbnail_url: e.target.value }))}
+              />
             </div>
-            <button
-              type="button"
-              disabled={busy || !form.name.trim()}
-              className="mt-4 w-full min-h-[44px] rounded-xl bg-zinc-900 text-sm font-semibold text-white disabled:opacity-50"
-              onClick={() => void onCreate()}
-            >
-              {busy ? "作成中…" : "作成して開く"}
-            </button>
-          </div>
+          ) : null}
         </div>
-      ) : null}
+        <button
+          type="button"
+          disabled={busy || !form.name.trim()}
+          className="mt-4 w-full min-h-[44px] rounded-xl bg-zinc-900 text-sm font-semibold text-white disabled:opacity-50"
+          onClick={() => void onCreate()}
+        >
+          {busy ? "作成中…" : "作成して開く"}
+        </button>
+      </CreateProjectExpandOverlay>
 
     </div>
   );
