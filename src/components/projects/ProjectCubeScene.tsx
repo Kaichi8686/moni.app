@@ -12,6 +12,7 @@ import { projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
 import { projectHashIndex } from "@/lib/projects/projectCardVisual";
 import { rememberLastProject } from "@/lib/workspace/lastProject";
+import type { CreateExpandOrigin } from "@/lib/projects/createExpandOrigin";
 
 /** Active cube Y rotation per frame (~60fps). Kept slow so faces stay readable. */
 const ACTIVE_SPIN_PER_FRAME = 0.003;
@@ -34,7 +35,7 @@ type Props = {
   projects: ProjectRow[];
   currentUserId: string | null;
   joinedIds: Set<string>;
-  onCreate: () => void;
+  onCreate: (origin?: CreateExpandOrigin) => void;
   loading?: boolean;
 };
 
@@ -292,6 +293,29 @@ function useFaceMaterials(tex: THREE.CanvasTexture, hasPhoto: boolean) {
   return materials;
 }
 
+function measureCubeOrigin(
+  group: THREE.Object3D,
+  camera: THREE.Camera,
+  canvas: HTMLCanvasElement,
+): CreateExpandOrigin {
+  const rect = canvas.getBoundingClientRect();
+  const world = new THREE.Vector3();
+  group.getWorldPosition(world);
+
+  const center = world.clone().project(camera);
+  const x = (center.x * 0.5 + 0.5) * rect.width + rect.left;
+  const y = (-center.y * 0.5 + 0.5) * rect.height + rect.top;
+
+  // Project a point one cube-half to the right in camera space for pixel size.
+  const edge = world.clone();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(CUBE_SIZE * 0.5);
+  edge.add(right).project(camera);
+  const edgeX = (edge.x * 0.5 + 0.5) * rect.width + rect.left;
+  const size = Math.max(72, Math.min(Math.abs(edgeX - x) * 2.05, Math.min(rect.width, rect.height) * 0.55));
+
+  return { x, y, size: Math.round(size) };
+}
+
 function ProjectCubeMesh({
   item,
   active,
@@ -303,10 +327,11 @@ function ProjectCubeMesh({
   active: boolean;
   side: -1 | 0 | 1;
   phase: number;
-  onOpen: () => void;
+  onOpen: (origin?: CreateExpandOrigin) => void;
 }) {
   const group = useRef<THREE.Group>(null);
   const meshRef = useRef<THREE.Mesh>(null);
+  const { camera, gl } = useThree();
   const tex = useFaceTexture(item);
   const hasPhoto = itemHasPhoto(item);
   const materials = useFaceMaterials(tex, hasPhoto);
@@ -394,6 +419,10 @@ function ProjectCubeMesh({
   function handleClick(e: ThreeEvent<MouseEvent>) {
     e.stopPropagation();
     if (!active) return;
+    if (item.kind === "create" && group.current) {
+      onOpen(measureCubeOrigin(group.current, camera, gl.domElement));
+      return;
+    }
     onOpen();
   }
 
@@ -425,7 +454,7 @@ function SceneCubes({
 }: {
   items: CubeItem[];
   safeIndex: number;
-  onOpenIndex: (index: number) => void;
+  onOpenIndex: (index: number, origin?: CreateExpandOrigin) => void;
 }) {
   const visible = useMemo(() => {
     const count = items.length;
@@ -454,7 +483,7 @@ function SceneCubes({
           active={side === 0}
           side={side}
           phase={index * 1.7}
-          onOpen={() => onOpenIndex(index)}
+          onOpen={(origin) => onOpenIndex(index, origin)}
         />
       ))}
 
@@ -515,7 +544,7 @@ export function ProjectCubeCarousel({
   const prev = () => setActiveIndex((i) => (count === 0 ? i : (i - 1 + count) % count));
   const next = () => setActiveIndex((i) => (count === 0 ? i : (i + 1) % count));
 
-  function openIndex(index: number) {
+  function openIndex(index: number, origin?: CreateExpandOrigin) {
     if (pressLockRef.current) return;
     const item = items[index];
     if (!item) return;
@@ -526,9 +555,12 @@ export function ProjectCubeCarousel({
         openProjectCluster();
         router.push(`/projects/${item.project.id}/overview`);
       } else {
-        onCreate();
+        onCreate(origin);
       }
-      pressLockRef.current = false;
+      // Keep lock a bit longer for create expand so double-taps cannot stack.
+      window.setTimeout(() => {
+        pressLockRef.current = false;
+      }, item.kind === "create" ? 700 : 0);
     }, 80);
   }
 

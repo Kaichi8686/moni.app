@@ -2,12 +2,13 @@
 
 import dynamic from "next/dynamic";
 import type { ProjectRow } from "@/lib/projects/types";
+import type { CreateExpandOrigin } from "@/lib/projects/createExpandOrigin";
 
 type Props = {
   projects: ProjectRow[];
   currentUserId: string | null;
   joinedIds: Set<string>;
-  onCreate: () => void;
+  onCreate: (origin?: CreateExpandOrigin) => void;
   loading?: boolean;
 };
 
