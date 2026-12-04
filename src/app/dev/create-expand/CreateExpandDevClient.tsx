@@ -17,6 +17,9 @@ export function CreateExpandDevClient() {
   return (
     <div className="projects-soft-lilac-bg flex min-h-[100dvh] flex-col items-center justify-center gap-6 p-6">
       <p className="text-sm font-medium text-zinc-600">新規プロジェクト拡大アニメーション（プレビュー）</p>
+      <p className="max-w-xs text-center text-xs text-zinc-500">
+        本番ホームでは 3D キューブが起点です。ここはアニメ確認用の平面プロキシです。
+      </p>
       <button
         ref={boxRef}
         type="button"
@@ -40,12 +43,12 @@ export function CreateExpandDevClient() {
           />
         </svg>
       </button>
-      <p className="text-xs text-zinc-500">オレンジのプラスボックスをタップ</p>
+      <p className="text-xs text-zinc-500">オレンジのプラスをタップ → 画面全体が作成ページへ</p>
 
       <CreateProjectExpandOverlay open={open} origin={origin} onClose={() => setOpen(false)}>
-        <div className="mt-3 space-y-2">
+        <div className="space-y-2">
           <input
-            className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm"
             placeholder="名前 *"
             value={name}
             onChange={(e) => setName(e.target.value)}

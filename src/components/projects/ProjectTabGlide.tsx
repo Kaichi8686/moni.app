@@ -638,9 +638,9 @@ export function ProjectTabGlide({
         skipExpand={createSkipExpand}
         onClose={closeCreate}
       >
-        <div className="mt-3 space-y-2">
+        <div className="space-y-2">
           <input
-            className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm"
             placeholder="名前 *"
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}

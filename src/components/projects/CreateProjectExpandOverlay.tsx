@@ -31,8 +31,8 @@ function prefersReducedMotionNow() {
 }
 
 /**
- * Duolingo-style expand: orange plus box grows into a full-screen wash, then
- * the create sheet settles on top. Children keep existing create/save UI.
+ * Duolingo-style expand: the orange create cube grows into a full-screen
+ * create page (not a bottom sheet). Form fields are passed as children.
  */
 export function CreateProjectExpandOverlay({
   open,
@@ -73,7 +73,6 @@ function CreateExpandSession({
   const skipMorph = Boolean(reduce || skipExpand);
 
   const [phase, setPhase] = useState<Phase>(() => (skipMorph ? "form" : "press"));
-  /** During close: lift dim first, then shrink — avoids a bright flash. */
   const [closeShrink, setCloseShrink] = useState(false);
   const [liveOrigin] = useState<CreateExpandOrigin>(() => origin ?? defaultCreateOrigin());
   const closingRef = useRef(false);
@@ -127,19 +126,19 @@ function CreateExpandSession({
 
   useEffect(() => {
     if (phase !== "closing" || skipMorph) return;
-    const t = window.setTimeout(() => setCloseShrink(true), 180);
+    const t = window.setTimeout(() => setCloseShrink(true), 220);
     return () => window.clearTimeout(t);
   }, [phase, skipMorph]);
 
   const coverScale = coverScaleForOrigin(liveOrigin);
   const showMorphCube = !skipMorph && (phase === "press" || phase === "expand");
-  const showFullBleed =
+  const showFullBleedOrange =
     !skipMorph && (phase === "expand" || phase === "form" || (phase === "closing" && !closeShrink));
-  const sheetVisible = phase === "form" || skipMorph || (phase === "closing" && !closeShrink);
+  const pageVisible = phase === "form" || skipMorph || (phase === "closing" && !closeShrink);
 
   return (
     <motion.div
-      className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-[60]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-project-title"
@@ -147,43 +146,7 @@ function CreateExpandSession({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.2 } }}
     >
-      {/* Home veil — strengthens only after the orange has covered the screen */}
-      <motion.button
-        type="button"
-        aria-label="閉じる"
-        className="absolute inset-0 bg-zinc-950"
-        initial={{ opacity: skipMorph ? 0.5 : 0 }}
-        animate={{
-          opacity:
-            skipMorph || phase === "form"
-              ? 0.5
-              : phase === "closing"
-                ? 0
-                : 0,
-        }}
-        transition={{ duration: 0.35, ease: EASE_OUT }}
-        onClick={requestClose}
-      />
-
-      {/* Full-bleed orange that the scaled cube hands off into (stays until shrink starts) */}
-      {showFullBleed ? (
-        <motion.div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 z-[1]"
-          style={{
-            background: `radial-gradient(circle at 50% 38%, #ff8a63 0%, ${CREATE_CUBE_COLOR} 48%, #d9431c 100%)`,
-          }}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{
-            duration: 0.22,
-            delay: phase === "expand" ? 0.28 : 0,
-            ease: EASE_OUT,
-          }}
-        />
-      ) : null}
-
-      {/* Growing cube proxy (source of the morph) */}
+      {/* Growing cube proxy */}
       {showMorphCube ? (
         <motion.div
           aria-hidden
@@ -202,11 +165,7 @@ function CreateExpandSession({
             backfaceVisibility: "hidden",
           }}
           initial={{ scale: 0.88, opacity: 1 }}
-          animate={
-            phase === "press"
-              ? { scale: 1, opacity: 1 }
-              : { scale: coverScale, opacity: 1 }
-          }
+          animate={phase === "press" ? { scale: 1, opacity: 1 } : { scale: coverScale, opacity: 1 }}
           transition={
             phase === "press"
               ? { type: "spring", stiffness: 540, damping: 30, mass: 0.65 }
@@ -223,7 +182,25 @@ function CreateExpandSession({
         </motion.div>
       ) : null}
 
-      {/* Closing shrink — starts after dim lifts so brightness stays continuous */}
+      {/* Full-bleed orange handoff layer */}
+      {showFullBleedOrange ? (
+        <motion.div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-[1]"
+          style={{
+            background: `radial-gradient(circle at 50% 38%, #ff8a63 0%, ${CREATE_CUBE_COLOR} 48%, #d9431c 100%)`,
+          }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{
+            duration: 0.22,
+            delay: phase === "expand" ? 0.28 : 0,
+            ease: EASE_OUT,
+          }}
+        />
+      ) : null}
+
+      {/* Closing shrink back to the cube origin */}
       {!skipMorph && phase === "closing" && closeShrink ? (
         <motion.div
           aria-hidden
@@ -248,100 +225,119 @@ function CreateExpandSession({
         />
       ) : null}
 
+      {/* Full-screen create page — replaces the whole viewport */}
       <AnimatePresence>
-        {sheetVisible ? (
+        {pageVisible ? (
           <motion.div
-            key="create-sheet"
-            className="relative z-[3] flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-[1.35rem] border border-white/40 bg-white shadow-2xl sm:rounded-2xl"
-            initial={skipMorph ? { opacity: 0, y: 20 } : { opacity: 0, y: 40, scale: 0.97 }}
+            key="create-page"
+            className="absolute inset-0 z-[3] flex flex-col bg-[#fff8f5]"
+            initial={
+              skipMorph
+                ? { opacity: 0 }
+                : { opacity: 0, backgroundColor: CREATE_CUBE_COLOR }
+            }
             animate={
               phase === "closing"
-                ? { opacity: 0, y: 24, scale: 0.98 }
-                : { opacity: 1, y: 0, scale: 1 }
+                ? { opacity: 0, backgroundColor: CREATE_CUBE_COLOR }
+                : { opacity: 1, backgroundColor: "#fff8f5" }
             }
-            exit={{ opacity: 0, y: 16, transition: { duration: 0.16 } }}
-            transition={{ duration: 0.4, ease: EASE_OUT, delay: skipMorph ? 0 : 0.02 }}
-            onClick={(e) => e.stopPropagation()}
+            exit={{ opacity: 0, transition: { duration: 0.16 } }}
+            transition={{ duration: 0.45, ease: EASE_OUT }}
           >
+            {/* Soft orange hero wash that ties the cube color into the page */}
             <motion.div
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 top-0 h-32"
-              initial={{ opacity: skipMorph ? 0 : 0.72 }}
-              animate={{ opacity: phase === "closing" ? 0 : 0.22 }}
-              transition={{ duration: 0.5, ease: EASE_OUT }}
+              className="pointer-events-none absolute inset-x-0 top-0 h-[42%]"
+              initial={{ opacity: skipMorph ? 0.2 : 0.95 }}
+              animate={{ opacity: phase === "closing" ? 0.9 : 0.55 }}
+              transition={{ duration: 0.55, ease: EASE_OUT }}
               style={{
-                background: `linear-gradient(180deg, ${CREATE_CUBE_COLOR} 0%, rgba(255,92,53,0.35) 42%, transparent 100%)`,
+                background: `linear-gradient(180deg, ${CREATE_CUBE_COLOR} 0%, rgba(255,92,53,0.45) 38%, transparent 100%)`,
               }}
             />
 
-            <div className="relative flex items-center justify-between px-4 pt-4">
-              <motion.h3
-                id="create-project-title"
-                className="text-base font-bold text-zinc-900"
-                initial={skipMorph ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: phase === "closing" ? 0 : 1, y: 0 }}
-                transition={{ duration: 0.32, delay: skipMorph ? 0 : 0.1, ease: EASE_OUT }}
-              >
-                新規プロジェクト
-              </motion.h3>
+            <header className="relative z-[1] flex shrink-0 items-center justify-between px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))]">
               <motion.button
                 type="button"
-                className="min-h-[40px] px-1 text-sm text-zinc-500"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-white/70 text-sm font-semibold text-zinc-700 backdrop-blur-sm"
                 onClick={requestClose}
+                initial={skipMorph ? false : { opacity: 0, y: -8 }}
+                animate={{ opacity: phase === "closing" ? 0 : 1, y: 0 }}
+                transition={{ duration: 0.28, delay: skipMorph ? 0 : 0.12, ease: EASE_OUT }}
+                aria-label="閉じる"
+              >
+                ←
+              </motion.button>
+              <motion.p
+                className="text-[11px] font-semibold tracking-wide text-white/90"
                 initial={skipMorph ? false : { opacity: 0 }}
                 animate={{ opacity: phase === "closing" ? 0 : 1 }}
                 transition={{ duration: 0.28, delay: skipMorph ? 0 : 0.16 }}
               >
-                閉じる
-              </motion.button>
-            </div>
+                NEW PROJECT
+              </motion.p>
+              <span className="inline-flex min-h-[44px] min-w-[44px]" aria-hidden />
+            </header>
 
-            <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
-              <motion.div
-                initial={skipMorph ? false : "hidden"}
-                animate={phase === "closing" ? "exit" : "show"}
-                variants={{
-                  hidden: {},
-                  show: {
-                    transition: {
-                      staggerChildren: skipMorph ? 0 : 0.07,
-                      delayChildren: skipMorph ? 0 : 0.14,
-                    },
-                  },
-                  exit: {
-                    transition: { staggerChildren: 0.03, staggerDirection: -1 },
-                  },
-                }}
+            <div className="relative z-[1] mx-auto flex min-h-0 w-full max-w-lg flex-1 flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <motion.h3
+                id="create-project-title"
+                className="shrink-0 text-[1.75rem] font-bold tracking-tight text-zinc-900 sm:text-3xl"
+                initial={skipMorph ? false : { opacity: 0, y: 16 }}
+                animate={{ opacity: phase === "closing" ? 0 : 1, y: 0 }}
+                transition={{ duration: 0.36, delay: skipMorph ? 0 : 0.14, ease: EASE_OUT }}
               >
-                {Children.map(children, (child, i) => (
-                  <motion.div
-                    key={i}
-                    variants={{
-                      hidden: { opacity: 0, y: 14 },
-                      show: { opacity: 1, y: 0, transition: { duration: 0.32, ease: EASE_OUT } },
-                      exit: { opacity: 0, y: 8, transition: { duration: 0.16 } },
-                    }}
-                  >
-                    {child}
-                  </motion.div>
-                ))}
+                新規プロジェクト
+              </motion.h3>
+              <motion.p
+                className="mt-1.5 shrink-0 text-sm text-zinc-600"
+                initial={skipMorph ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: phase === "closing" ? 0 : 1, y: 0 }}
+                transition={{ duration: 0.34, delay: skipMorph ? 0 : 0.2, ease: EASE_OUT }}
+              >
+                名前と系統を決めて、チームづくりを始めましょう。
+              </motion.p>
+
+              <motion.div
+                className="mt-5 min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-3xl bg-white/92 p-4 shadow-[0_12px_40px_rgba(224,72,32,0.12)] ring-1 ring-white/80 backdrop-blur-sm"
+                initial={skipMorph ? false : { opacity: 0, y: 24 }}
+                animate={{ opacity: phase === "closing" ? 0 : 1, y: 0 }}
+                transition={{ duration: 0.4, delay: skipMorph ? 0 : 0.24, ease: EASE_OUT }}
+              >
+                <motion.div
+                  initial={skipMorph ? false : "hidden"}
+                  animate={phase === "closing" ? "exit" : "show"}
+                  variants={{
+                    hidden: {},
+                    show: {
+                      transition: {
+                        staggerChildren: skipMorph ? 0 : 0.07,
+                        delayChildren: skipMorph ? 0 : 0.06,
+                      },
+                    },
+                    exit: {
+                      transition: { staggerChildren: 0.03, staggerDirection: -1 },
+                    },
+                  }}
+                >
+                  {Children.map(children, (child, i) => (
+                    <motion.div
+                      key={i}
+                      variants={{
+                        hidden: { opacity: 0, y: 14 },
+                        show: { opacity: 1, y: 0, transition: { duration: 0.32, ease: EASE_OUT } },
+                        exit: { opacity: 0, y: 8, transition: { duration: 0.16 } },
+                      }}
+                    >
+                      {child}
+                    </motion.div>
+                  ))}
+                </motion.div>
               </motion.div>
             </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
-
-      {/* Soft dim over orange once the sheet is up — keeps the morph continuous */}
-      {!skipMorph && (phase === "form" || phase === "closing") ? (
-        <motion.div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 z-[1]"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: phase === "closing" ? 0 : 0.28 }}
-          transition={{ duration: phase === "closing" ? 0.16 : 0.4, ease: EASE_OUT }}
-          style={{ background: "#0a0a0a" }}
-        />
-      ) : null}
     </motion.div>
   );
 }
