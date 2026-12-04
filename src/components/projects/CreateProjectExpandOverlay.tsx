@@ -4,16 +4,17 @@ import { Children, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   CREATE_CUBE_COLOR,
+  centerScreenOrigin,
   coverScaleForOrigin,
-  defaultCreateOrigin,
-  type CreateExpandOrigin,
-} from "@/lib/projects/createExpandOrigin";
+  type CubeExpandOrigin,
+} from "@/lib/projects/cubeExpand";
 
-type Phase = "press" | "expand" | "form" | "closing";
+type Phase = "expand" | "form" | "closing";
 
 type Props = {
   open: boolean;
-  origin: CreateExpandOrigin | null;
+  /** Ignored for morph origin — expand always starts from screen center. */
+  origin?: CubeExpandOrigin | null;
   onClose: () => void;
   /** When true, skip the expand morph (e.g. deep-link ?create=1). */
   skipExpand?: boolean;
@@ -31,12 +32,11 @@ function prefersReducedMotionNow() {
 }
 
 /**
- * Duolingo-style expand: the orange create cube grows into a full-screen
- * create page (not a bottom sheet). Form fields are passed as children.
+ * Create flow after the 3D cube press/rebound: a solid color burst expands
+ * from the screen center (no flat plus graphic), then the full-screen form.
  */
 export function CreateProjectExpandOverlay({
   open,
-  origin,
   onClose,
   skipExpand = false,
   children,
@@ -44,12 +44,7 @@ export function CreateProjectExpandOverlay({
   return (
     <AnimatePresence>
       {open ? (
-        <CreateExpandSession
-          key="create-expand-session"
-          origin={origin}
-          onClose={onClose}
-          skipExpand={skipExpand}
-        >
+        <CreateExpandSession key="create-expand-session" onClose={onClose} skipExpand={skipExpand}>
           {children}
         </CreateExpandSession>
       ) : null}
@@ -58,12 +53,10 @@ export function CreateProjectExpandOverlay({
 }
 
 function CreateExpandSession({
-  origin,
   onClose,
   skipExpand,
   children,
 }: {
-  origin: CreateExpandOrigin | null;
   onClose: () => void;
   skipExpand: boolean;
   children: ReactNode;
@@ -72,9 +65,9 @@ function CreateExpandSession({
   const reduce = reduceMotion ?? prefersReducedMotionNow();
   const skipMorph = Boolean(reduce || skipExpand);
 
-  const [phase, setPhase] = useState<Phase>(() => (skipMorph ? "form" : "press"));
+  const [phase, setPhase] = useState<Phase>(() => (skipMorph ? "form" : "expand"));
   const [closeShrink, setCloseShrink] = useState(false);
-  const [liveOrigin] = useState<CreateExpandOrigin>(() => origin ?? defaultCreateOrigin());
+  const [liveOrigin] = useState<CubeExpandOrigin>(() => centerScreenOrigin());
   const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
 
@@ -92,7 +85,7 @@ function CreateExpandSession({
 
   const requestClose = useCallback(() => {
     if (closingRef.current) return;
-    if (phase === "press" || phase === "expand") return;
+    if (phase === "expand") return;
     if (skipMorph) {
       onCloseRef.current();
       return;
@@ -112,29 +105,23 @@ function CreateExpandSession({
 
   useEffect(() => {
     if (skipMorph) return;
-    if (phase !== "press") return;
-    const t = window.setTimeout(() => setPhase("expand"), 150);
-    return () => window.clearTimeout(t);
-  }, [phase, skipMorph]);
-
-  useEffect(() => {
-    if (skipMorph) return;
     if (phase !== "expand") return;
-    const t = window.setTimeout(() => setPhase("form"), 560);
+    const t = window.setTimeout(() => setPhase("form"), 520);
     return () => window.clearTimeout(t);
   }, [phase, skipMorph]);
 
   useEffect(() => {
     if (phase !== "closing" || skipMorph) return;
-    const t = window.setTimeout(() => setCloseShrink(true), 220);
+    const t = window.setTimeout(() => setCloseShrink(true), 200);
     return () => window.clearTimeout(t);
   }, [phase, skipMorph]);
 
   const coverScale = coverScaleForOrigin(liveOrigin);
-  const showMorphCube = !skipMorph && (phase === "press" || phase === "expand");
-  const showFullBleedOrange =
+  const showBurst = !skipMorph && (phase === "expand" || (phase === "form" && !closeShrink));
+  const showFullBleed =
     !skipMorph && (phase === "expand" || phase === "form" || (phase === "closing" && !closeShrink));
   const pageVisible = phase === "form" || skipMorph || (phase === "closing" && !closeShrink);
+  const gradient = `radial-gradient(circle at 50% 38%, #ff8a63 0%, ${CREATE_CUBE_COLOR} 48%, #d9431c 100%)`;
 
   return (
     <motion.div
@@ -146,11 +133,11 @@ function CreateExpandSession({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.2 } }}
     >
-      {/* Growing cube proxy */}
-      {showMorphCube ? (
+      {/* Center burst — solid color only, no flat plus graphic */}
+      {showBurst && phase === "expand" ? (
         <motion.div
           aria-hidden
-          className="pointer-events-none absolute z-[2] overflow-hidden shadow-[0_18px_40px_rgba(224,72,32,0.35)]"
+          className="pointer-events-none absolute z-[2] overflow-hidden"
           style={{
             left: liveOrigin.x,
             top: liveOrigin.y,
@@ -158,49 +145,33 @@ function CreateExpandSession({
             height: liveOrigin.size,
             marginLeft: -liveOrigin.size / 2,
             marginTop: -liveOrigin.size / 2,
-            background: `radial-gradient(circle at 42% 32%, #ff8a63 0%, ${CREATE_CUBE_COLOR} 55%, #e04820 100%)`,
-            borderRadius: liveOrigin.size * 0.18,
+            background: gradient,
+            borderRadius: liveOrigin.size * 0.22,
             willChange: "transform",
             WebkitBackfaceVisibility: "hidden",
             backfaceVisibility: "hidden",
           }}
-          initial={{ scale: 0.88, opacity: 1 }}
-          animate={phase === "press" ? { scale: 1, opacity: 1 } : { scale: coverScale, opacity: 1 }}
-          transition={
-            phase === "press"
-              ? { type: "spring", stiffness: 540, damping: 30, mass: 0.65 }
-              : { duration: 0.52, ease: EASE_IN_OUT }
-          }
-        >
-          <motion.div
-            className="absolute inset-0"
-            animate={{ opacity: phase === "expand" ? 0 : 1 }}
-            transition={{ duration: 0.16, ease: EASE_OUT }}
-          >
-            <PlusMark />
-          </motion.div>
-        </motion.div>
+          initial={{ scale: 0.35, opacity: 0.95 }}
+          animate={{ scale: coverScale, opacity: 1 }}
+          transition={{ duration: 0.5, ease: EASE_IN_OUT }}
+        />
       ) : null}
 
-      {/* Full-bleed orange handoff layer */}
-      {showFullBleedOrange ? (
+      {showFullBleed ? (
         <motion.div
           aria-hidden
           className="pointer-events-none absolute inset-0 z-[1]"
-          style={{
-            background: `radial-gradient(circle at 50% 38%, #ff8a63 0%, ${CREATE_CUBE_COLOR} 48%, #d9431c 100%)`,
-          }}
+          style={{ background: gradient }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{
-            duration: 0.22,
-            delay: phase === "expand" ? 0.28 : 0,
+            duration: 0.2,
+            delay: phase === "expand" ? 0.26 : 0,
             ease: EASE_OUT,
           }}
         />
       ) : null}
 
-      {/* Closing shrink back to the cube origin */}
       {!skipMorph && phase === "closing" && closeShrink ? (
         <motion.div
           aria-hidden
@@ -212,12 +183,12 @@ function CreateExpandSession({
             height: liveOrigin.size,
             marginLeft: -liveOrigin.size / 2,
             marginTop: -liveOrigin.size / 2,
-            background: `radial-gradient(circle at 42% 32%, #ff8a63 0%, ${CREATE_CUBE_COLOR} 55%, #e04820 100%)`,
-            borderRadius: liveOrigin.size * 0.18,
+            background: gradient,
+            borderRadius: liveOrigin.size * 0.22,
             willChange: "transform",
           }}
           initial={{ scale: coverScale, opacity: 1 }}
-          animate={{ scale: 0.82, opacity: 0 }}
+          animate={{ scale: 0.3, opacity: 0 }}
           transition={{ duration: 0.34, ease: EASE_IN_OUT }}
           onAnimationComplete={() => {
             onCloseRef.current();
@@ -225,17 +196,12 @@ function CreateExpandSession({
         />
       ) : null}
 
-      {/* Full-screen create page — replaces the whole viewport */}
       <AnimatePresence>
         {pageVisible ? (
           <motion.div
             key="create-page"
             className="absolute inset-0 z-[3] flex flex-col bg-[#fff8f5]"
-            initial={
-              skipMorph
-                ? { opacity: 0 }
-                : { opacity: 0, backgroundColor: CREATE_CUBE_COLOR }
-            }
+            initial={skipMorph ? { opacity: 0 } : { opacity: 0, backgroundColor: CREATE_CUBE_COLOR }}
             animate={
               phase === "closing"
                 ? { opacity: 0, backgroundColor: CREATE_CUBE_COLOR }
@@ -244,7 +210,6 @@ function CreateExpandSession({
             exit={{ opacity: 0, transition: { duration: 0.16 } }}
             transition={{ duration: 0.45, ease: EASE_OUT }}
           >
-            {/* Soft orange hero wash that ties the cube color into the page */}
             <motion.div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 top-0 h-[42%]"
@@ -339,23 +304,5 @@ function CreateExpandSession({
         ) : null}
       </AnimatePresence>
     </motion.div>
-  );
-}
-
-function PlusMark() {
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      className="absolute inset-[18%] h-auto w-auto text-white"
-      aria-hidden
-    >
-      <path
-        d="M50 18v64M18 50h64"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="11"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }

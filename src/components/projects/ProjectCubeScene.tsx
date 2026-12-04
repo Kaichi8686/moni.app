@@ -4,15 +4,16 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { ContactShadows, Html, RoundedBox } from "@react-three/drei";
 import { useDrag } from "@use-gesture/react";
-import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import * as THREE from "three";
-import { openProjectCluster } from "@/lib/navigation/projectCluster";
 import { projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
 import { projectHashIndex } from "@/lib/projects/projectCardVisual";
-import { rememberLastProject } from "@/lib/workspace/lastProject";
-import type { CreateExpandOrigin } from "@/lib/projects/createExpandOrigin";
+import {
+  CREATE_CUBE_COLOR,
+  CUBE_PRESS_REBOUND_MS,
+  PROJECT_CUBE_FACE_HEX,
+} from "@/lib/projects/cubeExpand";
 
 /** Active cube Y rotation per frame (~60fps). Kept slow so faces stay readable. */
 const ACTIVE_SPIN_PER_FRAME = 0.003;
@@ -27,7 +28,7 @@ const ACTIVE_Z = 0.12;
 const INACTIVE_Z = -0.85;
 const INACTIVE_SCALE = 0.74;
 /** Brand orange for the “new project” plus cube (`--startup-accent`). */
-const CREATE_CUBE_BG = "#ff5c35";
+const CREATE_CUBE_BG = CREATE_CUBE_COLOR;
 const INACTIVE_TINT = new THREE.Color("#c4c4c4");
 const ACTIVE_TINT = new THREE.Color("#ffffff");
 
@@ -35,7 +36,8 @@ type Props = {
   projects: ProjectRow[];
   currentUserId: string | null;
   joinedIds: Set<string>;
-  onCreate: (origin?: CreateExpandOrigin) => void;
+  onCreate: () => void;
+  onOpenProject: (project: ProjectRow, accentColor: string) => void;
   loading?: boolean;
 };
 
@@ -52,10 +54,8 @@ type FacePaintOpts = {
 const NAV_BTN =
   "absolute top-1/2 z-30 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-800 shadow-md transition hover:bg-zinc-50 active:scale-95 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 sm:h-14 sm:w-14";
 
-const FACE_HEX = ["#0ea5e9", "#10b981", "#f59e0b", "#8b5cf6", "#f43f5e", "#06b6d4"] as const;
-
 function hexForProject(id: string) {
-  return FACE_HEX[projectHashIndex(id, FACE_HEX.length)] ?? "#52525b";
+  return PROJECT_CUBE_FACE_HEX[projectHashIndex(id, PROJECT_CUBE_FACE_HEX.length)] ?? "#52525b";
 }
 
 function paintEmojiOrLetter(ctx: CanvasRenderingContext2D, label: string, isEmoji: boolean) {
@@ -293,29 +293,6 @@ function useFaceMaterials(tex: THREE.CanvasTexture, hasPhoto: boolean) {
   return materials;
 }
 
-function measureCubeOrigin(
-  group: THREE.Object3D,
-  camera: THREE.Camera,
-  canvas: HTMLCanvasElement,
-): CreateExpandOrigin {
-  const rect = canvas.getBoundingClientRect();
-  const world = new THREE.Vector3();
-  group.getWorldPosition(world);
-
-  const center = world.clone().project(camera);
-  const x = (center.x * 0.5 + 0.5) * rect.width + rect.left;
-  const y = (-center.y * 0.5 + 0.5) * rect.height + rect.top;
-
-  // Project a point one cube-half to the right in camera space for pixel size.
-  const edge = world.clone();
-  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(CUBE_SIZE * 0.5);
-  edge.add(right).project(camera);
-  const edgeX = (edge.x * 0.5 + 0.5) * rect.width + rect.left;
-  const size = Math.max(72, Math.min(Math.abs(edgeX - x) * 2.05, Math.min(rect.width, rect.height) * 0.55));
-
-  return { x, y, size: Math.round(size) };
-}
-
 function ProjectCubeMesh({
   item,
   active,
@@ -327,16 +304,16 @@ function ProjectCubeMesh({
   active: boolean;
   side: -1 | 0 | 1;
   phase: number;
-  onOpen: (origin?: CreateExpandOrigin) => void;
+  onOpen: () => void;
 }) {
   const group = useRef<THREE.Group>(null);
   const meshRef = useRef<THREE.Mesh>(null);
-  const { camera, gl } = useThree();
   const tex = useFaceTexture(item);
   const hasPhoto = itemHasPhoto(item);
   const materials = useFaceMaterials(tex, hasPhoto);
   const tapScale = useRef(1);
   const pressed = useRef(false);
+  const openingRef = useRef(false);
 
   useLayoutEffect(() => {
     const mesh = meshRef.current;
@@ -382,10 +359,10 @@ function ProjectCubeMesh({
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, 0.08);
     }
 
-    const pressTarget = pressed.current ? 0.9 : 1;
-    tapScale.current += (pressTarget - tapScale.current) * 0.22;
+    const pressTarget = pressed.current ? 0.84 : 1;
+    tapScale.current += (pressTarget - tapScale.current) * 0.28;
     const targetScale = (active ? 1 : INACTIVE_SCALE) * tapScale.current;
-    g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, targetScale, 0.15));
+    g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, targetScale, 0.18));
 
     /* Three.js materials are mutated each frame for fade/tint (not React state). */
     /* eslint-disable react-hooks/immutability -- R3F mesh materials */
@@ -418,12 +395,17 @@ function ProjectCubeMesh({
 
   function handleClick(e: ThreeEvent<MouseEvent>) {
     e.stopPropagation();
-    if (!active) return;
-    if (item.kind === "create" && group.current) {
-      onOpen(measureCubeOrigin(group.current, camera, gl.domElement));
-      return;
-    }
-    onOpen();
+    if (!active || openingRef.current) return;
+    // Shrink → rebound on the 3D cube, then hand off to the center-screen expand.
+    openingRef.current = true;
+    pressed.current = true;
+    window.setTimeout(() => {
+      pressed.current = false;
+    }, 90);
+    window.setTimeout(() => {
+      onOpen();
+      openingRef.current = false;
+    }, CUBE_PRESS_REBOUND_MS);
   }
 
   return (
@@ -454,7 +436,7 @@ function SceneCubes({
 }: {
   items: CubeItem[];
   safeIndex: number;
-  onOpenIndex: (index: number, origin?: CreateExpandOrigin) => void;
+  onOpenIndex: (index: number) => void;
 }) {
   const visible = useMemo(() => {
     const count = items.length;
@@ -483,7 +465,7 @@ function SceneCubes({
           active={side === 0}
           side={side}
           phase={index * 1.7}
-          onOpen={(origin) => onOpenIndex(index, origin)}
+          onOpen={() => onOpenIndex(index)}
         />
       ))}
 
@@ -513,9 +495,9 @@ export function ProjectCubeCarousel({
   currentUserId,
   joinedIds,
   onCreate,
+  onOpenProject,
   loading = false,
 }: Props) {
-  const router = useRouter();
   const [activeIndex, setActiveIndex] = useState(0);
   const [tabVisible, setTabVisible] = useState(true);
   const pressLockRef = useRef(false);
@@ -544,24 +526,19 @@ export function ProjectCubeCarousel({
   const prev = () => setActiveIndex((i) => (count === 0 ? i : (i - 1 + count) % count));
   const next = () => setActiveIndex((i) => (count === 0 ? i : (i + 1) % count));
 
-  function openIndex(index: number, origin?: CreateExpandOrigin) {
+  function openIndex(index: number) {
     if (pressLockRef.current) return;
     const item = items[index];
     if (!item) return;
     pressLockRef.current = true;
+    if (item.kind === "project") {
+      onOpenProject(item.project, hexForProject(item.project.id));
+    } else {
+      onCreate();
+    }
     window.setTimeout(() => {
-      if (item.kind === "project") {
-        rememberLastProject(item.project.id, item.project.name);
-        openProjectCluster();
-        router.push(`/projects/${item.project.id}/overview`);
-      } else {
-        onCreate(origin);
-      }
-      // Keep lock a bit longer for create expand so double-taps cannot stack.
-      window.setTimeout(() => {
-        pressLockRef.current = false;
-      }, item.kind === "create" ? 700 : 0);
-    }, 80);
+      pressLockRef.current = false;
+    }, 900);
   }
 
   const bind = useDrag(
