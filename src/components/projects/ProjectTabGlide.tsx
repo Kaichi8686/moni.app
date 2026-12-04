@@ -9,6 +9,7 @@ import type { ProjectRow } from "@/lib/projects/types";
 import { ActiveProjectCard } from "@/components/home/ActiveProjectCard";
 import { ProjectCubeCarousel } from "@/components/projects/ProjectCubeCarousel";
 import { CreateProjectExpandOverlay } from "@/components/projects/CreateProjectExpandOverlay";
+import { CubeCenterExpandBurst } from "@/components/projects/CubeCenterExpandBurst";
 import { pickDefaultProjectPhoto } from "@/lib/projects/defaultProjectPhotos";
 import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
 import { ensureOwnerMembership } from "@/lib/projects/ensureOwnerMembership";
@@ -18,10 +19,7 @@ import {
   readRecentProjectIds,
   rememberLastProject,
 } from "@/lib/workspace/lastProject";
-import {
-  originFromElement,
-  type CreateExpandOrigin,
-} from "@/lib/projects/createExpandOrigin";
+import { CREATE_CUBE_COLOR, rememberExpandColor } from "@/lib/projects/cubeExpand";
 
 export type AppFeatureKey = "projects" | "articles" | "mentor" | "discovery" | "chat" | "account";
 
@@ -159,36 +157,55 @@ export function ProjectTabGlide({
   const [err, setErr] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(startCreate);
-  const [createOrigin, setCreateOrigin] = useState<CreateExpandOrigin | null>(null);
   const [createSkipExpand, setCreateSkipExpand] = useState(startCreate);
   const createOpenLockRef = useRef(false);
+  const projectOpenLockRef = useRef(false);
   const gridCreateBtnRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
+  const [projectOpen, setProjectOpen] = useState<{
+    id: string;
+    name: string;
+    color: string;
+  } | null>(null);
 
   useEffect(() => {
     if (startCreate) {
       setCreateSkipExpand(true);
-      setCreateOrigin(null);
       setCreateOpen(true);
     }
   }, [startCreate]);
 
-  const openCreate = useCallback((origin?: CreateExpandOrigin, skipExpand = false) => {
-    if (createOpenLockRef.current || createOpen) return;
+  const openCreate = useCallback((skipExpand = false) => {
+    if (createOpenLockRef.current || createOpen || projectOpen) return;
     createOpenLockRef.current = true;
     setCreateSkipExpand(skipExpand);
-    setCreateOrigin(origin ?? null);
     setCreateOpen(true);
     window.setTimeout(() => {
       createOpenLockRef.current = false;
     }, 800);
-  }, [createOpen]);
+  }, [createOpen, projectOpen]);
 
   const closeCreate = useCallback(() => {
     setCreateOpen(false);
-    setCreateOrigin(null);
     setCreateSkipExpand(false);
   }, []);
+
+  const openProjectWithExpand = useCallback(
+    (project: ProjectRow, accentColor: string) => {
+      if (projectOpenLockRef.current || createOpen || projectOpen) return;
+      projectOpenLockRef.current = true;
+      setProjectOpen({ id: project.id, name: project.name, color: accentColor });
+    },
+    [createOpen, projectOpen],
+  );
+
+  const finishProjectOpen = useCallback(() => {
+    if (!projectOpen) return;
+    rememberLastProject(projectOpen.id, projectOpen.name);
+    openProjectCluster();
+    rememberExpandColor(projectOpen.color);
+    router.push(`/projects/${projectOpen.id}/overview`);
+  }, [projectOpen, router]);
 
   useEffect(() => {
     const syncRecent = () => setRecentIds(readRecentProjectIds());
@@ -547,7 +564,8 @@ export function ProjectTabGlide({
                 currentUserId={currentUserId}
                 joinedIds={joinedIds}
                 loading={loading}
-                onCreate={(origin) => openCreate(origin)}
+                onCreate={() => openCreate()}
+                onOpenProject={openProjectWithExpand}
               />
             </div>
           ) : (
@@ -557,7 +575,7 @@ export function ProjectTabGlide({
                 <button
                   ref={gridCreateBtnRef}
                   type="button"
-                  onClick={() => openCreate(originFromElement(gridCreateBtnRef.current))}
+                  onClick={() => openCreate()}
                   className="group flex flex-col overflow-hidden rounded-2xl border-2 border-dashed border-zinc-200 bg-zinc-50/80 transition hover:border-zinc-300 hover:bg-zinc-100/80 active:scale-[0.97]"
                 >
                   <div className="flex aspect-[4/3] w-full items-center justify-center bg-zinc-100/90">
@@ -632,9 +650,14 @@ export function ProjectTabGlide({
         </div>
       </div>
 
+      <CubeCenterExpandBurst
+        open={Boolean(projectOpen)}
+        color={projectOpen?.color ?? CREATE_CUBE_COLOR}
+        onCovered={finishProjectOpen}
+      />
+
       <CreateProjectExpandOverlay
         open={createOpen}
-        origin={createOrigin}
         skipExpand={createSkipExpand}
         onClose={closeCreate}
       >

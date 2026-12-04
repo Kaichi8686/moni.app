@@ -67,6 +67,7 @@ import {
 } from "@/lib/workspace/mapRows";
 import type { ProjectSettingsMeta } from "@/components/projects/workspace/ProjectSettingsModal";
 import { ProjectWorkspaceSwitcher } from "@/components/projects/workspace/ProjectWorkspaceSwitcher";
+import { CubeExpandArrivalVeil } from "@/components/projects/CubeExpandArrivalVeil";
 import type { CalendarSchedule } from "@/components/projects/ProjectScheduleCalendar";
 import { ProjectDeleteVotePanel } from "@/components/projects/workspace/ProjectDeleteVotePanel";
 import { Skeleton, WorkspacePageSkeleton } from "@/components/ui/Skeleton";
@@ -1293,6 +1294,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
 
   return (
     <WorkspaceCtx.Provider value={value}>
+      <CubeExpandArrivalVeil />
       <div
         className={`min-h-[100dvh] text-[#1A1A1A] ${
           isIssuesPage
