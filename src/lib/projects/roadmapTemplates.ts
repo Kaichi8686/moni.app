@@ -21,22 +21,22 @@ export function businessTypeLabelJa(bt: ProjectRow["business_type"]): string {
 /** 一覧・作成UI用：DBの business_type と対応する「系統」のわかりやすい表示 */
 export const PROJECT_LINE_META: Record<
   NonNullable<ProjectRow["business_type"]>,
-  { shortLabel: string; description: string; emoji: string }
+  { shortLabel: string; description: string; icon: "software" | "maker" | "social" }
 > = {
   software: {
     shortLabel: "アプリ・デジタル系",
     description: "アプリ、Web、ゲーム、プログラミングなど",
-    emoji: "💻",
+    icon: "software",
   },
   maker: {
     shortLabel: "ものづくり・実験系",
     description: "工作、試作品、実験、ハード・展示など",
-    emoji: "🔧",
+    icon: "maker",
   },
   social: {
     shortLabel: "社会・地域・奉仕系",
     description: "ボランティア、地域課題、学校外の社会活動など",
-    emoji: "🌱",
+    icon: "social",
   },
 };
 
