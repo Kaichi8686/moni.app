@@ -361,7 +361,7 @@ export function removeFileItem(file: IssueWorkFile, itemId: string): IssueWorkFi
  * 名前入力ダイアログで入れたリンクを作成時に確実に items へ載せる。
  * - リスト追加済みの draftItems
  * - まだリストに入れていない pendingUrl
- * - ファイル名欄に URL だけ打った場合
+ * ファイル名はタイトルのみ（「リンクを送る」などを URL 扱いしない）
  */
 export function resolveDraftLinkCreation(input: {
   fileName: string;
@@ -386,29 +386,8 @@ export function resolveDraftLinkCreation(input: {
     }
   }
 
-  let title = input.fileName.trim();
-  if (items.length === 0) {
-    const fromName = normalizeExternalUrl(title);
-    if (fromName) {
-      let hostTitle: string | undefined;
-      try {
-        hostTitle = new URL(fromName).hostname || undefined;
-      } catch {
-        hostTitle = undefined;
-      }
-      items.push({
-        id: createWorkFileId(),
-        url: fromName,
-        title: hostTitle,
-        addedBy: input.addedBy,
-        addedAt: new Date().toISOString(),
-      });
-      title = defaultTitle("link");
-    }
-  }
-
   return {
-    title: title || defaultTitle("link"),
+    title: input.fileName.trim() || defaultTitle("link"),
     items,
   };
 }
