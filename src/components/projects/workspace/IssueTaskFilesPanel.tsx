@@ -369,6 +369,21 @@ export function IssueTaskFilesPanel({
     setConfirmDeleteLinkItemId(null);
   }, []);
 
+  // ⋯ メニュー外タップで閉じる（全画面 button だと画面全体が反応して見える）
+  useEffect(() => {
+    if (!linkItemMenuId) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest("[data-link-item-menu]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setLinkItemMenuId(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [linkItemMenuId]);
+
   const closeDocEditor = useCallback(() => {
     // ドキュメントタブと同様、シェル側の完了チェック経由で戻る
     closeEditor();
@@ -968,7 +983,7 @@ export function IssueTaskFilesPanel({
                         <span className="min-w-0 truncate">{item.title || item.url}</span>
                       </a>
                       {canAdd ? (
-                        <div className="relative flex shrink-0 items-center pr-1">
+                        <div data-link-item-menu className="relative flex shrink-0 items-center pr-1">
                           <button
                             type="button"
                             className="rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
@@ -983,28 +998,20 @@ export function IssueTaskFilesPanel({
                             <MoreVertical className="h-5 w-5" aria-hidden />
                           </button>
                           {linkItemMenuId === item.id ? (
-                            <>
+                            <div className="absolute right-0 top-[calc(100%-0.25rem)] z-50 min-w-[148px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
                               <button
                                 type="button"
-                                className="fixed inset-0 z-40"
-                                aria-label={tx("閉じる", "Close")}
-                                onClick={() => setLinkItemMenuId(null)}
-                              />
-                              <div className="absolute right-0 top-[calc(100%-0.25rem)] z-50 min-w-[148px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
-                                <button
-                                  type="button"
-                                  className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    setLinkItemMenuId(null);
-                                    setConfirmDeleteLinkItemId(item.id);
-                                  }}
-                                >
-                                  {tx("削除", "Delete")}
-                                </button>
-                              </div>
-                            </>
+                                className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setLinkItemMenuId(null);
+                                  setConfirmDeleteLinkItemId(item.id);
+                                }}
+                              >
+                                {tx("削除", "Delete")}
+                              </button>
+                            </div>
                           ) : null}
                         </div>
                       ) : null}
