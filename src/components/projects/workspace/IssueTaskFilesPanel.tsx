@@ -940,7 +940,12 @@ export function IssueTaskFilesPanel({
             </p>
             <div className="space-y-3">
               {items.map((item) => (
-                <div key={item.id} className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+                <div
+                  key={item.id}
+                  className={`relative rounded-2xl border border-zinc-200 bg-white ${
+                    openFile.kind === "photo" ? "overflow-hidden" : ""
+                  } ${linkItemMenuId === item.id ? "z-20" : ""}`}
+                >
                   {openFile.kind === "photo" ? (
                     <button
                       type="button"
@@ -969,9 +974,11 @@ export function IssueTaskFilesPanel({
                             className="rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
                             aria-label={tx("その他", "More")}
                             aria-expanded={linkItemMenuId === item.id}
-                            onClick={() =>
-                              setLinkItemMenuId((prev) => (prev === item.id ? null : item.id))
-                            }
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setLinkItemMenuId((prev) => (prev === item.id ? null : item.id));
+                            }}
                           >
                             <MoreVertical className="h-5 w-5" aria-hidden />
                           </button>
@@ -979,15 +986,17 @@ export function IssueTaskFilesPanel({
                             <>
                               <button
                                 type="button"
-                                className="fixed inset-0 z-[245]"
+                                className="fixed inset-0 z-40"
                                 aria-label={tx("閉じる", "Close")}
                                 onClick={() => setLinkItemMenuId(null)}
                               />
-                              <div className="absolute right-1 top-full z-[246] min-w-[140px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
+                              <div className="absolute right-0 top-[calc(100%-0.25rem)] z-50 min-w-[148px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
                                 <button
                                   type="button"
                                   className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
-                                  onClick={() => {
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
                                     setLinkItemMenuId(null);
                                     setConfirmDeleteLinkItemId(item.id);
                                   }}
