@@ -251,6 +251,9 @@ export function IssueTaskFilesPanel({
   const [draftLinkTitle, setDraftLinkTitle] = useState("");
   const [uploadingDraft, setUploadingDraft] = useState(false);
   const [photoViewerItemId, setPhotoViewerItemId] = useState<string | null>(null);
+  const [linkItemMenuId, setLinkItemMenuId] = useState<string | null>(null);
+  const [confirmDeleteLinkItemId, setConfirmDeleteLinkItemId] = useState<string | null>(null);
+  const [deletingLinkItem, setDeletingLinkItem] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const slotPhotoInputRef = useRef<HTMLInputElement>(null);
   const draftPhotoRef = useRef<HTMLInputElement>(null);
@@ -362,6 +365,8 @@ export function IssueTaskFilesPanel({
     setMenuId(null);
     setLinkDraftOpen(false);
     setPhotoViewerItemId(null);
+    setLinkItemMenuId(null);
+    setConfirmDeleteLinkItemId(null);
   }, []);
 
   const closeDocEditor = useCallback(() => {
@@ -598,6 +603,22 @@ export function IssueTaskFilesPanel({
     const next = removeFileItem(openFile, itemId);
     await persistFiles(upsertWorkFile(files, next));
     if (fileItems(next).length === 0) setPhotoViewerItemId(null);
+  }
+
+  async function deleteLinkItem(itemId: string) {
+    if (!canEdit || submitted || !openFile || openFile.kind !== "link" || deletingLinkItem) return;
+    setDeletingLinkItem(true);
+    setError("");
+    try {
+      const next = removeFileItem(openFile, itemId);
+      await persistFiles(upsertWorkFile(files, next));
+      setConfirmDeleteLinkItemId(null);
+      setLinkItemMenuId(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tx("リンクを削除できませんでした", "Couldn’t delete the link"));
+    } finally {
+      setDeletingLinkItem(false);
+    }
   }
 
   async function addLinkToOpenSlot() {
@@ -892,6 +913,10 @@ export function IssueTaskFilesPanel({
     if (openFile.kind === "photo" || openFile.kind === "link") {
       const items = fileItems(openFile);
       const canAdd = canEdit && !submitted;
+      const confirmDeleteLinkItem =
+        openFile.kind === "link" && confirmDeleteLinkItemId
+          ? items.find((item) => item.id === confirmDeleteLinkItemId) ?? null
+          : null;
       return (
         <>
           {createPortal(
@@ -915,7 +940,7 @@ export function IssueTaskFilesPanel({
             </p>
             <div className="space-y-3">
               {items.map((item) => (
-                <div key={item.id} className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
+                <div key={item.id} className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-white">
                   {openFile.kind === "photo" ? (
                     <button
                       type="button"
@@ -927,15 +952,54 @@ export function IssueTaskFilesPanel({
                       <img src={item.url} alt={item.title || ""} className="max-h-80 w-full object-contain" />
                     </button>
                   ) : (
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-[#1565C0] hover:bg-zinc-50"
-                    >
-                      <ExternalLink className="h-4 w-4 shrink-0" />
-                      <span className="min-w-0 truncate">{item.title || item.url}</span>
-                    </a>
+                    <div className="flex items-stretch">
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-sm font-semibold text-[#1565C0] hover:bg-zinc-50"
+                      >
+                        <ExternalLink className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0 truncate">{item.title || item.url}</span>
+                      </a>
+                      {canAdd ? (
+                        <div className="relative flex shrink-0 items-center pr-1">
+                          <button
+                            type="button"
+                            className="rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
+                            aria-label={tx("その他", "More")}
+                            aria-expanded={linkItemMenuId === item.id}
+                            onClick={() =>
+                              setLinkItemMenuId((prev) => (prev === item.id ? null : item.id))
+                            }
+                          >
+                            <MoreVertical className="h-5 w-5" aria-hidden />
+                          </button>
+                          {linkItemMenuId === item.id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="fixed inset-0 z-[245]"
+                                aria-label={tx("閉じる", "Close")}
+                                onClick={() => setLinkItemMenuId(null)}
+                              />
+                              <div className="absolute right-1 top-full z-[246] min-w-[140px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
+                                <button
+                                  type="button"
+                                  className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
+                                  onClick={() => {
+                                    setLinkItemMenuId(null);
+                                    setConfirmDeleteLinkItemId(item.id);
+                                  }}
+                                >
+                                  {tx("削除", "Delete")}
+                                </button>
+                              </div>
+                            </>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                   )}
                 </div>
               ))}
@@ -997,6 +1061,44 @@ export function IssueTaskFilesPanel({
               onClose={() => setPhotoViewerItemId(null)}
               onDelete={(itemId) => deletePhotoItem(itemId)}
             />
+          ) : null}
+          {confirmDeleteLinkItem ? (
+            <div className="absolute inset-0 z-[250] flex items-center justify-center bg-black/40 p-4">
+              <div
+                role="dialog"
+                aria-modal
+                aria-labelledby="link-item-delete-title"
+                className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
+              >
+                <h3 id="link-item-delete-title" className="text-base font-semibold text-[#202124]">
+                  {tx("このリンクを削除しますか？", "Delete this link?")}
+                </h3>
+                <p className="mt-2 break-all text-sm text-[#5f6368]">
+                  {tx(
+                    `「${confirmDeleteLinkItem.title || confirmDeleteLinkItem.url}」を削除します。この操作は取り消せません。`,
+                    `“${confirmDeleteLinkItem.title || confirmDeleteLinkItem.url}” will be deleted. This can’t be undone.`,
+                  )}
+                </p>
+                <div className="mt-5 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="rounded-lg px-4 py-2 text-sm font-medium text-[#5f6368] hover:bg-[#f1f3f4]"
+                    disabled={deletingLinkItem}
+                    onClick={() => setConfirmDeleteLinkItemId(null)}
+                  >
+                    {tx("キャンセル", "Cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg bg-[#d93025] px-4 py-2 text-sm font-semibold text-white hover:bg-[#c5221f] disabled:opacity-60"
+                    disabled={deletingLinkItem}
+                    onClick={() => void deleteLinkItem(confirmDeleteLinkItem.id)}
+                  >
+                    {deletingLinkItem ? tx("削除中…", "Deleting…") : tx("削除する", "Delete")}
+                  </button>
+                </div>
+              </div>
+            </div>
           ) : null}
         </div>,
         document.body,
