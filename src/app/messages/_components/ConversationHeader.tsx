@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, Menu } from "lucide-react";
+import { useConversationSlideBack } from "@/app/messages/_components/ConversationSlideIn";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   isProjectId,
@@ -29,6 +30,7 @@ export function ConversationHeader({
 }: Props) {
   const { tx } = useI18n();
   const searchParams = useSearchParams();
+  const slideNav = useConversationSlideBack();
   const projectFromUrl = searchParams.get("project");
   // 戻る先は URL の ?project= のみ。session scope 残りでプロフィール会話から
   // プロジェクト inbox に戻してしまうのを防ぐ
@@ -42,24 +44,38 @@ export function ConversationHeader({
     </>
   );
 
+  const backClassName =
+    "flex h-9 w-9 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100";
+
   return (
     <header className="sticky top-0 z-10 flex items-center gap-2 border-b bg-white px-2 py-2.5">
-      <Link
-        href={backHref}
-        onClick={() => {
-          if (projectId) {
-            writeMailProjectScope(projectId);
-            openProjectCluster();
-          } else {
-            writeMailProjectScope(null);
-            closeProjectCluster();
-          }
-        }}
-        className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100"
-        aria-label={tx("戻る", "Back")}
-      >
-        <ChevronLeft className="h-6 w-6" />
-      </Link>
+      {slideNav ? (
+        <button
+          type="button"
+          onClick={() => slideNav.requestBack()}
+          className={backClassName}
+          aria-label={tx("戻る", "Back")}
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+      ) : (
+        <Link
+          href={backHref}
+          onClick={() => {
+            if (projectId) {
+              writeMailProjectScope(projectId);
+              openProjectCluster();
+            } else {
+              writeMailProjectScope(null);
+              closeProjectCluster();
+            }
+          }}
+          className={backClassName}
+          aria-label={tx("戻る", "Back")}
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </Link>
+      )}
       {onTitleClick ? (
         <button type="button" onClick={onTitleClick} className="min-w-0 flex-1 text-left">
           {titleEl}
