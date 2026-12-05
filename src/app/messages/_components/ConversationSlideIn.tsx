@@ -81,7 +81,7 @@ export function ConversationSlideIn({ children }: { children: ReactNode }) {
   return (
     <ConversationSlideNavContext.Provider value={{ requestBack }}>
       <div
-        className={`flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#ffffff] ${motionClass}`}
+        className={`flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-[#ffffff] ${motionClass}`}
       >
         {children}
       </div>

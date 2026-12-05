@@ -5,19 +5,21 @@ import { ConversationSkeleton } from "@/components/ui/Skeleton";
 
 type Props = { params: Promise<{ conversationId: string }> };
 
+function ConversationRoute({ conversationId }: { conversationId: string }) {
+  return (
+    <ConversationSlideIn>
+      <Suspense fallback={<ConversationSkeleton />}>
+        <ConversationView conversationId={conversationId} />
+      </Suspense>
+    </ConversationSlideIn>
+  );
+}
+
 export default async function ConversationPage({ params }: Props) {
   const { conversationId } = await params;
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-[100dvh] max-h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#ffffff]">
-          <ConversationSkeleton />
-        </div>
-      }
-    >
-      <ConversationSlideIn>
-        <ConversationView conversationId={conversationId} />
-      </ConversationSlideIn>
+    <Suspense fallback={null}>
+      <ConversationRoute conversationId={conversationId} />
     </Suspense>
   );
 }
