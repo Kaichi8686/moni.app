@@ -528,10 +528,11 @@ export function ProjectScheduleCalendar({
     <div className={fullBleed ? "flex min-h-0 flex-1 flex-col bg-white" : "overflow-hidden rounded-2xl border border-zinc-200 bg-white"}>
       {/* 月タイトル（フルスクリーン時は戻る＋検索/追加を同列） */}
       <div
-        className={`flex items-end gap-1 pb-2 ${
+        className={`relative z-20 shrink-0 ${
           immersive ? "px-3 pt-[max(0.5rem,env(safe-area-inset-top))]" : "px-4 pt-1"
         }`}
       >
+      <div className="flex items-end gap-1 pb-2">
         {onBack ? (
           <button
             type="button"
@@ -615,12 +616,12 @@ export function ProjectScheduleCalendar({
         </div>
       </div>
 
-      {/* 検索（上から展開・開いた瞬間に入力可能） */}
+      {/* 検索はヘッダー下にオーバーレイ（flex 高さを奪わずカレンダーを縮めない） */}
       <div
-        className={`relative border-zinc-100 transition-[max-height,opacity] duration-200 ease-out ${
+        className={`absolute left-0 right-0 top-full z-30 border-zinc-100 bg-white transition-[opacity,transform] duration-200 ease-out ${
           searchOpen
-            ? "max-h-24 overflow-visible border-b opacity-100"
-            : "pointer-events-none max-h-0 overflow-hidden opacity-0"
+            ? "pointer-events-auto translate-y-0 border-b opacity-100"
+            : "pointer-events-none -translate-y-1 opacity-0"
         }`}
         aria-hidden={!searchOpen}
       >
@@ -657,6 +658,7 @@ export function ProjectScheduleCalendar({
             )}
           </ul>
         ) : null}
+      </div>
       </div>
 
       {/* 曜日 */}
