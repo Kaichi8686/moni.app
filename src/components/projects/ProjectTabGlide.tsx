@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Code2, HeartHandshake, Wrench, type LucideIcon } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { buildRoadmapTemplateRows, PROJECT_LINE_META, projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
@@ -20,6 +21,12 @@ import {
   rememberLastProject,
 } from "@/lib/workspace/lastProject";
 import { CREATE_CUBE_COLOR, rememberExpandColor } from "@/lib/projects/cubeExpand";
+
+const PROJECT_LINE_ICONS: Record<"software" | "maker" | "social", LucideIcon> = {
+  software: Code2,
+  maker: Wrench,
+  social: HeartHandshake,
+};
 
 export type AppFeatureKey = "projects" | "articles" | "mentor" | "discovery" | "chat" | "account";
 
@@ -680,6 +687,7 @@ export function ProjectTabGlide({
               {(["software", "maker", "social"] as const).map((bt) => {
                 const meta = PROJECT_LINE_META[bt];
                 const selected = form.business_type === bt;
+                const Icon = PROJECT_LINE_ICONS[meta.icon];
                 return (
                   <button
                     key={bt}
@@ -691,8 +699,13 @@ export function ProjectTabGlide({
                         : "border-zinc-200 bg-white hover:border-zinc-300"
                     }`}
                   >
-                    <span className="text-xl leading-none" aria-hidden>
-                      {meta.emoji}
+                    <span
+                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                        selected ? "bg-indigo-500 text-white" : "bg-zinc-100 text-zinc-600"
+                      }`}
+                      aria-hidden
+                    >
+                      <Icon className="h-4 w-4" strokeWidth={2.25} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-zinc-900">{meta.shortLabel}</span>
