@@ -20,13 +20,13 @@ import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { addDays } from "date-fns";
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
+import { ProjectOfficePreview } from "@/components/project-office/ProjectOfficePreview";
 
 export default function WorkspaceOverview() {
   const { tx } = useI18n();
   const router = useRouter();
   const {
     project,
-    projectMeta,
     projectId,
     issues,
     phases: workspacePhases,
@@ -51,8 +51,8 @@ export default function WorkspaceOverview() {
   const [achieveError, setAchieveError] = useState("");
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
-  const photoUrl = projectMeta?.thumbnail_url?.trim() || "";
-  const backgroundUrl = projectMeta?.background_url?.trim() || "";
+  const selfMember = project?.members.find((m) => m.id === uid);
+  const selfName = selfMember?.name?.trim() || tx("あなた", "You");
 
   /**
    * 「すべて見る」地図ページと同じ project_phases を使う。
@@ -114,57 +114,26 @@ export default function WorkspaceOverview() {
 
   return (
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
-      {/* 背景（background_url）と正方形写真（thumbnail_url）は別画像 */}
       <section className="-mx-4 -mt-4 border-b border-zinc-200 bg-white md:-mx-6 md:-mt-5">
-        <div className="relative h-44 w-full overflow-hidden bg-zinc-100 sm:h-52">
-          {backgroundUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- user-owned Supabase image
-            <img src={backgroundUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
-          ) : (
-            <div
-              className="absolute inset-0"
-              style={{
-                background: "linear-gradient(145deg, #fed7aa 0%, #fdba74 42%, #fb923c 100%)",
-              }}
-              aria-hidden
-            />
-          )}
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/25 to-transparent"
-            aria-hidden
-          />
-        </div>
-
-        <div className="px-4 pb-5 sm:px-5 md:px-6">
-          <div className="relative z-10 mx-auto max-w-3xl">
-            <div className="-mt-9 flex items-end gap-4">
-              <div className="relative shrink-0">
-                <div className="h-16 w-16 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-100 shadow-md sm:h-20 sm:w-20">
-                  {photoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- user-owned Supabase image
-                    <img src={photoUrl} alt="" className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-orange-100 text-3xl">
-                      {project.icon ?? "📁"}
-                    </div>
-                  )}
-                </div>
+        <ProjectOfficePreview
+          projectId={projectId}
+          userId={uid}
+          displayName={selfName}
+        />
+        <div className="px-4 pb-5 pt-4 sm:px-5 md:px-6">
+          <div className="mx-auto max-w-3xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-semibold tracking-tight text-zinc-950 sm:text-xl">
+                  {project.name}
+                </h2>
+                <p className="mt-1 text-[12px] text-zinc-500">
+                  {tx(`${project.members.length}人のメンバー`, `${project.members.length} members`)}
+                </p>
               </div>
-              <div className="min-w-0 flex-1 pb-0.5 pt-10">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="truncate text-lg font-semibold tracking-tight text-zinc-950 sm:text-xl">
-                      {project.name}
-                    </h2>
-                    <p className="mt-1 text-[12px] text-zinc-500">
-                      {tx(`${project.members.length}人のメンバー`, `${project.members.length} members`)}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-2xl font-semibold tabular-nums tracking-tight text-orange-500 sm:text-3xl">
-                    {progress}%
-                  </p>
-                </div>
-              </div>
+              <p className="shrink-0 text-2xl font-semibold tabular-nums tracking-tight text-orange-500 sm:text-3xl">
+                {progress}%
+              </p>
             </div>
             <p className="mt-3 text-[13px] font-medium text-zinc-700">
               {sortedPhases.length > 0

@@ -3,6 +3,7 @@
 import { Camera, ImagePlus, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AvatarLookCustomizer } from "@/components/project-office/AvatarLookCustomizer";
 import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
 import { SkillsTraitsEditor } from "@/components/profile/SkillsTraitsEditor";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -318,6 +319,8 @@ export function EditProfileForm() {
             }}
           />
         </div>
+
+        {userId ? <AvatarLookCustomizer userId={userId} /> : null}
 
         <div className={fieldCard}>
           <div className={fieldRow}>
