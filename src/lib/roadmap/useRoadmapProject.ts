@@ -13,6 +13,8 @@ import {
 import type { PhaseStatus, PhaseTask, RoadmapBusinessType, RoadmapPhase, RoadmapProjectMeta } from "@/lib/roadmap/types";
 import { logRoadmapPhaseAchievedActivity } from "@/lib/projects/projectActivity";
 import { notifyProjectMembers } from "@/lib/projects/workspaceNotifications";
+import { OFFICE_POINTS_ROADMAP_ACHIEVED } from "@/lib/project-office/constants";
+import { awardOfficePoints } from "@/lib/project-office/store";
 
 function isMissingTable(err: { message?: string } | null): boolean {
   const m = (err?.message ?? "").toLowerCase();
@@ -183,6 +185,9 @@ export function useRoadmapProject(projectId: string) {
           body: `ロードマップ「${title}」が達成されました。`,
           excludeUserId: uid,
         });
+        void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ROADMAP_ACHIEVED).catch(
+          () => undefined,
+        );
       }
       // reload 前にローカルへ反映（シートが一瞬閉じたりアイコンが戻って見えないのを防ぐ）
       setPhases((prev) =>

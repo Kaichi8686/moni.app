@@ -26,6 +26,8 @@ import type { UserSituation } from "@/lib/projects/userSituation";
 import { isValidProjectUuid, normalizeProjectIdParam } from "@/lib/projects/validateProjectId";
 import { logProjectActivity } from "@/lib/projects/projectActivity";
 import { recordUserActivity } from "@/lib/gamification/recordUserActivity";
+import { OFFICE_POINTS_ISSUE_DONE } from "@/lib/project-office/constants";
+import { awardOfficePoints } from "@/lib/project-office/store";
 import { HOME_PROJECTS_HREF } from "@/lib/navigation/homeProjects";
 import { leaveProject as leaveProjectApi } from "@/lib/projects/leaveProject";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -515,6 +517,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           body: `課題を完了: ${issue.title}`,
         });
         void recordUserActivity(supabase, uid).catch(() => undefined);
+        void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
       }
     },
     [canEdit, issues, projectId, uid],
@@ -891,6 +894,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           body: `課題を完了: ${issue.title}`,
         });
         void recordUserActivity(supabase, uid).catch(() => undefined);
+        void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
       }
       await reload();
     },

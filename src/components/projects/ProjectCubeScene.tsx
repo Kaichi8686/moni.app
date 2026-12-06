@@ -1,36 +1,30 @@
 "use client";
 
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { ContactShadows, Html, RoundedBox } from "@react-three/drei";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
+import { ContactShadows, Html } from "@react-three/drei";
 import { useDrag } from "@use-gesture/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import * as THREE from "three";
+import { OfficeBuilding3D } from "@/components/project-office/OfficeBuilding3D";
 import { projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
 import { projectHashIndex } from "@/lib/projects/projectCardVisual";
 import {
-  CREATE_CUBE_COLOR,
   CUBE_PRESS_REBOUND_MS,
   PROJECT_CUBE_FACE_HEX,
 } from "@/lib/projects/cubeExpand";
+import { stageForPoints } from "@/lib/project-office/expansion";
+import { EXPANSION_STAGES } from "@/lib/project-office/constants";
+import { loadLocalOffice, loadProjectOffice } from "@/lib/project-office/store";
+import { supabase } from "@/lib/supabase";
 
-/** Active cube Y rotation per frame (~60fps). Kept slow so faces stay readable. */
-const ACTIVE_SPIN_PER_FRAME = 0.003;
-/** 256 keeps faces sharp enough while cutting GPU/CPU texture cost in half. */
-const FACE_TEX_SIZE = 256;
-/** Soft rounded cube — sized so neighbors peek faintly at the sides. */
-const CUBE_SIZE = 1.42;
-const CUBE_RADIUS = 0.16;
-const CUBE_SMOOTHNESS = 3;
-const CUBE_SPACING = 2.05;
-const ACTIVE_Z = 0.12;
-const INACTIVE_Z = -0.85;
-const INACTIVE_SCALE = 0.74;
-/** Brand orange for the “new project” plus cube (`--startup-accent`). */
-const CREATE_CUBE_BG = CREATE_CUBE_COLOR;
-const INACTIVE_TINT = new THREE.Color("#c4c4c4");
-const ACTIVE_TINT = new THREE.Color("#ffffff");
+/** Slow yaw so the building façade stays readable. */
+const ACTIVE_SPIN_PER_FRAME = 0.004;
+const CUBE_SPACING = 2.55;
+const ACTIVE_Z = 0.2;
+const INACTIVE_Z = -1.05;
+const INACTIVE_SCALE = 0.72;
 
 type Props = {
   projects: ProjectRow[];
@@ -43,14 +37,6 @@ type Props = {
 
 type CubeItem = { kind: "project"; project: ProjectRow } | { kind: "create"; id: "__create__" };
 
-type FacePaintOpts = {
-  bg: string;
-  create?: boolean;
-  icon?: string;
-  letter?: string;
-  imageUrl?: string | null;
-};
-
 const NAV_BTN =
   "absolute top-1/2 z-30 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-800 shadow-md transition hover:bg-zinc-50 active:scale-95 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 sm:h-14 sm:w-14";
 
@@ -58,275 +44,25 @@ function hexForProject(id: string) {
   return PROJECT_CUBE_FACE_HEX[projectHashIndex(id, PROJECT_CUBE_FACE_HEX.length)] ?? "#52525b";
 }
 
-function paintEmojiOrLetter(ctx: CanvasRenderingContext2D, label: string, isEmoji: boolean) {
-  const mid = FACE_TEX_SIZE / 2;
-  const scale = FACE_TEX_SIZE / 512;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  if (isEmoji) {
-    ctx.font = `${Math.round(280 * scale)}px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif`;
-    ctx.fillText(label, mid, mid + 7 * scale);
-  } else {
-    ctx.fillStyle = "#fff";
-    ctx.font = `bold ${Math.round(220 * scale)}px system-ui, sans-serif`;
-    ctx.fillText(label, mid, mid + 8 * scale);
-  }
-}
-
-function paintFaceFallback(ctx: CanvasRenderingContext2D, opts: FacePaintOpts & { photoPending?: boolean }) {
-  const s = FACE_TEX_SIZE;
-  const mid = s / 2;
-  const scale = s / 512;
-  ctx.fillStyle = opts.photoPending ? "#18181b" : opts.bg;
-  ctx.fillRect(0, 0, s, s);
-  if (opts.photoPending) return;
-
-  if (opts.create) {
-    const glow = ctx.createRadialGradient(mid, 220 * scale, 40 * scale, mid, mid, 320 * scale);
-    glow.addColorStop(0, "rgba(255,255,255,0.22)");
-    glow.addColorStop(1, "rgba(0,0,0,0.08)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, s, s);
-    ctx.strokeStyle = "rgba(255,255,255,0.96)";
-    ctx.lineWidth = 36 * scale;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(mid, 140 * scale);
-    ctx.lineTo(mid, 372 * scale);
-    ctx.moveTo(140 * scale, mid);
-    ctx.lineTo(372 * scale, mid);
-    ctx.stroke();
-    return;
-  }
-
-  const vignette = ctx.createRadialGradient(mid, 220 * scale, 40 * scale, mid, mid, 320 * scale);
-  vignette.addColorStop(0, "rgba(255,255,255,0.18)");
-  vignette.addColorStop(1, "rgba(0,0,0,0.22)");
-  ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, s, s);
-
-  const icon = opts.icon?.trim() || "";
-  if (icon) paintEmojiOrLetter(ctx, icon, true);
-  else if (opts.letter) paintEmojiOrLetter(ctx, opts.letter, false);
-}
-
-/** object-fit: cover — fill the square face edge-to-edge with no letterbox / edge streak. */
-function paintFacePhotoCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement) {
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
-  if (w <= 0 || h <= 0) return false;
-
-  ctx.fillStyle = "#18181b";
-  ctx.fillRect(0, 0, FACE_TEX_SIZE, FACE_TEX_SIZE);
-  const scale = Math.max(FACE_TEX_SIZE / w, FACE_TEX_SIZE / h);
-  const drawW = w * scale;
-  const drawH = h * scale;
-  ctx.drawImage(img, (FACE_TEX_SIZE - drawW) / 2, (FACE_TEX_SIZE - drawH) / 2, drawW, drawH);
-  return true;
-}
-
-function createFaceTextureCanvas(opts: FacePaintOpts) {
-  const canvas = document.createElement("canvas");
-  canvas.width = FACE_TEX_SIZE;
-  canvas.height = FACE_TEX_SIZE;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    paintFaceFallback(ctx, { ...opts, photoPending: Boolean(opts.imageUrl?.trim()) });
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-function faceOptsForItem(item: CubeItem): FacePaintOpts {
-  if (item.kind === "create") {
-    return { bg: CREATE_CUBE_BG, create: true };
-  }
-  const p = item.project;
-  return {
-    bg: hexForProject(p.id),
-    icon: p.icon?.trim() || undefined,
-    letter: (p.name.trim().charAt(0) || "P").toUpperCase(),
-    imageUrl: p.thumbnail_url?.trim() || null,
-  };
-}
-
-function useFaceTexture(item: CubeItem) {
-  const invalidate = useThree((state) => state.invalidate);
-  const opts = useMemo(() => faceOptsForItem(item), [item]);
-  const imageUrl = opts.imageUrl?.trim() || null;
-  const texture = useMemo(
-    () => createFaceTextureCanvas({ ...opts, imageUrl }),
-    // One texture per cube mount; carousel items are keyed by project id.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- stable per instance
-    [],
-  );
-
-  useEffect(() => {
-    const canvas = texture.image;
-    if (!(canvas instanceof HTMLCanvasElement)) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const markDirty = () => {
-      texture.needsUpdate = true;
-      invalidate();
-    };
-
-    if (!imageUrl) {
-      paintFaceFallback(ctx, opts);
-      markDirty();
-      return;
-    }
-
-    let cancelled = false;
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      if (cancelled) return;
-      if (!paintFacePhotoCover(ctx, img)) {
-        paintFaceFallback(ctx, opts);
-      }
-      markDirty();
-    };
-    img.onerror = () => {
-      if (cancelled) return;
-      paintFaceFallback(ctx, opts);
-      markDirty();
-    };
-    img.src = imageUrl;
-
-    return () => {
-      cancelled = true;
-      img.onload = null;
-      img.onerror = null;
-      img.src = "";
-    };
-  }, [texture, imageUrl, invalidate, opts]);
-
-  useEffect(
-    () => () => {
-      texture.dispose();
-    },
-    [texture],
-  );
-
-  return texture;
-}
-
-function itemHasPhoto(item: CubeItem) {
-  return item.kind === "project" && Boolean(item.project.thumbnail_url?.trim());
-}
-
-/**
- * RoundedBox default UVs smear photos across fillets.
- * Remap to planar 0–1 projections per face so cover textures fit like a flat square,
- * while keeping the soft rounded silhouette.
- */
-function remapRoundedBoxPlanarUVs(geometry: THREE.BufferGeometry, size: number) {
-  const pos = geometry.getAttribute("position");
-  if (!pos) return;
-
-  let uvAttr = geometry.getAttribute("uv") as THREE.BufferAttribute | undefined;
-  if (!uvAttr || uvAttr.count !== pos.count) {
-    uvAttr = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
-    geometry.setAttribute("uv", uvAttr);
-  }
-
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const ax = Math.abs(x);
-    const ay = Math.abs(y);
-    const az = Math.abs(z);
-
-    let u: number;
-    let v: number;
-    if (ax >= ay && ax >= az) {
-      // ±X faces
-      u = 0.5 + (x >= 0 ? -z : z) / size;
-      v = 0.5 + y / size;
-    } else if (ay >= ax && ay >= az) {
-      // ±Y faces
-      u = 0.5 + x / size;
-      v = 0.5 + (y >= 0 ? z : -z) / size;
-    } else {
-      // ±Z faces
-      u = 0.5 + (z >= 0 ? x : -x) / size;
-      v = 0.5 + y / size;
-    }
-    uvAttr.setXY(i, THREE.MathUtils.clamp(u, 0, 1), THREE.MathUtils.clamp(v, 0, 1));
-  }
-  uvAttr.needsUpdate = true;
-  geometry.userData.planarUVs = true;
-}
-
-function createFaceMaterials(tex: THREE.CanvasTexture, hasPhoto: boolean) {
-  // MeshStandardMaterial is cheaper than Physical+clearcoat and looks close enough here.
-  return Array.from({ length: 6 }, () =>
-    new THREE.MeshStandardMaterial({
-      map: tex,
-      roughness: hasPhoto ? 0.52 : 0.42,
-      metalness: hasPhoto ? 0 : 0.08,
-      color: "#ffffff",
-      transparent: true,
-      opacity: 1,
-    }),
-  );
-}
-
-function useFaceMaterials(tex: THREE.CanvasTexture, hasPhoto: boolean) {
-  const materials = useMemo(() => createFaceMaterials(tex, hasPhoto), [tex, hasPhoto]);
-
-  useEffect(
-    () => () => {
-      for (const m of materials) m.dispose();
-    },
-    [materials],
-  );
-
-  return materials;
-}
-
-function ProjectCubeMesh({
+function ProjectBuildingMesh({
   item,
   active,
   side,
   phase,
+  expansionLevel,
   onOpen,
 }: {
   item: CubeItem;
   active: boolean;
   side: -1 | 0 | 1;
   phase: number;
+  expansionLevel: number;
   onOpen: () => void;
 }) {
   const group = useRef<THREE.Group>(null);
-  const meshRef = useRef<THREE.Mesh>(null);
-  const tex = useFaceTexture(item);
-  const hasPhoto = itemHasPhoto(item);
-  const materials = useFaceMaterials(tex, hasPhoto);
   const tapScale = useRef(1);
   const pressed = useRef(false);
   const openingRef = useRef(false);
-
-  useLayoutEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh?.geometry) return;
-    if (mesh.geometry.userData.planarUVs) return;
-    // Clone so we never mutate a geometry instance shared across cubes.
-    const geo = mesh.geometry.clone();
-    remapRoundedBoxPlanarUVs(geo, CUBE_SIZE);
-    mesh.geometry = geo;
-    return () => {
-      geo.dispose();
-    };
-  }, []);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
@@ -334,51 +70,33 @@ function ProjectCubeMesh({
     if (!g) return;
 
     const bob =
-      0.09 * Math.sin(0.55 * t + phase) +
-      0.045 * Math.sin(0.91 * t + 1.7 * phase) +
-      0.02 * Math.sin(1.37 * t + 0.4 * phase);
+      0.045 * Math.sin(0.55 * t + phase) +
+      0.02 * Math.sin(0.91 * t + 1.7 * phase);
     const sway =
-      0.035 * Math.sin(0.37 * t + 2.1 * phase) + 0.018 * Math.sin(0.73 * t + phase);
-    const roll = 0.04 * Math.sin(0.48 * t + 1.3 * phase);
+      0.02 * Math.sin(0.37 * t + 2.1 * phase) + 0.01 * Math.sin(0.73 * t + phase);
 
     g.position.x = THREE.MathUtils.lerp(
       g.position.x,
-      CUBE_SPACING * side + (active ? sway : 0.4 * sway),
+      CUBE_SPACING * side + (active ? sway : 0.35 * sway),
       0.08,
     );
-    g.position.y = THREE.MathUtils.lerp(g.position.y, bob, 0.1);
+    g.position.y = THREE.MathUtils.lerp(g.position.y, bob - 0.55, 0.1);
     g.position.z = THREE.MathUtils.lerp(g.position.z, active ? ACTIVE_Z : INACTIVE_Z, 0.08);
 
     if (active) {
       g.rotation.y += ACTIVE_SPIN_PER_FRAME;
-      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.42, 0.06);
-      g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, roll, 0.08);
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.08, 0.06);
+      g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, 0.08);
     } else {
-      g.rotation.y = THREE.MathUtils.lerp(g.rotation.y, 0.45 * side, 0.08);
-      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.28, 0.06);
+      g.rotation.y = THREE.MathUtils.lerp(g.rotation.y, 0.35 * side, 0.08);
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.05, 0.06);
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, 0.08);
     }
 
-    const pressTarget = pressed.current ? 0.84 : 1;
+    const pressTarget = pressed.current ? 0.88 : 1;
     tapScale.current += (pressTarget - tapScale.current) * 0.28;
     const targetScale = (active ? 1 : INACTIVE_SCALE) * tapScale.current;
     g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, targetScale, 0.18));
-
-    /* Three.js materials are mutated each frame for fade/tint (not React state). */
-    /* eslint-disable react-hooks/immutability -- R3F mesh materials */
-    if (!hasPhoto) {
-      const targetOpacity = active ? 1 : 0.48;
-      const targetColor = active ? ACTIVE_TINT : INACTIVE_TINT;
-      for (const mat of materials) {
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOpacity, 0.1);
-        mat.color.lerp(targetColor, 0.08);
-      }
-    } else {
-      for (const mat of materials) {
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, active ? 1 : 0.55, 0.1);
-      }
-    }
-    /* eslint-enable react-hooks/immutability */
   });
 
   function handlePointerDown(e: ThreeEvent<PointerEvent>) {
@@ -396,7 +114,6 @@ function ProjectCubeMesh({
   function handleClick(e: ThreeEvent<MouseEvent>) {
     e.stopPropagation();
     if (!active || openingRef.current) return;
-    // Shrink → rebound on the 3D cube, then hand off to the center-screen expand.
     openingRef.current = true;
     pressed.current = true;
     window.setTimeout(() => {
@@ -409,15 +126,11 @@ function ProjectCubeMesh({
   }
 
   return (
-    <group ref={group} position={[CUBE_SPACING * side, 0, active ? ACTIVE_Z : INACTIVE_Z]}>
-      <RoundedBox
-        ref={meshRef}
-        args={[CUBE_SIZE, CUBE_SIZE, CUBE_SIZE]}
-        radius={CUBE_RADIUS}
-        smoothness={CUBE_SMOOTHNESS}
-        castShadow
-        receiveShadow
-        material={materials}
+    <group ref={group} position={[CUBE_SPACING * side, -0.55, active ? ACTIVE_Z : INACTIVE_Z]}>
+      <OfficeBuilding3D
+        expansionLevel={expansionLevel}
+        projectId={item.kind === "project" ? item.project.id : "create"}
+        createPlot={item.kind === "create"}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerLeave={() => {
@@ -429,13 +142,15 @@ function ProjectCubeMesh({
   );
 }
 
-function SceneCubes({
+function SceneBuildings({
   items,
   safeIndex,
+  expansionByProject,
   onOpenIndex,
 }: {
   items: CubeItem[];
   safeIndex: number;
+  expansionByProject: Record<string, number>;
   onOpenIndex: (index: number) => void;
 }) {
   const visible = useMemo(() => {
@@ -454,29 +169,54 @@ function SceneCubes({
 
   return (
     <>
-      <ambientLight intensity={0.7} />
-      <directionalLight position={[4, 6, 3]} intensity={1.05} castShadow shadow-mapSize={[512, 512]} />
-      <directionalLight position={[-3, 2, -2]} intensity={0.4} />
+      {/* どうぶつの森風のやわらかい昼光 */}
+      <color attach="background" args={["#c8e7ff"]} />
+      <fog attach="fog" args={["#c8e7ff", 8, 18]} />
+      <ambientLight intensity={0.85} />
+      <hemisphereLight args={["#fff6dc", "#8fbf6a", 0.55]} />
+      <directionalLight
+        position={[5, 8, 4]}
+        intensity={1.15}
+        castShadow
+        shadow-mapSize={[512, 512]}
+        color="#fff1d6"
+      />
+      <directionalLight position={[-4, 3, -2]} intensity={0.35} color="#a8d4ff" />
 
-      {visible.map(({ item, index, side }) => (
-        <ProjectCubeMesh
-          key={item.kind === "project" ? item.project.id : item.id}
-          item={item}
-          active={side === 0}
-          side={side}
-          phase={index * 1.7}
-          onOpen={() => onOpenIndex(index)}
-        />
-      ))}
+      {/* 草原の地面 */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.15, 0]} receiveShadow>
+        <circleGeometry args={[7.5, 48]} />
+        <meshStandardMaterial color="#8fbf6a" roughness={1} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.14, 0]} receiveShadow>
+        <ringGeometry args={[2.2, 4.2, 48]} />
+        <meshStandardMaterial color="#7eae5c" roughness={1} />
+      </mesh>
+
+      {visible.map(({ item, index, side }) => {
+        const level =
+          item.kind === "project" ? (expansionByProject[item.project.id] ?? 0) : 0;
+        return (
+          <ProjectBuildingMesh
+            key={item.kind === "project" ? item.project.id : item.id}
+            item={item}
+            active={side === 0}
+            side={side}
+            phase={index * 1.7}
+            expansionLevel={level}
+            onOpen={() => onOpenIndex(index)}
+          />
+        );
+      })}
 
       <ContactShadows
-        position={[0, -1.05, 0]}
-        opacity={0.3}
-        scale={12}
-        blur={2.2}
-        far={3.6}
+        position={[0, -1.14, 0]}
+        opacity={0.28}
+        scale={14}
+        blur={2.4}
+        far={4}
         resolution={256}
-        color="#1a1a1a"
+        color="#3f5a2e"
       />
     </>
   );
@@ -500,6 +240,7 @@ export function ProjectCubeCarousel({
 }: Props) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [tabVisible, setTabVisible] = useState(true);
+  const [remoteExpansion, setRemoteExpansion] = useState<Record<string, number>>({});
   const pressLockRef = useRef(false);
 
   useEffect(() => {
@@ -509,6 +250,39 @@ export function ProjectCubeCarousel({
     return () => document.removeEventListener("visibilitychange", sync);
   }, []);
 
+  const localExpansion = useMemo(() => {
+    const levels: Record<string, number> = {};
+    for (const p of projects) {
+      const local = loadLocalOffice(p.id);
+      levels[p.id] = stageForPoints(local.totalEarned).level;
+    }
+    return levels;
+  }, [projects]);
+
+  const expansionByProject = useMemo(
+    () => ({ ...localExpansion, ...remoteExpansion }),
+    [localExpansion, remoteExpansion],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const projectIds = projects.map((p) => p.id).join(",");
+    if (!projectIds) return;
+    void (async () => {
+      const next: Record<string, number> = {};
+      await Promise.all(
+        projects.map(async (p) => {
+          const state = await loadProjectOffice(supabase, p.id);
+          next[p.id] = stageForPoints(state.totalEarned).level;
+        }),
+      );
+      if (!cancelled) setRemoteExpansion(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projects]);
+
   const items = useMemo<CubeItem[]>(
     () => [...projects.map((project) => ({ kind: "project" as const, project })), { kind: "create", id: "__create__" }],
     [projects],
@@ -516,12 +290,16 @@ export function ProjectCubeCarousel({
   const leadProjectId = projects[0]?.id ?? "";
   useEffect(() => {
     // Keep the most recently opened project centered when order updates.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset carousel anchor when project list lead changes
     setActiveIndex(0);
   }, [leadProjectId]);
   const count = items.length;
   const safeIndex = count === 0 ? 0 : ((activeIndex % count) + count) % count;
   const activeItem = items[safeIndex] ?? null;
   const meta = activeItem?.kind === "project" ? activeItem.project : null;
+  const activeLevel = meta ? (expansionByProject[meta.id] ?? 0) : 0;
+  const activeStage =
+    EXPANSION_STAGES.find((s) => s.level === activeLevel) ?? EXPANSION_STAGES[0]!;
 
   const prev = () => setActiveIndex((i) => (count === 0 ? i : (i - 1 + count) % count));
   const next = () => setActiveIndex((i) => (count === 0 ? i : (i + 1) % count));
@@ -563,9 +341,9 @@ export function ProjectCubeCarousel({
     if (!loading) return null;
     return (
       <div className="relative h-full min-h-0 w-full flex-1" aria-busy>
-        <div className="projects-soft-lilac-bg absolute inset-0 flex flex-col items-center justify-center">
-          <div className="h-[min(36vmin,300px)] w-[min(36vmin,300px)] animate-pulse rounded-3xl bg-violet-100/50" />
-          <p className="mt-4 text-xs text-zinc-400">読み込み中…</p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100">
+          <div className="h-[min(36vmin,300px)] w-[min(36vmin,300px)] animate-pulse rounded-[2rem] bg-white/40" />
+          <p className="mt-4 text-xs text-zinc-500">オフィスを準備中…</p>
         </div>
       </div>
     );
@@ -574,21 +352,26 @@ export function ProjectCubeCarousel({
   return (
     <div className="relative h-full min-h-0 w-full flex-1 overflow-hidden">
       <div
-        className="projects-soft-lilac-bg absolute inset-0 touch-none overflow-hidden"
+        className="absolute inset-0 touch-none overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100"
         {...bind()}
         style={{ touchAction: "none" }}
       >
         <Canvas
           className="!absolute inset-0 h-full w-full"
           shadows
-          dpr={[1, 1.25]}
+          dpr={[1, 1.5]}
           frameloop={tabVisible ? "always" : "never"}
-          camera={{ position: [0, 0.28, 5.9], fov: 36, near: 0.1, far: 40 }}
-          gl={{ antialias: false, alpha: true, powerPreference: "high-performance" }}
+          camera={{ position: [0, 1.35, 6.4], fov: 34, near: 0.1, far: 40 }}
+          gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
           style={{ background: "transparent" }}
         >
           <Suspense fallback={<SceneFallback />}>
-            <SceneCubes items={items} safeIndex={safeIndex} onOpenIndex={openIndex} />
+            <SceneBuildings
+              items={items}
+              safeIndex={safeIndex}
+              expansionByProject={expansionByProject}
+              onOpenIndex={openIndex}
+            />
           </Suspense>
         </Canvas>
 
@@ -599,14 +382,14 @@ export function ProjectCubeCarousel({
           <ChevronRight className="h-6 w-6" aria-hidden />
         </button>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-white via-[#faf9fd]/92 to-transparent px-4 pb-3 pt-16 text-center">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-lime-50 via-white/90 to-transparent px-4 pb-3 pt-16 text-center">
           <p className="text-2xl font-bold tracking-tight text-zinc-900 drop-shadow-sm sm:text-3xl">
             {meta ? meta.name : "新規プロジェクト"}
           </p>
-          <p className="mt-1 text-[12px] text-zinc-500 sm:text-sm">
+          <p className="mt-1 text-[12px] text-zinc-600 sm:text-sm">
             {meta
-              ? `${projectLineShortLabel(meta.business_type ?? "software")} · ${meta.visibility === "public" ? "公開" : "非公開"}${currentUserId && meta.owner_id === currentUserId ? " · オーナー" : ""}${joinedIds.has(meta.id) ? " · メンバー" : ""}`
-              : "作って仲間を集める"}
+              ? `${activeStage.nameJa} · ${projectLineShortLabel(meta.business_type ?? "software")} · ${meta.visibility === "public" ? "公開" : "非公開"}${currentUserId && meta.owner_id === currentUserId ? " · オーナー" : ""}${joinedIds.has(meta.id) ? " · メンバー" : ""}`
+              : "空き地にオフィスを建てよう"}
           </p>
           <div className="pointer-events-auto mt-3 flex justify-center gap-1.5">
             {items.map((item, idx) => (
