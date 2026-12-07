@@ -34,7 +34,7 @@ export function SecretaryTip({ secretary, loginStreak, onDone }: Props) {
   const last = idx >= TIPS.length - 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/40 p-4 sm:items-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-zinc-950/40 p-4 pb-[max(1rem,var(--bottom-nav-clearance))] sm:items-center sm:pb-4">
       <motion.div
         className="w-full max-w-[480px] overflow-hidden rounded-3xl border border-amber-100 bg-gradient-to-b from-white to-amber-50 shadow-[0_24px_64px_rgba(28,25,23,0.28)]"
         initial={reduce ? false : { opacity: 0, y: 18 }}

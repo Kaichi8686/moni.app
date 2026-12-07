@@ -376,9 +376,17 @@ export function OfficeApp({ embedded, hideChrome, active = true }: Props) {
       </main>
 
       {showTutorial ? (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-4 sm:items-center">
+        // Above AppBottomNav (z-50). Keep the CTA clear of the floating tab bar.
+        <div
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 pb-[max(1rem,var(--bottom-nav-clearance))] sm:items-center sm:pb-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="office-tutorial-title"
+        >
           <div className="ob-panel w-full max-w-[420px] space-y-3 p-4">
-            <p className="ob-title text-[var(--ob-gold)]">はじめての営業</p>
+            <p id="office-tutorial-title" className="ob-title text-[var(--ob-gold)]">
+              はじめての営業
+            </p>
             <ol className="list-decimal space-y-1 pl-4 text-sm text-[var(--ob-muted)]">
               <li>現場データから仮説を1つ選ぶ</li>
               <li>予算3でカードを最大3枚出す</li>
