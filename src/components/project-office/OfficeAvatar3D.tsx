@@ -68,8 +68,9 @@ export function OfficeAvatar3D({
     } else {
       if (leftLeg.current) leftLeg.current.rotation.x = 0;
       if (rightLeg.current) rightLeg.current.rotation.x = 0;
-      if (leftArm.current) leftArm.current.rotation.x = 0.12;
-      if (rightArm.current) rightArm.current.rotation.x = -0.12;
+      // keep outward Z from JSX; only nudge X slightly at rest
+      if (leftArm.current) leftArm.current.rotation.x = 0.08;
+      if (rightArm.current) rightArm.current.rotation.x = 0.08;
       group.current.position.y = position[1] + Math.sin(t * 2) * 0.015;
     }
   });
@@ -124,16 +125,16 @@ export function OfficeAvatar3D({
         </mesh>
       ) : null}
 
-      {/* arms — pivot at shoulder, sleeve overlaps shoulder ball */}
-      <group ref={leftArm} position={[-0.24, 0.66, 0]} rotation={[0, 0, 0.18]}>
-        <mesh position={[0, -0.14, 0]} castShadow>
+      {/* arms — pivot at shoulder, angled out so hands stay visible */}
+      <group ref={leftArm} position={[-0.24, 0.66, 0]} rotation={[0.05, 0, 0.42]}>
+        <mesh position={[0, -0.15, 0]} castShadow>
           <capsuleGeometry args={[0.07, 0.16, 4, 10]} />
           <meshStandardMaterial color={colors.clothes} roughness={0.82} />
         </mesh>
         <Hand side="left" skin={colors.skin} />
       </group>
-      <group ref={rightArm} position={[0.24, 0.66, 0]} rotation={[0, 0, -0.18]}>
-        <mesh position={[0, -0.14, 0]} castShadow>
+      <group ref={rightArm} position={[0.24, 0.66, 0]} rotation={[0.05, 0, -0.42]}>
+        <mesh position={[0, -0.15, 0]} castShadow>
           <capsuleGeometry args={[0.07, 0.16, 4, 10]} />
           <meshStandardMaterial color={colors.clothes} roughness={0.82} />
         </mesh>

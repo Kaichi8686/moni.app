@@ -12,7 +12,7 @@ export default function AvatarPreviewPage() {
     <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100 p-6">
       <h1 className="mb-4 text-lg font-bold text-zinc-800">Avatar preview (GeoGuessr style)</h1>
       <div className="h-[70vh] w-full max-w-md overflow-hidden rounded-3xl border border-white/60 bg-sky-100/40 shadow-lg">
-        <Canvas camera={{ position: [0, 0.75, 3.4], fov: 32 }}>
+        <Canvas camera={{ position: [1.15, 0.9, 3.1], fov: 32 }}>
           <CameraLookAt target={[0, 0.55, 0]} />
           <ambientLight intensity={0.95} />
           <hemisphereLight args={["#fff6dc", "#9ec9e8", 0.5]} />
