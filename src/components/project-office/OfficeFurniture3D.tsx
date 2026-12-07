@@ -1,11 +1,18 @@
 "use client";
 
+import { RoundedBox } from "@react-three/drei";
 import type { OfficeItemId } from "@/lib/project-office/types";
 
 type Props = {
   itemId: OfficeItemId;
   position?: [number, number, number];
 };
+
+const CREAM = "#f3e6d4";
+const BROWN = "#6b4633";
+const BROWN_SOFT = "#7a5340";
+const SILVER = "#c9ced4";
+const SILVER_DARK = "#9aa1a9";
 
 /** どうぶつの森風の丸みのある家具 */
 export function OfficeFurniture3D({ itemId, position = [0, 0, 0] }: Props) {
@@ -67,30 +74,171 @@ function PlantLarge() {
   );
 }
 
+/**
+ * ユーザー提供の2Dアートを参考にしたエスプレッソマシン。
+ * クリーム本体 + 茶の天板/底板、ポルタフィルター、スチームワンド、マグ。
+ */
 function CoffeeMachine() {
   return (
-    <group>
-      <mesh position={[0, 0.22, 0]} castShadow>
-        <boxGeometry args={[0.28, 0.4, 0.22]} />
-        <meshStandardMaterial color="#f5efe4" roughness={0.55} />
+    <group scale={1.15}>
+      {/* 脚 */}
+      {[
+        [-0.15, -0.15],
+        [0.15, -0.15],
+        [-0.15, 0.15],
+        [0.15, 0.15],
+      ].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.025, z]} castShadow>
+          <cylinderGeometry args={[0.025, 0.028, 0.04, 10]} />
+          <meshStandardMaterial color={BROWN} roughness={0.85} />
+        </mesh>
+      ))}
+
+      {/* 底板 */}
+      <RoundedBox
+        args={[0.42, 0.08, 0.34]}
+        radius={0.035}
+        smoothness={4}
+        position={[0, 0.085, 0]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial color={BROWN} roughness={0.82} />
+      </RoundedBox>
+
+      {/* 下段クリーム（ドリップトレイ周り） */}
+      <RoundedBox
+        args={[0.38, 0.1, 0.3]}
+        radius={0.03}
+        smoothness={4}
+        position={[0, 0.165, 0]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial color={CREAM} roughness={0.72} />
+      </RoundedBox>
+
+      {/* ドリップトレイ（銀・スリット） */}
+      <RoundedBox
+        args={[0.26, 0.02, 0.2]}
+        radius={0.012}
+        smoothness={3}
+        position={[0, 0.22, 0.02]}
+        receiveShadow
+      >
+        <meshStandardMaterial color={SILVER} metalness={0.45} roughness={0.35} />
+      </RoundedBox>
+      {[-0.06, -0.03, 0, 0.03, 0.06].map((z, i) => (
+        <mesh key={i} position={[0, 0.232, z + 0.02]}>
+          <boxGeometry args={[0.22, 0.004, 0.012]} />
+          <meshStandardMaterial color={SILVER_DARK} metalness={0.35} roughness={0.4} />
+        </mesh>
+      ))}
+
+      {/* 背面ピラー */}
+      <RoundedBox
+        args={[0.38, 0.22, 0.12]}
+        radius={0.03}
+        smoothness={4}
+        position={[0, 0.32, -0.09]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial color={CREAM} roughness={0.72} />
+      </RoundedBox>
+
+      {/* 上部本体（オーバーハング） */}
+      <RoundedBox
+        args={[0.38, 0.18, 0.3]}
+        radius={0.035}
+        smoothness={4}
+        position={[0, 0.48, 0]}
+        castShadow
+        receiveShadow
+      >
+        <meshStandardMaterial color={CREAM} roughness={0.72} />
+      </RoundedBox>
+
+      {/* 天板 */}
+      <RoundedBox
+        args={[0.4, 0.07, 0.32]}
+        radius={0.032}
+        smoothness={4}
+        position={[0, 0.595, 0]}
+        castShadow
+      >
+        <meshStandardMaterial color={BROWN} roughness={0.8} />
+      </RoundedBox>
+
+      {/* 前面カップアイコン */}
+      <mesh position={[-0.1, 0.5, 0.152]}>
+        <cylinderGeometry args={[0.028, 0.028, 0.035, 12]} />
+        <meshStandardMaterial color={BROWN_SOFT} roughness={0.7} />
       </mesh>
-      <mesh position={[0, 0.42, 0]} castShadow>
-        <boxGeometry args={[0.3, 0.08, 0.24]} />
-        <meshStandardMaterial color="#d9cfc0" />
+      <mesh position={[-0.072, 0.5, 0.152]} rotation={[0, 0, Math.PI / 2]}>
+        <torusGeometry args={[0.015, 0.005, 8, 12, Math.PI]} />
+        <meshStandardMaterial color={BROWN_SOFT} />
       </mesh>
-      <mesh position={[0, 0.18, 0.12]}>
-        <boxGeometry args={[0.12, 0.1, 0.04]} />
-        <meshStandardMaterial color="#3f3a36" />
+
+      {/* 操作ノブ */}
+      <mesh position={[0.11, 0.5, 0.155]} castShadow>
+        <cylinderGeometry args={[0.038, 0.038, 0.028, 16]} />
+        <meshStandardMaterial color={CREAM} roughness={0.65} />
       </mesh>
-      <mesh position={[0.08, 0.48, 0]} castShadow>
-        <cylinderGeometry args={[0.05, 0.05, 0.12, 10]} />
-        <meshStandardMaterial color="#8b5a2b" />
+      <mesh position={[0.11, 0.5, 0.172]}>
+        <cylinderGeometry args={[0.028, 0.028, 0.012, 16]} />
+        <meshStandardMaterial color={BROWN} roughness={0.75} />
       </mesh>
-      {/* steam puff */}
-      <mesh position={[0.08, 0.6, 0]}>
-        <sphereGeometry args={[0.04, 8, 8]} />
-        <meshStandardMaterial color="#ffffff" transparent opacity={0.45} />
+
+      {/* グループヘッド */}
+      <mesh position={[0, 0.37, 0.04]} castShadow>
+        <cylinderGeometry args={[0.035, 0.04, 0.05, 14]} />
+        <meshStandardMaterial color={SILVER} metalness={0.55} roughness={0.28} />
       </mesh>
+
+      {/* ポルタフィルター（ハンドル左前） */}
+      <group position={[-0.02, 0.355, 0.06]} rotation={[0.15, 0.55, -0.05]}>
+        <mesh position={[0, 0, 0]} castShadow>
+          <cylinderGeometry args={[0.03, 0.032, 0.04, 12]} />
+          <meshStandardMaterial color={SILVER} metalness={0.5} roughness={0.3} />
+        </mesh>
+        <mesh position={[-0.09, 0, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.022, 0.026, 0.16, 12]} />
+          <meshStandardMaterial color={BROWN} roughness={0.8} />
+        </mesh>
+        <mesh position={[-0.17, 0, 0]}>
+          <sphereGeometry args={[0.028, 12, 12]} />
+          <meshStandardMaterial color={BROWN} roughness={0.8} />
+        </mesh>
+      </group>
+
+      {/* スチームワンド */}
+      <group position={[0.08, 0.36, 0.08]}>
+        <mesh position={[0.02, -0.02, 0.02]} rotation={[0.9, 0.2, -0.4]} castShadow>
+          <cylinderGeometry args={[0.01, 0.01, 0.12, 8]} />
+          <meshStandardMaterial color={SILVER} metalness={0.6} roughness={0.25} />
+        </mesh>
+        <mesh position={[0.05, -0.08, 0.05]} castShadow>
+          <cylinderGeometry args={[0.014, 0.014, 0.035, 10]} />
+          <meshStandardMaterial color={BROWN} roughness={0.75} />
+        </mesh>
+        <mesh position={[0.055, -0.11, 0.055]}>
+          <sphereGeometry args={[0.012, 8, 8]} />
+          <meshStandardMaterial color={SILVER} metalness={0.55} roughness={0.3} />
+        </mesh>
+      </group>
+
+      {/* マグ */}
+      <group position={[0.02, 0.245, 0.05]}>
+        <mesh castShadow receiveShadow>
+          <cylinderGeometry args={[0.045, 0.05, 0.07, 16]} />
+          <meshStandardMaterial color={CREAM} roughness={0.7} />
+        </mesh>
+        <mesh position={[0.055, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <torusGeometry args={[0.025, 0.008, 8, 16, Math.PI * 1.3]} />
+          <meshStandardMaterial color={CREAM} roughness={0.7} />
+        </mesh>
+      </group>
     </group>
   );
 }
