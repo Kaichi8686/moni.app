@@ -108,6 +108,15 @@ export function OfficeAvatar3D({
         <capsuleGeometry args={[0.26, 0.22, 6, 14]} />
         <meshStandardMaterial color={colors.clothes} roughness={0.82} />
       </mesh>
+      {/* shoulder mass — bridges torso → arms so they don’t float */}
+      <mesh position={[-0.22, 0.68, 0]} castShadow>
+        <sphereGeometry args={[0.12, 14, 14]} />
+        <meshStandardMaterial color={colors.clothes} roughness={0.82} />
+      </mesh>
+      <mesh position={[0.22, 0.68, 0]} castShadow>
+        <sphereGeometry args={[0.12, 14, 14]} />
+        <meshStandardMaterial color={colors.clothes} roughness={0.82} />
+      </mesh>
       {look.clothes.includes("hoodie") ? (
         <mesh position={[0, 0.72, -0.02]} castShadow>
           <torusGeometry args={[0.2, 0.07, 8, 18]} />
@@ -115,26 +124,20 @@ export function OfficeAvatar3D({
         </mesh>
       ) : null}
 
-      {/* arms */}
-      <group ref={leftArm} position={[-0.34, 0.6, 0]}>
-        <mesh position={[0, -0.12, 0]} castShadow>
-          <capsuleGeometry args={[0.075, 0.1, 4, 10]} />
+      {/* arms — pivot at shoulder, sleeve overlaps shoulder ball */}
+      <group ref={leftArm} position={[-0.24, 0.66, 0]} rotation={[0, 0, 0.18]}>
+        <mesh position={[0, -0.14, 0]} castShadow>
+          <capsuleGeometry args={[0.07, 0.16, 4, 10]} />
           <meshStandardMaterial color={colors.clothes} roughness={0.82} />
         </mesh>
-        <mesh position={[0, -0.26, 0]} castShadow>
-          <sphereGeometry args={[0.09, 12, 12]} />
-          <meshStandardMaterial color={colors.skin} roughness={0.7} />
-        </mesh>
+        <Hand side="left" skin={colors.skin} />
       </group>
-      <group ref={rightArm} position={[0.34, 0.6, 0]}>
-        <mesh position={[0, -0.12, 0]} castShadow>
-          <capsuleGeometry args={[0.075, 0.1, 4, 10]} />
+      <group ref={rightArm} position={[0.24, 0.66, 0]} rotation={[0, 0, -0.18]}>
+        <mesh position={[0, -0.14, 0]} castShadow>
+          <capsuleGeometry args={[0.07, 0.16, 4, 10]} />
           <meshStandardMaterial color={colors.clothes} roughness={0.82} />
         </mesh>
-        <mesh position={[0, -0.26, 0]} castShadow>
-          <sphereGeometry args={[0.09, 12, 12]} />
-          <meshStandardMaterial color={colors.skin} roughness={0.7} />
-        </mesh>
+        <Hand side="right" skin={colors.skin} />
       </group>
 
       {/* oversized head — GeoGuessr readable face */}
@@ -336,11 +339,47 @@ function Face({ look }: { look: AvatarLook }) {
           <meshStandardMaterial color="#6b2b1a" />
         </mesh>
       ) : (
-        <mesh position={[0, 0.81, 0.3]} rotation={[0.45, 0, 0]}>
+        // torus half-arc defaults open downward; flip so it reads as a smile
+        <mesh position={[0, 0.805, 0.3]} rotation={[Math.PI + 0.35, 0, 0]}>
           <torusGeometry args={[0.05, 0.012, 8, 16, Math.PI]} />
           <meshStandardMaterial color="#6b2b1a" />
         </mesh>
       )}
+    </group>
+  );
+}
+
+/** 手のひら + 指の簡易メッシュ（球の代わり） */
+function Hand({ side, skin }: { side: "left" | "right"; skin: string }) {
+  const mirror = side === "left" ? -1 : 1;
+  return (
+    <group position={[0, -0.28, 0.01]} rotation={[0.15, 0, mirror * 0.08]}>
+      {/* palm */}
+      <mesh castShadow>
+        <boxGeometry args={[0.08, 0.1, 0.045]} />
+        <meshStandardMaterial color={skin} roughness={0.68} />
+      </mesh>
+      {/* thumb */}
+      <mesh
+        position={[mirror * 0.055, 0.01, 0.02]}
+        rotation={[0.3, 0, mirror * 0.7]}
+        castShadow
+      >
+        <capsuleGeometry args={[0.016, 0.035, 3, 8]} />
+        <meshStandardMaterial color={skin} roughness={0.68} />
+      </mesh>
+      {/* fingers */}
+      {[-0.028, -0.009, 0.01, 0.028].map((x, i) => (
+        <mesh
+          key={i}
+          position={[x, -0.07, 0.005]}
+          rotation={[0.2, 0, 0]}
+          castShadow
+        >
+          <capsuleGeometry args={[0.013, i === 1 || i === 2 ? 0.04 : 0.032, 3, 8]} />
+          <meshStandardMaterial color={skin} roughness={0.68} />
+        </mesh>
+      ))}
     </group>
   );
 }
