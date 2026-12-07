@@ -375,6 +375,12 @@ html.moni-doc-editor .project-workspace-header {
   display: none !important;
 }
 
+/* プロジェクトオフィス全画面: 下タブ・ヘッダーを隠す */
+html.moni-project-office-fullscreen .app-bottom-nav,
+html.moni-project-office-fullscreen .project-workspace-header {
+  display: none !important;
+}
+
 /*
  * iOS Safari clips position:fixed editors to the visual viewport while the
  * keyboard is open. The step genre list stays in normal flow and still paints
