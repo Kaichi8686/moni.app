@@ -3,6 +3,7 @@
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 import { useEffect, useState } from "react";
+import { CameraLookAt } from "@/components/project-office/CameraLookAt";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
@@ -69,12 +70,14 @@ export function AvatarLookCustomizer({ userId }: Props) {
         )}
       </p>
 
-      <div className="mt-3 h-44 overflow-hidden rounded-2xl bg-gradient-to-b from-sky-200 to-lime-100">
-        <Canvas camera={{ position: [0, 1.1, 2.4], fov: 35 }}>
-          <ambientLight intensity={0.9} />
-          <directionalLight position={[3, 5, 2]} intensity={1.1} color="#fff1d6" />
-          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={1.15} />
-          <ContactShadows position={[0, 0, 0]} opacity={0.25} scale={4} blur={2} far={2} />
+      <div className="mt-3 h-64 overflow-hidden rounded-2xl bg-gradient-to-b from-sky-200 to-lime-100">
+        <Canvas camera={{ position: [0, 0.75, 3.4], fov: 32 }}>
+          <CameraLookAt target={[0, 0.55, 0]} />
+          <ambientLight intensity={0.95} />
+          <hemisphereLight args={["#fff6dc", "#9ec9e8", 0.45]} />
+          <directionalLight position={[2.5, 4, 3]} intensity={1.15} color="#fff1d6" />
+          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={1.05} />
+          <ContactShadows position={[0, 0, 0]} opacity={0.28} scale={5} blur={2.2} far={2.5} />
         </Canvas>
       </div>
 

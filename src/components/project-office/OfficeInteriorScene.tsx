@@ -170,12 +170,12 @@ export function OfficeInteriorScene({
               position={tileToWorld(peer.x, peer.y, width, depth)}
               facing={peer.facing}
               walking={peer.controlling}
-              scale={0.95}
+              scale={1.05}
             />
             <Html
               position={[
                 tileToWorld(peer.x, peer.y, width, depth)[0],
-                1.35,
+                1.55,
                 tileToWorld(peer.x, peer.y, width, depth)[2],
               ]}
               center
@@ -195,13 +195,13 @@ export function OfficeInteriorScene({
             position={tileToWorld(self.x, self.y, width, depth)}
             facing={self.facing}
             walking={self.walking}
-            scale={1}
+            scale={1.08}
           />
           {self.displayName ? (
             <Html
               position={[
                 tileToWorld(self.x, self.y, width, depth)[0],
-                1.4,
+                1.55,
                 tileToWorld(self.x, self.y, width, depth)[2],
               ]}
               center
@@ -245,8 +245,17 @@ function FurnitureAt({
 export function officeCameraForStage(totalEarned: number, interactive: boolean) {
   const stage = stageForPoints(totalEarned);
   const span = Math.max(stage.width, stage.height);
+  // 真上気味だと顔が見えないので、斜め後ろ寄りで全身・顔が読める角度にする
   if (interactive) {
-    return { position: [0, span * 0.85, span * 0.95] as [number, number, number], fov: 42 };
+    return {
+      position: [0, span * 0.48, span * 1.2] as [number, number, number],
+      lookAt: [0, 0.45, 0] as [number, number, number],
+      fov: 40,
+    };
   }
-  return { position: [span * 0.35, span * 0.7, span * 0.85] as [number, number, number], fov: 38 };
+  return {
+    position: [span * 0.28, span * 0.42, span * 1.05] as [number, number, number],
+    lookAt: [0, 0.4, 0] as [number, number, number],
+    fov: 36,
+  };
 }
