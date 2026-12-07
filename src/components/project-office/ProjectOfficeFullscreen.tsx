@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, ShoppingBag } from "lucide-react";
 import { ProjectOfficeCanvas } from "@/components/project-office/ProjectOfficeCanvas";
 import { ProjectOfficeShop } from "@/components/project-office/ProjectOfficeShop";
@@ -25,6 +26,8 @@ import type {
   ProjectOfficeState,
 } from "@/lib/project-office/types";
 import { supabase } from "@/lib/supabase";
+
+const OFFICE_FULLSCREEN_CLASS = "moni-project-office-fullscreen";
 
 type Props = {
   projectId: string;
@@ -51,9 +54,26 @@ export function ProjectOfficeFullscreen({
   const [walking, setWalking] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const keys = useRef<Set<string>>(new Set());
   const posRef = useRef(pos);
   posRef.current = pos;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const root = document.documentElement;
+    root.classList.add(OFFICE_FULLSCREEN_CLASS);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      root.classList.remove(OFFICE_FULLSCREEN_CLASS);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -173,10 +193,10 @@ export function ProjectOfficeFullscreen({
     }
   }
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
-    <div className="fixed inset-0 z-[80] bg-[#d9efff]">
+  const ui = (
+    <div className="fixed inset-0 z-[200] bg-[#d9efff]">
       {office ? (
         <ProjectOfficeCanvas
           className="h-full w-full"
@@ -252,4 +272,6 @@ export function ProjectOfficeFullscreen({
       ) : null}
     </div>
   );
+
+  return createPortal(ui, document.body);
 }

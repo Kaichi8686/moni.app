@@ -17,7 +17,8 @@ export function ProjectsShell({ children }: { children: React.ReactNode }) {
       setDocEditorOpen(
         root.classList.contains("moni-doc-editor") ||
           root.classList.contains("moni-issues-drill") ||
-          root.classList.contains("moni-recruit-drill"),
+          root.classList.contains("moni-recruit-drill") ||
+          root.classList.contains("moni-project-office-fullscreen"),
       );
     sync();
     const obs = new MutationObserver(sync);
