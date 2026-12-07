@@ -125,15 +125,15 @@ export function OfficeAvatar3D({
         </mesh>
       ) : null}
 
-      {/* arms — pivot at shoulder, angled out so hands stay visible */}
-      <group ref={leftArm} position={[-0.24, 0.66, 0]} rotation={[0.05, 0, 0.42]}>
+      {/* arms — left needs -Z / right +Z so hands swing away from the torso */}
+      <group ref={leftArm} position={[-0.24, 0.66, 0]} rotation={[0.1, 0, -0.55]}>
         <mesh position={[0, -0.15, 0]} castShadow>
           <capsuleGeometry args={[0.07, 0.16, 4, 10]} />
           <meshStandardMaterial color={colors.clothes} roughness={0.82} />
         </mesh>
         <Hand side="left" skin={colors.skin} />
       </group>
-      <group ref={rightArm} position={[0.24, 0.66, 0]} rotation={[0.05, 0, -0.42]}>
+      <group ref={rightArm} position={[0.24, 0.66, 0]} rotation={[0.1, 0, 0.55]}>
         <mesh position={[0, -0.15, 0]} castShadow>
           <capsuleGeometry args={[0.07, 0.16, 4, 10]} />
           <meshStandardMaterial color={colors.clothes} roughness={0.82} />
