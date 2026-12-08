@@ -114,13 +114,13 @@ export function AvatarLookCustomizer({ userId }: Props) {
         </p>
       </div>
 
-      <div className="h-64 bg-gradient-to-b from-sky-200 to-lime-100">
-        <Canvas camera={{ position: [0, 0.75, 3.4], fov: 32 }}>
-          <CameraLookAt target={[0, 0.55, 0]} />
+      <div className="h-80 bg-gradient-to-b from-sky-200 to-lime-100">
+        <Canvas camera={{ position: [0, 0.78, 5.1], fov: 36 }}>
+          <CameraLookAt target={[0, 0.68, 0]} />
           <ambientLight intensity={0.95} />
           <hemisphereLight args={["#fff6dc", "#9ec9e8", 0.45]} />
           <directionalLight position={[2.5, 4, 3]} intensity={1.15} color="#fff1d6" />
-          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={1.05} />
+          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={0.95} />
           <ContactShadows position={[0, 0, 0]} opacity={0.28} scale={5} blur={2.2} far={2.5} />
         </Canvas>
       </div>
