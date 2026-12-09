@@ -238,13 +238,9 @@ export function ProfileHeader({
                 </span>
               ) : null}
               {leagueTier ? (
-                <Link
-                  href="/idea?spark=office"
-                  className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 transition hover:bg-amber-100"
-                  title={tx("オフィス", "Office")}
-                >
+                <span className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5">
                   <LeagueTierBadge tier={leagueTier} size="sm" animated={leagueTier !== "bronze"} />
-                </Link>
+                </span>
               ) : null}
             </div>
             <p className="text-[13px] font-medium text-zinc-500">@{profile.username}</p>

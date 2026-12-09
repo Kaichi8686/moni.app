@@ -1,5 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Mono, Geist, Geist_Mono, Grand_Hotel, Instrument_Serif, Noto_Sans_JP } from "next/font/google";
+import {
+  DM_Mono,
+  Geist,
+  Geist_Mono,
+  Grand_Hotel,
+  Instrument_Serif,
+  Noto_Sans_JP,
+  Noto_Serif_JP,
+} from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 
@@ -21,6 +29,14 @@ const notoSansJp = Noto_Sans_JP({
   subsets: ["latin"],
   weight: ["400", "700"],
   display: "swap",
+});
+
+const notoSerifJp = Noto_Serif_JP({
+  variable: "--font-noto-serif-jp",
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  display: "swap",
+  preload: false,
 });
 
 const dmMono = DM_Mono({
@@ -118,7 +134,7 @@ export default function RootLayout({
   return (
     <html
       lang="ja"
-      className={`${geistSans.variable} ${geistMono.variable} ${notoSansJp.variable} ${dmMono.variable} ${instrumentSerif.variable} ${grandHotel.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${notoSansJp.variable} ${notoSerifJp.variable} ${dmMono.variable} ${instrumentSerif.variable} ${grandHotel.variable} h-full antialiased`}
     >
       <body className="min-h-dvh min-h-[100dvh] flex flex-col touch-manipulation">
         <Providers>{children}</Providers>
