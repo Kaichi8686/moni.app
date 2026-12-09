@@ -1,15 +1,22 @@
-import { WHY_CASES } from "@/lib/why/cases";
-import { WHY_FACTS } from "@/lib/why/facts";
 import {
-  BENEFICIARY_OPTIONS,
-  CASE_ROLE_OPTIONS,
-  CAUSE_OPTIONS_BY_FACT,
-  EMOTION_OPTIONS,
-  FACING_OPTIONS,
-  MOTIVE_QUESTIONS,
-  UNREAL_WHY_OPTIONS,
+  Q0_OPTIONS,
+  Q1_OPTIONS,
+  Q2_PLACE_OPTIONS,
+  Q2_ROLE_OPTIONS,
+  Q3_OPTIONS,
+  Q4_OPTIONS,
+  Q5_OPTIONS,
+  Q6_OPTIONS,
+  Q7_FIELD_OPTIONS,
+  Q7_REASON_OPTIONS,
+  Q8_OPTIONS,
+  WHY_PROMPTS,
 } from "@/lib/why/questions";
-import { WHY_WRITE_FIELDS, type WhyPersistedState } from "@/lib/why/types";
+import {
+  WHY_WRITE_FIELDS,
+  type WhyPersistedState,
+  type WhyStatementField,
+} from "@/lib/why/types";
 
 function mapOpts(ids: string[], options: Array<{ id: string; label: string }>): string {
   return ids
@@ -17,93 +24,137 @@ function mapOpts(ids: string[], options: Array<{ id: string; label: string }>): 
     .join("、");
 }
 
+function line(
+  label: string,
+  ids: string[] | undefined,
+  options: Array<{ id: string; label: string }>,
+  freeText?: string,
+): { label: string; text: string } | null {
+  if (!ids?.length && !freeText?.trim()) return null;
+  return {
+    label,
+    text: [ids?.length ? mapOpts(ids, options) : "", freeText?.trim()]
+      .filter(Boolean)
+      .join(" / "),
+  };
+}
+
+/** Why入力画面で、項目ごとに上位表示する参照回答 */
+export function historyForWriteField(
+  field: WhyStatementField,
+  state: WhyPersistedState,
+): Array<{ label: string; text: string }> {
+  const out: Array<{ label: string; text: string }> = [];
+
+  if (field === "who") {
+    const q0 = line(WHY_PROMPTS.q0, state.beneficiaries.optionIds, Q0_OPTIONS, state.beneficiaries.otherText);
+    if (q0) out.push(q0);
+    const q8 = state.answers.q8;
+    if (q8) {
+      const l = line(WHY_PROMPTS.q8_suffix.replace("でした。", "").trim() || "今も同じですか？", q8.selectedOptionIds, Q8_OPTIONS, q8.freeText);
+      if (l) out.push({ label: "問い8（最初の選択の確認）", text: l.text });
+    }
+    // 変わった場合の再選択は beneficiaries が更新済み
+  }
+
+  if (field === "change") {
+    const fieldAns = state.answers.q7_field;
+    const reasonAns = state.answers.q7_reason;
+    const a = line(WHY_PROMPTS.q7_field, fieldAns?.selectedOptionIds, Q7_FIELD_OPTIONS, fieldAns?.freeText);
+    if (a) out.push(a);
+    const b = line(WHY_PROMPTS.q7_reason, reasonAns?.selectedOptionIds, Q7_REASON_OPTIONS, reasonAns?.freeText);
+    if (b) out.push(b);
+  }
+
+  if (field === "reason") {
+    const q4 = state.answers.q4;
+    const q5 = state.answers.q5;
+    const a = line(WHY_PROMPTS.q4, q4?.selectedOptionIds, Q4_OPTIONS, q4?.freeText);
+    if (a) out.push(a);
+    const b = line(WHY_PROMPTS.q5, q5?.selectedOptionIds, Q5_OPTIONS, q5?.freeText);
+    if (b) out.push(b);
+  }
+
+  if (field === "success") {
+    const q3 = state.answers.q3;
+    const a = line(WHY_PROMPTS.q3, q3?.selectedOptionIds, Q3_OPTIONS, q3?.freeText);
+    if (a) out.push(a);
+  }
+
+  if (field === "boundaries") {
+    const q6 = state.answers.q6;
+    const a = line(WHY_PROMPTS.q6, q6?.selectedOptionIds, Q6_OPTIONS, q6?.freeText);
+    if (a) out.push(a);
+  }
+
+  return out;
+}
+
 /** 回答履歴を、加工せず人の言葉で並べる（要約しない） */
 export function readableAnswerHistory(
   state: WhyPersistedState,
+  opts?: { prioritizeField?: WhyStatementField },
 ): Array<{ label: string; text: string }> {
-  const lines: Array<{ label: string; text: string }> = [];
+  const prioritized = opts?.prioritizeField
+    ? historyForWriteField(opts.prioritizeField, state)
+    : [];
 
-  if (state.beneficiaries.optionIds.length || state.beneficiaries.otherText.trim()) {
-    const people = mapOpts(state.beneficiaries.optionIds, BENEFICIARY_OPTIONS);
-    const other = state.beneficiaries.otherText.trim();
-    lines.push({
-      label: "最初にあなたが選んだ人",
-      text: [people, other].filter(Boolean).join(" / "),
-    });
-  }
+  const rest: Array<{ label: string; text: string }> = [];
 
-  for (const fact of WHY_FACTS) {
-    const emotion = state.answers[`emotion:${fact.id}`];
-    if (emotion) {
-      lines.push({
-        label: `感情（${fact.source}）`,
-        text: [
-          mapOpts(emotion.selectedOptionIds, EMOTION_OPTIONS),
-          emotion.freeText,
-        ]
-          .filter(Boolean)
-          .join(" / "),
-      });
-    }
-    const unreal = state.answers[`unreal:${fact.id}`];
-    if (unreal) {
-      lines.push({
-        label: "実感が湧かない理由",
-        text: [mapOpts(unreal.selectedOptionIds, UNREAL_WHY_OPTIONS), unreal.freeText]
-          .filter(Boolean)
-          .join(" / "),
-      });
-    }
-    const cause = state.answers[`cause:${fact.id}`];
-    if (cause) {
-      lines.push({
-        label: `原因（${fact.id}）`,
-        text: [
-          mapOpts(cause.selectedOptionIds, CAUSE_OPTIONS_BY_FACT[fact.id] ?? []),
-          cause.freeText,
-        ]
-          .filter(Boolean)
-          .join(" / "),
-      });
-    }
-  }
+  const push = (
+    label: string,
+    ids: string[] | undefined,
+    options: Array<{ id: string; label: string }>,
+    freeText?: string,
+  ) => {
+    const l = line(label, ids, options, freeText);
+    if (!l) return;
+    if (prioritized.some((p) => p.label === l.label && p.text === l.text)) return;
+    rest.push(l);
+  };
 
-  const facing = state.answers.facing;
-  if (facing) {
-    lines.push({
-      label: "向き合いたい？",
-      text: mapOpts(facing.selectedOptionIds, FACING_OPTIONS),
-    });
-  }
+  push(WHY_PROMPTS.q0, state.beneficiaries.optionIds, Q0_OPTIONS, state.beneficiaries.otherText);
 
-  const role = state.answers.case_role;
-  if (role) {
-    lines.push({
-      label: "外から来る自分の立場",
-      text: [mapOpts(role.selectedOptionIds, CASE_ROLE_OPTIONS), role.freeText]
-        .filter(Boolean)
-        .join(" / "),
-    });
-  }
+  const q1 = state.answers.q1;
+  push(WHY_PROMPTS.q1, q1?.selectedOptionIds, Q1_OPTIONS, q1?.freeText);
 
-  for (const q of MOTIVE_QUESTIONS) {
-    const ans = state.answers[q.id];
-    if (!ans) continue;
-    lines.push({
-      label: q.prompt,
-      text: [mapOpts(ans.selectedOptionIds, q.options), ans.freeText].filter(Boolean).join(" / "),
-    });
-  }
+  const place = state.answers.q2_place;
+  const role = state.answers.q2_role;
+  push("生まれ直す場所", place?.selectedOptionIds, Q2_PLACE_OPTIONS, place?.freeText);
+  push("生まれ直す立場", role?.selectedOptionIds, Q2_ROLE_OPTIONS, role?.freeText);
+
+  const q3 = state.answers.q3;
+  push(WHY_PROMPTS.q3, q3?.selectedOptionIds, Q3_OPTIONS, q3?.freeText);
+
+  const q4 = state.answers.q4;
+  push(WHY_PROMPTS.q4, q4?.selectedOptionIds, Q4_OPTIONS, q4?.freeText);
+
+  const q5 = state.answers.q5;
+  push(WHY_PROMPTS.q5, q5?.selectedOptionIds, Q5_OPTIONS, q5?.freeText);
+
+  const q6 = state.answers.q6;
+  push(WHY_PROMPTS.q6, q6?.selectedOptionIds, Q6_OPTIONS, q6?.freeText);
+
+  const q7f = state.answers.q7_field;
+  const q7r = state.answers.q7_reason;
+  push(WHY_PROMPTS.q7_field, q7f?.selectedOptionIds, Q7_FIELD_OPTIONS, q7f?.freeText);
+  push(WHY_PROMPTS.q7_reason, q7r?.selectedOptionIds, Q7_REASON_OPTIONS, q7r?.freeText);
+
+  const q8 = state.answers.q8;
+  push("最初の選択の確認", q8?.selectedOptionIds, Q8_OPTIONS, q8?.freeText);
 
   if (state.statement) {
     for (const field of WHY_WRITE_FIELDS) {
       const v = state.statement[field.id]?.trim();
-      if (v) lines.push({ label: field.title, text: v });
+      if (v) rest.push({ label: field.title, text: v });
     }
   }
 
-  // cases are display-only; no answer line unless needed
-  void WHY_CASES;
+  return [...prioritized, ...rest];
+}
 
-  return lines;
+export function beneficiariesLabel(state: WhyPersistedState): string {
+  const people = mapOpts(state.beneficiaries.optionIds, Q0_OPTIONS);
+  const other = state.beneficiaries.otherText.trim();
+  return [people, other].filter(Boolean).join(" / ") || "まだ分からない";
 }

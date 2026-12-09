@@ -1,23 +1,34 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { WhyHistorySheet } from "@/components/why/WhyHistorySheet";
 import { WhyOptionList } from "@/components/why/WhyOptionList";
 import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
-import { WHY_CASES } from "@/lib/why/cases";
-import { factById } from "@/lib/why/facts";
+import { WHY_FACT } from "@/lib/why/facts";
+import { beneficiariesLabel } from "@/lib/why/labels";
 import {
-  BENEFICIARY_OPTIONS,
-  CASE_ROLE_OPTIONS,
-  CAUSE_NOTES_BY_FACT,
-  CAUSE_OPTIONS_BY_FACT,
-  EMOTION_OPTIONS,
-  FACING_OPTIONS,
-  FACING_SOFT_NOTE,
-  MOTIVE_QUESTIONS,
+  Q0_OPTIONS,
+  Q1_OPTIONS,
+  Q2_PLACE_OPTIONS,
+  Q2_ROLE_OPTIONS,
+  Q3_OPTIONS,
+  Q4_OPTIONS,
+  Q5_OPTIONS,
+  Q6_OPTIONS,
+  Q7_FIELD_OPTIONS,
+  Q7_REASON_OPTIONS,
+  Q8_OPTIONS,
   REREAD_OPTIONS,
-  UNREAL_WHY_OPTIONS,
+  WHY_PROMPTS,
 } from "@/lib/why/questions";
 import {
   confirmStatement,
@@ -39,6 +50,7 @@ import {
 } from "@/lib/why/steps";
 import {
   WHY_WRITE_FIELDS,
+  type WhyOption,
   type WhyPersistedState,
   type WhyStatementField,
   type WhyStatementFields,
@@ -64,79 +76,83 @@ function initialWhyState(): WhyPersistedState {
 function draftsForStep(
   step: WhyStep,
   state: WhyPersistedState,
-): { multi: string[]; text: string; causeNote: boolean } {
-  if (step.kind === "opening") {
+): { multi: string[]; text: string; place: string[]; role: string[] } {
+  if (step.kind === "q0") {
     return {
       multi: state.beneficiaries.optionIds,
       text: state.beneficiaries.otherText,
-      causeNote: false,
+      place: [],
+      role: [],
     };
   }
-  if (step.kind === "fact" && step.refId) {
-    const ans = state.answers[`emotion:${step.refId}`];
+  if (step.kind === "q2") {
     return {
-      multi: ans?.selectedOptionIds ?? [],
-      text: ans?.freeText ?? "",
-      causeNote: false,
-    };
-  }
-  if (step.kind === "fact_unreal" && step.refId) {
-    const ans = state.answers[`unreal:${step.refId}`];
-    return {
-      multi: ans?.selectedOptionIds ?? [],
-      text: ans?.freeText ?? "",
-      causeNote: false,
-    };
-  }
-  if (step.kind === "cause" && step.refId) {
-    const ans = state.answers[`cause:${step.refId}`];
-    return {
-      multi: ans?.selectedOptionIds ?? [],
+      multi: [],
       text: "",
-      causeNote: Boolean(ans?.selectedOptionIds?.length),
-    };
-  }
-  if (step.kind === "facing") {
-    return {
-      multi: state.answers.facing?.selectedOptionIds ?? [],
-      text: "",
-      causeNote: false,
-    };
-  }
-  if (step.kind === "case_role") {
-    const ans = state.answers.case_role;
-    return {
-      multi: ans?.selectedOptionIds ?? [],
-      text: ans?.freeText ?? "",
-      causeNote: false,
-    };
-  }
-  if (step.kind === "motive" && step.refId) {
-    const ans = state.answers[step.refId];
-    return {
-      multi: ans?.selectedOptionIds ?? [],
-      text: ans?.freeText ?? "",
-      causeNote: false,
+      place: state.answers.q2_place?.selectedOptionIds ?? [],
+      role: state.answers.q2_role?.selectedOptionIds ?? [],
     };
   }
   if (step.kind === "write" && step.refId) {
-    const st = state.statement;
     return {
       multi: [],
-      text: st?.[step.refId as WhyStatementField] ?? "",
-      causeNote: false,
+      text: state.statement?.[step.refId as WhyStatementField] ?? "",
+      place: [],
+      role: [],
+    };
+  }
+  const map: Record<string, string> = {
+    q1: "q1",
+    q3: "q3",
+    q4: "q4",
+    q5: "q5",
+    q6: "q6",
+    q7_fact: "q7_field",
+    q7_reason: "q7_reason",
+    q8: "q8",
+    reread: "reread",
+  };
+  const qid = map[step.kind];
+  if (qid && step.kind !== "reread") {
+    const ans = state.answers[qid];
+    return {
+      multi: ans?.selectedOptionIds ?? [],
+      text: ans?.freeText ?? "",
+      place: [],
+      role: [],
     };
   }
   if (step.kind === "reread") {
+    const r = state.statement?.rereadResponse;
     return {
-      multi: state.statement?.rereadResponse
-        ? [state.statement.rereadResponse === "rewrite" ? "rewrite" : state.statement.rereadResponse]
-        : [],
+      multi: r ? [r === "rewrite" ? "rewrite" : r] : [],
       text: "",
-      causeNote: false,
+      place: [],
+      role: [],
     };
   }
-  return { multi: [], text: "", causeNote: false };
+  return { multi: [], text: "", place: [], role: [] };
+}
+
+function FreeTextLine({
+  value,
+  onChange,
+  label = "一言あれば（任意）",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+}) {
+  return (
+    <label className="mt-5 block">
+      <span className="text-[12px] font-medium text-zinc-400">{label}</span>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value.slice(0, 120))}
+        className="mt-1.5 w-full border-0 border-b border-zinc-200 bg-transparent py-2 text-[15px] text-zinc-800 outline-none focus:border-zinc-400"
+      />
+    </label>
+  );
 }
 
 export function WhyApp({ onExit }: Props) {
@@ -144,13 +160,14 @@ export function WhyApp({ onExit }: Props) {
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [state, setState] = useState<WhyPersistedState>(initialWhyState);
   const [openingRevealed, setOpeningRevealed] = useState(false);
-  /** null で初回レンダーでも下書きを同期する */
   const [draftStepId, setDraftStepId] = useState<string | null>(null);
   const [draftMulti, setDraftMulti] = useState<string[]>([]);
   const [draftText, setDraftText] = useState("");
-  const [causeNoteVisible, setCauseNoteVisible] = useState(false);
+  const [draftPlace, setDraftPlace] = useState<string[]>([]);
+  const [draftRole, setDraftRole] = useState<string[]>([]);
   const [consistencyPairs, setConsistencyPairs] = useState<Array<[string, string]> | null>(null);
   const [reviewBaseline, setReviewBaseline] = useState<WhyStatementFields | null>(null);
+  const [q8Reselect, setQ8Reselect] = useState(false);
 
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
@@ -173,17 +190,18 @@ export function WhyApp({ onExit }: Props) {
     saveWhyState(state, ownerId);
   }, [state, ownerId]);
 
-  const step = stepById(state.currentStepId) ?? stepById("opening")!;
+  const step = stepById(state.currentStepId) ?? stepById("q0")!;
   const progress = progressRatio(state);
 
-  // ステップ入場時に下書きを同期（effect ではなく render 時調整）
   if (draftStepId !== step.id) {
     const d = draftsForStep(step, state);
     setDraftStepId(step.id);
     setDraftMulti(d.multi);
     setDraftText(d.text);
-    setCauseNoteVisible(d.causeNote);
+    setDraftPlace(d.place);
+    setDraftRole(d.role);
     setConsistencyPairs(null);
+    setQ8Reselect(false);
     setReviewBaseline(
       step.kind === "review" && state.statement?.confirmedAt
         ? statementFieldsOf(state)
@@ -196,30 +214,17 @@ export function WhyApp({ onExit }: Props) {
     : { duration: 0.4, ease: [0.22, 1, 0.36, 1] as const };
 
   const go = useCallback((stepId: string) => {
-    setState((s) => {
-      const next = { ...s, currentStepId: stepId };
-      const meta = stepById(stepId);
-      if (meta?.session === 2 && s.phase === "session1") next.phase = "session2";
-      return next;
-    });
+    setState((s) => ({ ...s, currentStepId: stepId }));
   }, []);
 
-  /** 回答を書いた直後の state で次ステップを決める（条件スキップ用） */
   const commit = useCallback((updater: (s: WhyPersistedState) => WhyPersistedState) => {
     setState((s) => {
       const patched = updater(s);
       const nid = nextStepId(patched);
       if (!nid) return patched;
-      const next = { ...patched, currentStepId: nid };
-      const meta = stepById(nid);
-      if (meta?.session === 2 && patched.phase === "session1") next.phase = "session2";
-      return next;
+      return { ...patched, currentStepId: nid };
     });
   }, []);
-
-  const advance = useCallback(() => {
-    commit((s) => s);
-  }, [commit]);
 
   const goBack = useCallback(() => {
     const pid = prevStepId(state);
@@ -230,14 +235,14 @@ export function WhyApp({ onExit }: Props) {
   const hasOpeningAnswers =
     state.beneficiaries.optionIds.length > 0 || Boolean(state.beneficiaries.otherText.trim());
   const showOpeningChoices =
-    step.kind !== "opening" ||
+    step.kind !== "q0" ||
     Boolean(reduceMotion) ||
     openingRevealed ||
     hasOpeningAnswers ||
-    state.currentStepId !== "opening";
+    state.currentStepId !== "q0";
 
   useEffect(() => {
-    if (step.kind !== "opening" || showOpeningChoices) return;
+    if (step.kind !== "q0" || showOpeningChoices) return;
     const t = window.setTimeout(() => setOpeningRevealed(true), 2200);
     return () => window.clearTimeout(t);
   }, [step.kind, showOpeningChoices, state.sessionId]);
@@ -250,22 +255,61 @@ export function WhyApp({ onExit }: Props) {
     });
   };
 
-  const selectSingle = (id: string) => setDraftMulti([id]);
+  const toggleIn = (
+    setter: Dispatch<SetStateAction<string[]>>,
+    id: string,
+    max?: number,
+  ) => {
+    setter((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (typeof max === "number" && prev.length >= max) return prev;
+      return [...prev, id];
+    });
+  };
 
-  const beneficiariesLabel = useMemo(() => {
-    const labels = state.beneficiaries.optionIds
-      .map((id) => BENEFICIARY_OPTIONS.find((o) => o.id === id)?.label ?? id)
-      .join("、");
-    const other = state.beneficiaries.otherText.trim();
-    return [labels, other].filter(Boolean).join(" / ") || "まだ分からない";
-  }, [state.beneficiaries]);
+  const peopleLabel = useMemo(() => beneficiariesLabel(state), [state]);
 
-  const hideChrome = step.kind === "opening" && !showOpeningChoices;
+  const hideChrome = step.kind === "q0" && !showOpeningChoices;
 
   let body: ReactNode = null;
   let footer: ReactNode = null;
 
-  if (step.kind === "opening") {
+  const renderChoiceQuestion = (
+    prompt: string,
+    options: WhyOption[],
+    questionId: string,
+    opts?: { multi?: boolean; max?: number },
+  ) => {
+    const multi = opts?.multi ?? true;
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{prompt}</WhyQuestionTitle>
+        <div className="mt-8">
+          <WhyOptionList
+            options={options}
+            selectedIds={draftMulti}
+            multi={multi}
+            maxSelect={opts?.max}
+            onToggle={(id) => (multi ? toggleMulti(id, opts?.max) : setDraftMulti([id]))}
+          />
+        </div>
+        <FreeTextLine value={draftText} onChange={setDraftText} />
+      </div>
+    );
+    footer = (
+      <WhyPrimaryButton
+        label="次へ"
+        disabled={!draftMulti.length}
+        onClick={() => {
+          const ids = draftMulti;
+          const text = draftText;
+          commit((s) => upsertAnswer(s, questionId, ids, text));
+        }}
+      />
+    );
+  };
+
+  if (step.kind === "q0") {
     body = (
       <div className="flex flex-1 flex-col justify-center">
         <motion.p
@@ -275,7 +319,7 @@ export function WhyApp({ onExit }: Props) {
           transition={reduceMotion ? { duration: 0 } : { duration: 2.0, ease: "easeOut" }}
           className="text-center font-[family-name:var(--font-noto-serif-jp),var(--font-display),serif] text-[1.85rem] font-medium leading-[1.4] tracking-tight text-zinc-900 sm:text-[2.15rem]"
         >
-          あなたは、誰のためになりたい？
+          {WHY_PROMPTS.q0}
         </motion.p>
 
         {showOpeningChoices ? (
@@ -286,20 +330,17 @@ export function WhyApp({ onExit }: Props) {
             className="mt-10"
           >
             <WhyOptionList
-              options={BENEFICIARY_OPTIONS}
+              options={Q0_OPTIONS}
               selectedIds={draftMulti}
               multi
               maxSelect={3}
               onToggle={(id) => toggleMulti(id, 3)}
             />
-            <label className="mt-5 block">
-              <span className="text-[12px] font-medium text-zinc-400">ほかにある</span>
-              <input
-                value={draftText}
-                onChange={(e) => setDraftText(e.target.value.slice(0, 80))}
-                className="mt-1.5 w-full border-0 border-b border-zinc-200 bg-transparent py-2 text-[15px] text-zinc-800 outline-none focus:border-zinc-400"
-              />
-            </label>
+            <FreeTextLine
+              value={draftText}
+              onChange={setDraftText}
+              label="ほかにある"
+            />
           </motion.div>
         ) : null}
       </div>
@@ -320,41 +361,87 @@ export function WhyApp({ onExit }: Props) {
         />
       );
     }
-  } else if (step.kind === "fact" && step.refId) {
-    const fact = factById(step.refId)!;
+  } else if (step.kind === "q1") {
+    renderChoiceQuestion(WHY_PROMPTS.q1, Q1_OPTIONS, "q1", { max: 3 });
+  } else if (step.kind === "q2") {
+    const placeDone = draftPlace.length > 0;
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{WHY_PROMPTS.q2}</WhyQuestionTitle>
+        <p className="mt-4 text-[13px] font-medium text-zinc-400">{WHY_PROMPTS.q2_place}</p>
+        <div className="mt-3">
+          <WhyOptionList
+            options={Q2_PLACE_OPTIONS}
+            selectedIds={draftPlace}
+            multi
+            maxSelect={2}
+            onToggle={(id) => toggleIn(setDraftPlace, id, 2)}
+          />
+        </div>
+        {placeDone ? (
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={transition}
+            className="mt-8"
+          >
+            <p className="text-[13px] font-medium text-zinc-400">{WHY_PROMPTS.q2_role}</p>
+            <div className="mt-3">
+              <WhyOptionList
+                options={Q2_ROLE_OPTIONS}
+                selectedIds={draftRole}
+                multi
+                maxSelect={2}
+                onToggle={(id) => toggleIn(setDraftRole, id, 2)}
+              />
+            </div>
+          </motion.div>
+        ) : null}
+      </div>
+    );
+    footer = (
+      <WhyPrimaryButton
+        label="次へ"
+        disabled={!draftPlace.length || !draftRole.length}
+        onClick={() => {
+          const place = draftPlace;
+          const role = draftRole;
+          commit((s) =>
+            upsertAnswer(upsertAnswer(s, "q2_place", place), "q2_role", role),
+          );
+        }}
+      />
+    );
+  } else if (step.kind === "q3") {
+    renderChoiceQuestion(WHY_PROMPTS.q3, Q3_OPTIONS, "q3", { max: 2 });
+  } else if (step.kind === "q4") {
+    renderChoiceQuestion(WHY_PROMPTS.q4, Q4_OPTIONS, "q4", { max: 3 });
+  } else if (step.kind === "q5") {
+    renderChoiceQuestion(WHY_PROMPTS.q5, Q5_OPTIONS, "q5", { max: 3 });
+  } else if (step.kind === "q6") {
+    renderChoiceQuestion(WHY_PROMPTS.q6, Q6_OPTIONS, "q6", { max: 3 });
+  } else if (step.kind === "q7_fact") {
     body = (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-2 pb-2">
-        <p className="text-[12px] font-medium tracking-wide text-zinc-400">世界を見る</p>
-        {state.beneficiaries.optionIds.length || state.beneficiaries.otherText ? (
-          <p className="mt-1.5 text-[12px] text-zinc-500">
-            最初にあなたが選んだ人：{beneficiariesLabel}
-          </p>
-        ) : null}
-        <p className="mt-4 font-[family-name:var(--font-noto-serif-jp),serif] text-[1.15rem] leading-[1.55] text-zinc-900 sm:text-[1.3rem]">
-          {fact.text}
+        <p className="font-[family-name:var(--font-noto-serif-jp),serif] text-[1.15rem] leading-[1.55] text-zinc-900 sm:text-[1.3rem]">
+          {WHY_FACT.text}
         </p>
         <p className="mt-3 text-[12px] leading-relaxed text-zinc-400">
-          出典: {fact.source}
-          {fact.retrievedAt ? ` · 取得 ${fact.retrievedAt}` : ""}
-          {fact.valueTodo || fact.dummy ? " · 数値は確認中" : ""}
+          出典: {WHY_FACT.source}
+          {WHY_FACT.retrievedAt ? ` · 取得 ${WHY_FACT.retrievedAt}` : ""}
+          {WHY_FACT.valueTodo || WHY_FACT.dummy ? " · 数値は確認中" : ""}
         </p>
-        <div className="mt-6">
-          <WhyQuestionTitle>これを知って、最初に浮かんだ感情は？</WhyQuestionTitle>
-          <div className="mt-4">
+        <div className="mt-8">
+          <WhyQuestionTitle>{WHY_PROMPTS.q7_field}</WhyQuestionTitle>
+          <div className="mt-5">
             <WhyOptionList
-              options={EMOTION_OPTIONS}
+              options={Q7_FIELD_OPTIONS}
               selectedIds={draftMulti}
-              onToggle={selectSingle}
+              multi
+              maxSelect={2}
+              onToggle={(id) => toggleMulti(id, 2)}
             />
           </div>
-          {draftMulti.includes("other") ? (
-            <input
-              value={draftText}
-              onChange={(e) => setDraftText(e.target.value.slice(0, 80))}
-              className="mt-4 w-full border-0 border-b border-zinc-200 bg-transparent py-2 text-[15px] outline-none"
-              aria-label="別の感情"
-            />
-          ) : null}
         </div>
       </div>
     );
@@ -364,36 +451,24 @@ export function WhyApp({ onExit }: Props) {
         disabled={!draftMulti.length}
         onClick={() => {
           const ids = draftMulti;
-          const text = draftText;
-          commit((s) =>
-            upsertAnswer(
-              s,
-              `emotion:${fact.id}`,
-              ids,
-              ids.includes("other") ? text : undefined,
-            ),
-          );
+          commit((s) => upsertAnswer(s, "q7_field", ids));
         }}
       />
     );
-  } else if (step.kind === "fact_unreal" && step.refId) {
+  } else if (step.kind === "q7_reason") {
     body = (
-      <div className="flex flex-1 flex-col pt-4">
-        <WhyQuestionTitle>なぜ湧かないと思う？</WhyQuestionTitle>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{WHY_PROMPTS.q7_reason}</WhyQuestionTitle>
         <div className="mt-8">
           <WhyOptionList
-            options={UNREAL_WHY_OPTIONS}
+            options={Q7_REASON_OPTIONS}
             selectedIds={draftMulti}
-            onToggle={selectSingle}
+            multi
+            maxSelect={2}
+            onToggle={(id) => toggleMulti(id, 2)}
           />
         </div>
-        {draftMulti.includes("other") ? (
-          <input
-            value={draftText}
-            onChange={(e) => setDraftText(e.target.value.slice(0, 80))}
-            className="mt-4 w-full border-0 border-b border-zinc-200 bg-transparent py-2 text-[15px] outline-none"
-          />
-        ) : null}
+        <FreeTextLine value={draftText} onChange={setDraftText} />
       </div>
     );
     footer = (
@@ -403,181 +478,88 @@ export function WhyApp({ onExit }: Props) {
         onClick={() => {
           const ids = draftMulti;
           const text = draftText;
-          const factId = step.refId!;
-          commit((s) =>
-            upsertAnswer(s, `unreal:${factId}`, ids, ids.includes("other") ? text : undefined),
-          );
+          commit((s) => upsertAnswer(s, "q7_reason", ids, text));
         }}
       />
     );
-  } else if (step.kind === "cause" && step.refId) {
-    const fact = factById(step.refId)!;
-    const options = CAUSE_OPTIONS_BY_FACT[fact.id] ?? [];
+  } else if (step.kind === "q8") {
     body = (
-      <div className="flex flex-1 flex-col overflow-hidden pt-2">
-        <p className="line-clamp-2 text-[13px] leading-relaxed text-zinc-500">{fact.text}</p>
-        <div className="mt-6">
-          <WhyQuestionTitle>原因は何だと思う？</WhyQuestionTitle>
-        </div>
-        <div className="mt-5 min-h-0 flex-1 overflow-y-auto">
-          <WhyOptionList
-            options={options}
-            selectedIds={draftMulti}
-            multi
-            onToggle={(id) => {
-              toggleMulti(id);
-              setCauseNoteVisible(true);
-            }}
-          />
-          {causeNoteVisible && draftMulti.length ? (
-            <p className="mt-5 text-[13px] leading-relaxed text-zinc-500">
-              {CAUSE_NOTES_BY_FACT[fact.id]}
-            </p>
-          ) : null}
-        </div>
-      </div>
-    );
-    footer = (
-      <WhyPrimaryButton
-        label="次へ"
-        disabled={!draftMulti.length}
-        onClick={() => {
-          const ids = draftMulti;
-          commit((s) => upsertAnswer(s, `cause:${fact.id}`, ids));
-        }}
-      />
-    );
-  } else if (step.kind === "facing") {
-    body = (
-      <div className="flex flex-1 flex-col justify-center">
-        <WhyQuestionTitle>簡単に解決できないと知っても、向き合いたい？</WhyQuestionTitle>
-        <div className="mt-10">
-          <WhyOptionList options={FACING_OPTIONS} selectedIds={draftMulti} onToggle={selectSingle} />
-        </div>
-        {draftMulti[0] ? (
-          <p className="mt-6 text-[13px] leading-relaxed text-zinc-500">
-            {FACING_SOFT_NOTE[draftMulti[0]]}
-          </p>
-        ) : null}
-      </div>
-    );
-    footer = (
-      <WhyPrimaryButton
-        label="次へ"
-        disabled={!draftMulti.length}
-        onClick={() => {
-          const ids = draftMulti;
-          commit((s) => upsertAnswer(s, "facing", ids));
-        }}
-      />
-    );
-  } else if (step.kind === "cases") {
-    body = (
-      <div className="flex flex-1 flex-col overflow-hidden pt-2">
-        <WhyQuestionTitle>当事者は、すでに動いている</WhyQuestionTitle>
-        <p className="mt-2 text-[13px] text-zinc-500">救われるのを待つだけの存在ではありません。</p>
-        <ul className="mt-6 min-h-0 flex-1 space-y-5 overflow-y-auto">
-          {WHY_CASES.map((c) => (
-            <li key={c.id} className="border-t border-zinc-200/80 pt-4">
-              <p className="font-[family-name:var(--font-noto-serif-jp),serif] text-[1.05rem] text-zinc-900">
-                {c.title}
-              </p>
-              <p className="mt-2 text-[14px] leading-relaxed text-zinc-600">{c.summary}</p>
-              <p className="mt-2 text-[11px] text-zinc-400">出典: {c.source}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-    footer = <WhyPrimaryButton label="次へ" onClick={advance} />;
-  } else if (step.kind === "case_role") {
-    body = (
-      <div className="flex flex-1 flex-col pt-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
         <WhyQuestionTitle>
-          この人たちにとって、外から来る自分は、何ができる立場だと思う？
+          {WHY_PROMPTS.q8_prefix}
+          {peopleLabel}
+          {WHY_PROMPTS.q8_suffix}
         </WhyQuestionTitle>
         <div className="mt-8">
           <WhyOptionList
-            options={CASE_ROLE_OPTIONS}
+            options={Q8_OPTIONS}
             selectedIds={draftMulti}
-            onToggle={selectSingle}
+            onToggle={(id) => {
+              setDraftMulti([id]);
+              setQ8Reselect(id === "changed");
+              if (id !== "changed") {
+                setDraftPlace([]);
+              }
+            }}
           />
         </div>
+        {q8Reselect || draftMulti.includes("changed") ? (
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={transition}
+            className="mt-8"
+          >
+            <p className="text-[13px] font-medium text-zinc-400">今の選択は</p>
+            <div className="mt-3">
+              <WhyOptionList
+                options={Q0_OPTIONS}
+                selectedIds={draftPlace}
+                multi
+                maxSelect={3}
+                onToggle={(id) => toggleIn(setDraftPlace, id, 3)}
+              />
+            </div>
+            <FreeTextLine
+              value={draftText}
+              onChange={setDraftText}
+              label="ほかにある"
+            />
+          </motion.div>
+        ) : null}
       </div>
     );
     footer = (
       <WhyPrimaryButton
         label="次へ"
-        disabled={!draftMulti.length}
+        disabled={
+          !draftMulti.length ||
+          (draftMulti.includes("changed") && !draftPlace.length && !draftText.trim())
+        }
         onClick={() => {
-          const ids = draftMulti;
-          commit((s) => upsertAnswer(s, "case_role", ids));
-        }}
-      />
-    );
-  } else if (step.kind === "session_break") {
-    body = (
-      <div className="flex flex-1 flex-col items-center justify-center text-center">
-        <WhyQuestionTitle>ここまでが、「世界を知る」時間でした</WhyQuestionTitle>
-        <p className="mt-4 max-w-sm text-[14px] leading-relaxed text-zinc-500">
-          次は、自分の側の動機を掘ります。続けても、ひと休みしても大丈夫です。回答は保存してあります。
-        </p>
-      </div>
-    );
-    footer = (
-      <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
-        <WhyPrimaryButton
-          label="続ける"
-          onClick={() => {
-            commit((s) => ({ ...s, phase: "session2" }));
-          }}
-        />
-        <button
-          type="button"
-          onClick={onExit}
-          className="min-h-12 text-[14px] font-medium text-zinc-500"
-        >
-          ひと休みする
-        </button>
-      </div>
-    );
-  } else if (step.kind === "motive" && step.refId) {
-    const q = MOTIVE_QUESTIONS.find((m) => m.id === step.refId)!;
-    body = (
-      <div className="flex flex-1 flex-col pt-4">
-        <WhyQuestionTitle>{q.prompt}</WhyQuestionTitle>
-        <div className="mt-8">
-          <WhyOptionList
-            options={q.options}
-            selectedIds={draftMulti}
-            onToggle={selectSingle}
-          />
-        </div>
-        <label className="mt-5 block">
-          <span className="text-[12px] font-medium text-zinc-400">一言あれば（任意）</span>
-          <input
-            value={draftText}
-            onChange={(e) => setDraftText(e.target.value.slice(0, 120))}
-            className="mt-1.5 w-full border-0 border-b border-zinc-200 bg-transparent py-2 text-[15px] outline-none"
-          />
-        </label>
-      </div>
-    );
-    footer = (
-      <WhyPrimaryButton
-        label="次へ"
-        disabled={!draftMulti.length}
-        onClick={() => {
-          const ids = draftMulti;
-          const text = draftText;
-          commit((s) => upsertAnswer(s, q.id, ids, text));
+          const choice = draftMulti[0]!;
+          const reselect = draftPlace;
+          const otherText = draftText.trim();
+          commit((s) => {
+            let next = upsertAnswer(s, "q8", [choice]);
+            if (choice === "changed") {
+              next = {
+                ...next,
+                beneficiaries: {
+                  optionIds: reselect,
+                  otherText,
+                },
+              };
+            }
+            return next;
+          });
         }}
       />
     );
   } else if (step.kind === "write" && step.refId) {
     const field = WHY_WRITE_FIELDS.find((f) => f.id === step.refId)!;
     body = (
-      <div className={`flex flex-1 flex-col pt-4 md:pr-[260px]`}>
+      <div className="relative flex flex-1 flex-col pt-4 md:pr-[260px]">
         <p className="text-[12px] font-medium text-zinc-400">{field.title}</p>
         <WhyQuestionTitle>{field.prompt}</WhyQuestionTitle>
         <textarea
@@ -586,7 +568,7 @@ export function WhyApp({ onExit }: Props) {
           className="mt-8 min-h-[40vh] w-full flex-1 resize-none border-0 bg-white/60 p-4 text-[16px] leading-relaxed text-zinc-900 outline-none placeholder:text-transparent"
           autoFocus
         />
-        <WhyHistorySheet state={state} />
+        <WhyHistorySheet state={state} prioritizeField={field.id} />
       </div>
     );
     footer = (
@@ -606,7 +588,7 @@ export function WhyApp({ onExit }: Props) {
     body = (
       <div className="flex flex-1 flex-col overflow-hidden pt-2">
         <WhyQuestionTitle>あなたのWhy</WhyQuestionTitle>
-        <p className="mt-2 text-[13px] text-zinc-500">書き直してから確定できます。評価はしません。</p>
+        <p className="mt-2 text-[13px] text-zinc-500">書き直してから確定できます。</p>
         <ul className="mt-6 min-h-0 flex-1 space-y-4 overflow-y-auto pb-4">
           {WHY_WRITE_FIELDS.map((f) => (
             <li key={f.id} className="border-t border-zinc-200/80 pt-3">
@@ -643,10 +625,6 @@ export function WhyApp({ onExit }: Props) {
         <WhyPrimaryButton
           label="確定する"
           onClick={() => {
-            const fields = WHY_WRITE_FIELDS.map((f) => f.id);
-            const empty = fields.filter((id) => !st[id].trim());
-            if (empty.length) return;
-            // 固定文のつながりの問いのみ（書き直し案は出さない）
             if (!consistencyPairs) {
               setConsistencyPairs([
                 ["who", "change"],
@@ -674,7 +652,7 @@ export function WhyApp({ onExit }: Props) {
       <div className="flex flex-1 flex-col justify-center">
         <WhyQuestionTitle>Whyを残しました</WhyQuestionTitle>
         <p className="mt-3 text-[14px] leading-relaxed text-zinc-500">
-          いつでも書き直せます。3日後に、もう一度読み返す案内を出します（任意です）。
+          いつでも書き直せます。3日後に、もう一度読み返す案内を出します。
         </p>
         {st ? (
           <ul className="mt-8 space-y-3 border-t border-zinc-200 pt-5">
@@ -690,10 +668,7 @@ export function WhyApp({ onExit }: Props) {
     );
     footer = (
       <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
-        <WhyPrimaryButton
-          label="編集する"
-          onClick={() => go("review")}
-        />
+        <WhyPrimaryButton label="編集する" onClick={() => go("review")} />
         <button type="button" onClick={onExit} className="min-h-12 text-[14px] font-medium text-zinc-500">
           閉じる
         </button>
@@ -701,7 +676,7 @@ export function WhyApp({ onExit }: Props) {
     );
   } else if (step.kind === "reread") {
     body = (
-      <div className="flex flex-1 flex-col justify-center">
+      <div className="flex flex-1 flex-col justify-center overflow-y-auto">
         <WhyQuestionTitle>今も本当ですか？</WhyQuestionTitle>
         {state.statement ? (
           <ul className="mt-8 space-y-3 border-t border-zinc-200 pt-5">
@@ -717,7 +692,7 @@ export function WhyApp({ onExit }: Props) {
           <WhyOptionList
             options={REREAD_OPTIONS}
             selectedIds={draftMulti}
-            onToggle={selectSingle}
+            onToggle={(id) => setDraftMulti([id])}
           />
         </div>
       </div>
@@ -731,7 +706,10 @@ export function WhyApp({ onExit }: Props) {
           setState((s) => ({
             ...s,
             statement: s.statement
-              ? { ...s.statement, rereadResponse: choice === "rewrite" ? "rewrite" : choice }
+              ? {
+                  ...s.statement,
+                  rereadResponse: choice === "rewrite" ? "rewrite" : choice,
+                }
               : s.statement,
             currentStepId: choice === "rewrite" ? "review" : "done",
           }));
@@ -750,7 +728,7 @@ export function WhyApp({ onExit }: Props) {
     >
       <AnimatePresence mode="wait">
         <motion.div
-          key={step.id + (step.kind === "opening" ? String(showOpeningChoices) : "")}
+          key={step.id + (step.kind === "q0" ? String(showOpeningChoices) : "")}
           className="flex min-h-0 flex-1 flex-col"
           initial={reduceMotion ? false : fade.initial}
           animate={fade.animate}

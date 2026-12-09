@@ -2,16 +2,18 @@
 
 import { useState } from "react";
 import { readableAnswerHistory } from "@/lib/why/labels";
-import type { WhyPersistedState } from "@/lib/why/types";
+import type { WhyPersistedState, WhyStatementField } from "@/lib/why/types";
 
 type Props = {
   state: WhyPersistedState;
+  /** Why入力中は、対応する問いの回答を上位に出す */
+  prioritizeField?: WhyStatementField;
 };
 
 /** スマホ: ボトムシート / md+: 横サイドの静かな列。要約や加工はしない */
-export function WhyHistorySheet({ state }: Props) {
+export function WhyHistorySheet({ state, prioritizeField }: Props) {
   const [open, setOpen] = useState(false);
-  const lines = readableAnswerHistory(state);
+  const lines = readableAnswerHistory(state, { prioritizeField });
   if (!lines.length) return null;
 
   const list = (
@@ -29,13 +31,11 @@ export function WhyHistorySheet({ state }: Props) {
 
   return (
     <>
-      {/* desktop side */}
       <aside className="pointer-events-none absolute inset-y-0 right-0 z-10 hidden w-[240px] overflow-y-auto border-l border-zinc-100 bg-white/70 p-4 backdrop-blur-sm md:pointer-events-auto md:block">
         <p className="mb-3 text-[11px] font-medium tracking-wide text-zinc-400">これまでの回答</p>
         {list}
       </aside>
 
-      {/* mobile trigger + sheet */}
       <div className="md:hidden">
         <button
           type="button"

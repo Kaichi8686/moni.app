@@ -1,17 +1,16 @@
-import { WHY_FACTS } from "@/lib/why/facts";
-import { MOTIVE_QUESTIONS } from "@/lib/why/questions";
 import { WHY_WRITE_FIELDS, type WhyPersistedState } from "@/lib/why/types";
 
 export type WhyStepKind =
-  | "opening"
-  | "fact"
-  | "fact_unreal"
-  | "cause"
-  | "facing"
-  | "cases"
-  | "case_role"
-  | "session_break"
-  | "motive"
+  | "q0"
+  | "q1"
+  | "q2"
+  | "q3"
+  | "q4"
+  | "q5"
+  | "q6"
+  | "q7_fact"
+  | "q7_reason"
+  | "q8"
   | "write"
   | "review"
   | "done"
@@ -20,47 +19,32 @@ export type WhyStepKind =
 export type WhyStep = {
   id: string;
   kind: WhyStepKind;
-  session: 1 | 2;
-  /** fact / cause / motive / write の参照ID */
+  /** write の参照フィールド */
   refId?: string;
 };
 
 function buildBaseSteps(): WhyStep[] {
-  const steps: WhyStep[] = [{ id: "opening", kind: "opening", session: 1 }];
-
-  for (const fact of WHY_FACTS) {
-    steps.push({ id: `fact:${fact.id}`, kind: "fact", session: 1, refId: fact.id });
-    steps.push({
-      id: `fact_unreal:${fact.id}`,
-      kind: "fact_unreal",
-      session: 1,
-      refId: fact.id,
-    });
-  }
-
-  for (const fact of WHY_FACTS) {
-    steps.push({ id: `cause:${fact.id}`, kind: "cause", session: 1, refId: fact.id });
-  }
-
-  steps.push(
-    { id: "facing", kind: "facing", session: 1 },
-    { id: "cases", kind: "cases", session: 1 },
-    { id: "case_role", kind: "case_role", session: 1 },
-    { id: "session_break", kind: "session_break", session: 1 },
-  );
-
-  for (const q of MOTIVE_QUESTIONS) {
-    steps.push({ id: `motive:${q.id}`, kind: "motive", session: 2, refId: q.id });
-  }
+  const steps: WhyStep[] = [
+    { id: "q0", kind: "q0" },
+    { id: "q1", kind: "q1" },
+    { id: "q2", kind: "q2" },
+    { id: "q3", kind: "q3" },
+    { id: "q4", kind: "q4" },
+    { id: "q5", kind: "q5" },
+    { id: "q6", kind: "q6" },
+    { id: "q7_fact", kind: "q7_fact" },
+    { id: "q7_reason", kind: "q7_reason" },
+    { id: "q8", kind: "q8" },
+  ];
 
   for (const field of WHY_WRITE_FIELDS) {
-    steps.push({ id: `write:${field.id}`, kind: "write", session: 2, refId: field.id });
+    steps.push({ id: `write:${field.id}`, kind: "write", refId: field.id });
   }
 
   steps.push(
-    { id: "review", kind: "review", session: 2 },
-    { id: "done", kind: "done", session: 2 },
-    { id: "reread", kind: "reread", session: 2 },
+    { id: "review", kind: "review" },
+    { id: "done", kind: "done" },
+    { id: "reread", kind: "reread" },
   );
 
   return steps;
@@ -72,39 +56,34 @@ export function stepById(id: string): WhyStep | undefined {
   return WHY_ALL_STEPS.find((s) => s.id === id);
 }
 
-/** 「実感が湧かない」を選んだ事実だけ unreal フォローを通す */
-export function isStepActive(step: WhyStep, state: WhyPersistedState): boolean {
-  if (step.kind !== "fact_unreal" || !step.refId) return true;
-  const emotion = state.answers[`emotion:${step.refId}`];
-  return emotion?.selectedOptionIds.includes("unreal") === true;
+/** 旧フローのステップIDなど、現行に無いものは無効 */
+export function isKnownStepId(id: string): boolean {
+  return Boolean(stepById(id));
+}
+
+export function isStepActive(step: WhyStep, _state: WhyPersistedState): boolean {
+  void _state;
+  return true;
 }
 
 export function activeSteps(state: WhyPersistedState): WhyStep[] {
   return WHY_ALL_STEPS.filter((s) => {
     if (s.kind === "reread") {
-      // 読み返しは確定後かつ期限到来、または明示的にそのステップにいるとき
-      if (state.currentStepId === "reread") return true;
-      return false;
+      return state.currentStepId === "reread";
     }
     if (s.kind === "done") {
       return Boolean(state.statement?.confirmedAt) || state.currentStepId === "done";
     }
-    return isStepActive(s, state);
+    return true;
   });
 }
 
 export function progressRatio(state: WhyPersistedState): number {
-  const steps = activeSteps(state).filter(
-    (s) => s.kind !== "done" && s.kind !== "reread" && s.kind !== "session_break",
-  );
+  const steps = activeSteps(state).filter((s) => s.kind !== "done" && s.kind !== "reread");
   if (!steps.length) return 0;
   const idx = steps.findIndex((s) => s.id === state.currentStepId);
   if (idx < 0) {
     if (state.currentStepId === "done" || state.currentStepId === "reread") return 1;
-    if (state.currentStepId === "session_break") {
-      const before = steps.findIndex((s) => s.id === "case_role");
-      return Math.max(0, (before + 1) / steps.length);
-    }
     return 0;
   }
   return Math.min(1, Math.max(0, idx / Math.max(1, steps.length - 1)));
