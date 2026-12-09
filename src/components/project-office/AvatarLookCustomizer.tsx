@@ -388,8 +388,8 @@ function EyeShapeIcon({ styleId }: { styleId: string }) {
     // 太い横棒の閉じ目（添付スクショ準拠）
     return (
       <svg {...common}>
-        <rect x="6" y="17.5" width="18" height="5.5" rx="2.75" fill="#1a1410" />
-        <rect x="32" y="17.5" width="18" height="5.5" rx="2.75" fill="#1a1410" />
+        <rect x="6" y="18.75" width="18" height="2.5" rx="1.25" fill="#1a1410" />
+        <rect x="32" y="18.75" width="18" height="2.5" rx="1.25" fill="#1a1410" />
       </svg>
     );
   }

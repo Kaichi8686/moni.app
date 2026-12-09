@@ -265,11 +265,11 @@ function Face({ look }: { look: AvatarLook }) {
       {sleepy ? (
         <>
           <mesh position={[-0.11, eyeY, eyeZ + 0.045]} rotation={[0, 0, Math.PI / 2]}>
-            <capsuleGeometry args={[0.026, 0.052, 6, 12]} />
+            <capsuleGeometry args={[0.014, 0.07, 6, 12]} />
             <meshStandardMaterial color="#1a1410" roughness={0.45} />
           </mesh>
           <mesh position={[0.11, eyeY, eyeZ + 0.045]} rotation={[0, 0, Math.PI / 2]}>
-            <capsuleGeometry args={[0.026, 0.052, 6, 12]} />
+            <capsuleGeometry args={[0.014, 0.07, 6, 12]} />
             <meshStandardMaterial color="#1a1410" roughness={0.45} />
           </mesh>
         </>
