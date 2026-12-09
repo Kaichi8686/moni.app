@@ -9,6 +9,7 @@ import {
   CLOTHES_STYLES,
   DEFAULT_AVATAR_LOOK,
   EYE_STYLES,
+  FACE_SHAPES,
   HAIR_COLORS,
   HAIR_STYLES,
   MOUTH_STYLES,
@@ -114,20 +115,21 @@ export function AvatarLookCustomizer({ userId }: Props) {
       </div>
 
       <div className="relative h-80 touch-none bg-gradient-to-b from-sky-200 to-lime-100">
-        <Canvas camera={{ position: [0, 0.78, 5.1], fov: 36 }}>
+        <Canvas camera={{ position: [0, 0.9, 5.3], fov: 36 }}>
           <OrbitControls
-            target={[0, 0.68, 0]}
+            target={[0, 0.78, 0]}
             enablePan={false}
             enableZoom={false}
             minPolarAngle={Math.PI / 2.55}
             maxPolarAngle={Math.PI / 2.05}
             rotateSpeed={0.9}
           />
-          <ambientLight intensity={0.95} />
-          <hemisphereLight args={["#fff6dc", "#9ec9e8", 0.45]} />
-          <directionalLight position={[2.5, 4, 3]} intensity={1.15} color="#fff1d6" />
-          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={0.95} />
-          <ContactShadows position={[0, 0, 0]} opacity={0.28} scale={5} blur={2.2} far={2.5} />
+          <ambientLight intensity={0.72} />
+          <hemisphereLight args={["#ffe8c8", "#7eb6e0", 0.55]} />
+          <directionalLight position={[2.8, 4.2, 2.4]} intensity={1.35} color="#fff4e0" />
+          <directionalLight position={[-2.2, 2.5, -1.5]} intensity={0.35} color="#a8c8ff" />
+          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={0.92} />
+          <ContactShadows position={[0, 0, 0]} opacity={0.34} scale={5} blur={2.4} far={2.6} />
         </Canvas>
         <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] font-medium text-zinc-700/75">
           {tx("ドラッグで回転", "Drag to rotate")}
@@ -199,6 +201,16 @@ export function AvatarLookCustomizer({ userId }: Props) {
 
         {category === "face" ? (
           <div className="space-y-4">
+            <SubSection title={tx("顔の形", "Face shape")}>
+              <DiagramGrid
+                options={FACE_SHAPES}
+                value={look.faceShape}
+                onChange={(id) => patch({ faceShape: id })}
+                tx={tx}
+                cols={4}
+                renderIcon={(id) => <FaceShapeIcon styleId={id} />}
+              />
+            </SubSection>
             <SubSection title={tx("目", "Eyes")}>
               <DiagramGrid
                 options={EYE_STYLES}
@@ -360,6 +372,49 @@ function DiagramGrid({
         );
       })}
     </div>
+  );
+}
+
+/** 参考図の8顔型シルエット */
+function FaceShapeIcon({ styleId }: { styleId: string }) {
+  const common = {
+    className: "h-10 w-10",
+    viewBox: "0 0 40 44",
+    "aria-hidden": true as const,
+  };
+  const fill = "#e8b98a";
+  const stroke = "#c68642";
+
+  const path =
+    styleId === "oval"
+      ? "M20 4c-7 0-12 7-12 16s5 18 12 18 12-9 12-18S27 4 20 4Z"
+      : styleId === "square"
+        ? "M9 8c0-2 2-4 4-4h14c2 0 4 2 4 4v24c0 2-2 4-4 4H13c-2 0-4-2-4-4V8Z"
+        : styleId === "heart"
+          ? "M10 8c0-3 3-5 7-4 2 0 3 1 3 1s1-1 3-1c4-1 7 1 7 4 0 4-3 8-5 12-2 4-5 12-5 12s-3-8-5-12c-2-4-5-8-5-12Z"
+          : styleId === "long"
+            ? "M20 3c-6 0-10 6-10 14v10c0 8 4 14 10 14s10-6 10-14V17c0-8-4-14-10-14Z"
+            : styleId === "triangle"
+              ? "M8 10c1-4 5-6 12-6s11 2 12 6c1 5-2 12-5 18-2 4-5 8-7 8s-5-4-7-8c-3-6-6-13-5-18Z"
+              : styleId === "diamond"
+                ? "M20 3c3 4 8 8 9 14 1 5-2 10-5 14-2 3-4 6-4 6s-2-3-4-6c-3-4-6-9-5-14 1-6 6-10 9-14Z"
+                : styleId === "plump"
+                  ? "M20 6c-9 0-15 6-15 15 0 10 6 17 15 17s15-7 15-17c0-9-6-15-15-15Z"
+                  : "M20 5c-8 0-13 7-13 15s5 16 13 16 13-8 13-16S28 5 20 5Z";
+
+  return (
+    <svg {...common}>
+      <path d={path} fill={fill} stroke={stroke} strokeWidth="1.2" />
+      <circle cx="14.5" cy="20" r="1.6" fill="#1a1410" />
+      <circle cx="25.5" cy="20" r="1.6" fill="#1a1410" />
+      <path
+        d="M16 27c1.5 2 6.5 2 8 0"
+        fill="none"
+        stroke="#6b2b1a"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 

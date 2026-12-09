@@ -2,6 +2,8 @@ export type AvatarLook = {
   hair: string;
   hairColor: string;
   skin: string;
+  /** 丸顔 / 卵型 / 四角顔 / ハート型 / 面長 / 三角顔 / ひし形 / ふっくら顔 */
+  faceShape: string;
   eyes: string;
   nose: string;
   mouth: string;

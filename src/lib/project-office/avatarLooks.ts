@@ -34,6 +34,18 @@ export const SKIN_TONES: AvatarOption[] = [
   { id: "deep", labelJa: "ディープ", labelEn: "Deep", swatch: "#6d4224" },
 ];
 
+/** 参考図どおりの8顔型（髪型は別選択肢） */
+export const FACE_SHAPES: AvatarOption[] = [
+  { id: "round", labelJa: "丸顔", labelEn: "Round" },
+  { id: "oval", labelJa: "卵型", labelEn: "Oval" },
+  { id: "square", labelJa: "四角顔", labelEn: "Square" },
+  { id: "heart", labelJa: "ハート型", labelEn: "Heart" },
+  { id: "long", labelJa: "面長", labelEn: "Long" },
+  { id: "triangle", labelJa: "三角顔", labelEn: "Triangle" },
+  { id: "diamond", labelJa: "ひし形", labelEn: "Diamond" },
+  { id: "plump", labelJa: "ふっくら顔", labelEn: "Plump" },
+];
+
 export const EYE_STYLES: AvatarOption[] = [
   { id: "round", labelJa: "まるい", labelEn: "Round" },
   { id: "almond", labelJa: "アーモンド", labelEn: "Almond" },
@@ -74,6 +86,7 @@ export const DEFAULT_AVATAR_LOOK: AvatarLook = {
   hair: "short",
   hairColor: "brown",
   skin: "light",
+  faceShape: "round",
   eyes: "round",
   nose: "small",
   mouth: "smile",
@@ -92,6 +105,7 @@ export function normalizeAvatarLook(raw: unknown): AvatarLook {
     hair: pickId(obj.hair, HAIR_STYLES, DEFAULT_AVATAR_LOOK.hair),
     hairColor: pickId(obj.hairColor, HAIR_COLORS, DEFAULT_AVATAR_LOOK.hairColor),
     skin: pickId(obj.skin, SKIN_TONES, DEFAULT_AVATAR_LOOK.skin),
+    faceShape: pickId(obj.faceShape, FACE_SHAPES, DEFAULT_AVATAR_LOOK.faceShape),
     eyes: pickId(obj.eyes, EYE_STYLES, DEFAULT_AVATAR_LOOK.eyes),
     nose: pickId(obj.nose, NOSE_STYLES, DEFAULT_AVATAR_LOOK.nose),
     mouth: pickId(obj.mouth, MOUTH_STYLES, DEFAULT_AVATAR_LOOK.mouth),
