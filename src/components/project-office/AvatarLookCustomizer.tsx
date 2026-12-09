@@ -375,43 +375,53 @@ function DiagramGrid({
   );
 }
 
-/** 参考図の8顔型シルエット */
+/** 参考写真のあつ森風シルエットに合わせた顔型アイコン */
 function FaceShapeIcon({ styleId }: { styleId: string }) {
   const common = {
     className: "h-10 w-10",
     viewBox: "0 0 40 44",
     "aria-hidden": true as const,
   };
-  const fill = "#e8b98a";
-  const stroke = "#c68642";
+  const fill = "#f0c9a0";
+  const stroke = "#d4a07a";
 
   const path =
     styleId === "oval"
-      ? "M20 4c-7 0-12 7-12 16s5 18 12 18 12-9 12-18S27 4 20 4Z"
+      ? "M20 5c-6.5 0-11 6.5-11 15.5S13.5 39 20 39s11-9 11-18.5S26.5 5 20 5Z"
       : styleId === "square"
-        ? "M9 8c0-2 2-4 4-4h14c2 0 4 2 4 4v24c0 2-2 4-4 4H13c-2 0-4-2-4-4V8Z"
+        ? "M9 9c0-3 3-5 7-5h8c4 0 7 2 7 5v20c0 2.5-1.5 5-5 5h-12c-3.5 0-5-2.5-5-5V9Z"
         : styleId === "heart"
-          ? "M10 8c0-3 3-5 7-4 2 0 3 1 3 1s1-1 3-1c4-1 7 1 7 4 0 4-3 8-5 12-2 4-5 12-5 12s-3-8-5-12c-2-4-5-8-5-12Z"
+          ? "M8 10c0-3.5 3.5-5.5 8-4.5 1.5.3 2.5 1.2 4 1.2s2.5-.9 4-1.2c4.5-1 8 1 8 4.5 0 5-4 10-6.5 15.5C23.5 30 20 38 20 38s-3.5-8-5.5-12.5C12 20 8 15 8 10Z"
           : styleId === "long"
-            ? "M20 3c-6 0-10 6-10 14v10c0 8 4 14 10 14s10-6 10-14V17c0-8-4-14-10-14Z"
+            ? "M20 3c-5.5 0-9.5 5.5-9.5 13.5v11c0 8.5 3.8 15.5 9.5 15.5s9.5-7 9.5-15.5v-11C29.5 8.5 25.5 3 20 3Z"
             : styleId === "triangle"
-              ? "M8 10c1-4 5-6 12-6s11 2 12 6c1 5-2 12-5 18-2 4-5 8-7 8s-5-4-7-8c-3-6-6-13-5-18Z"
+              ? "M9 9c1-3.5 5-5.5 11-5.5s10 2 11 5.5c1 5.5-1.5 12-4.5 18C24 32 21 38 20 38s-4-6-6.5-11.5C10.5 21 8 14.5 9 9Z"
               : styleId === "diamond"
-                ? "M20 3c3 4 8 8 9 14 1 5-2 10-5 14-2 3-4 6-4 6s-2-3-4-6c-3-4-6-9-5-14 1-6 6-10 9-14Z"
+                ? "M20 3c2.5 3.5 7.5 7.5 9 13.5 1.2 5-1.5 10-4.5 14.5C22.5 34 20 39 20 39s-2.5-5-4.5-8c-3-4.5-5.7-9.5-4.5-14.5C12.5 10.5 17.5 6.5 20 3Z"
                 : styleId === "plump"
-                  ? "M20 6c-9 0-15 6-15 15 0 10 6 17 15 17s15-7 15-17c0-9-6-15-15-15Z"
-                  : "M20 5c-8 0-13 7-13 15s5 16 13 16 13-8 13-16S28 5 20 5Z";
+                  ? "M20 6c-9.5 0-16 6.5-16 16 0 10.5 6.5 18 16 18s16-7.5 16-18c0-9.5-6.5-16-16-16Z"
+                  : "M20 5c-7.5 0-13 6.5-13 15.5S12.5 39 20 39s13-9 13-18.5S27.5 5 20 5Z";
+
+  const eyeY = styleId === "long" ? 18 : styleId === "plump" ? 20 : 19;
+  const mouthY =
+    styleId === "long"
+      ? 29
+      : styleId === "plump"
+        ? 28
+        : styleId === "heart" || styleId === "triangle" || styleId === "diamond"
+          ? 30
+          : 27;
 
   return (
     <svg {...common}>
-      <path d={path} fill={fill} stroke={stroke} strokeWidth="1.2" />
-      <circle cx="14.5" cy="20" r="1.6" fill="#1a1410" />
-      <circle cx="25.5" cy="20" r="1.6" fill="#1a1410" />
+      <path d={path} fill={fill} stroke={stroke} strokeWidth="1.15" />
+      <circle cx="14.5" cy={eyeY} r="1.7" fill="#3b2415" />
+      <circle cx="25.5" cy={eyeY} r="1.7" fill="#3b2415" />
       <path
-        d="M16 27c1.5 2 6.5 2 8 0"
+        d={`M16 ${mouthY}c1.6 2.2 6.4 2.2 8 0`}
         fill="none"
         stroke="#6b2b1a"
-        strokeWidth="1.3"
+        strokeWidth="1.25"
         strokeLinecap="round"
       />
     </svg>
