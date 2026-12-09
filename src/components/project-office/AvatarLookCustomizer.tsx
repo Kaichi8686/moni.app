@@ -191,7 +191,7 @@ export function AvatarLookCustomizer({ userId }: Props) {
         {category === "face" ? (
           <div className="space-y-4">
             <SubSection title={tx("目", "Eyes")}>
-              <ChipGrid
+              <EyeShapeGrid
                 options={EYE_STYLES}
                 value={look.eyes}
                 onChange={(id) => patch({ eyes: id })}
@@ -335,6 +335,132 @@ function ChipGrid({
         );
       })}
     </div>
+  );
+}
+
+function EyeShapeGrid({
+  options,
+  value,
+  onChange,
+  tx,
+}: {
+  options: AvatarOption[];
+  value: string;
+  onChange: (id: string) => void;
+  tx: (ja: string, en: string) => string;
+}) {
+  return (
+    <div className="grid grid-cols-4 gap-2.5">
+      {options.map((opt) => {
+        const active = opt.id === value;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            title={tx(opt.labelJa, opt.labelEn)}
+            aria-label={tx(opt.labelJa, opt.labelEn)}
+            aria-pressed={active}
+            onClick={() => onChange(opt.id)}
+            className={`flex aspect-square flex-col items-center justify-center gap-1 rounded-xl bg-white p-2 transition ${
+              active ? "ring-[3px] ring-[#60a5fa]" : "ring-1 ring-zinc-200 hover:bg-zinc-50"
+            }`}
+          >
+            <EyeShapeIcon styleId={opt.id} />
+            <span className="text-[10px] font-semibold text-zinc-600">
+              {tx(opt.labelJa, opt.labelEn)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** GeoGuessr 風に、目の形をアイコンで図示 */
+function EyeShapeIcon({ styleId }: { styleId: string }) {
+  const common = {
+    className: "h-10 w-14",
+    viewBox: "0 0 56 40",
+    "aria-hidden": true as const,
+  };
+
+  if (styleId === "sleepy") {
+    return (
+      <svg {...common} fill="none">
+        <path
+          d="M8 21c5-4.5 13-4.5 18 0"
+          stroke="#1a1410"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M30 21c5-4.5 13-4.5 18 0"
+          stroke="#1a1410"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M10 24c4.5 1.6 11.5 1.6 16 0"
+          stroke="#1a1410"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M32 24c4.5 1.6 11.5 1.6 16 0"
+          stroke="#1a1410"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  if (styleId === "almond") {
+    return (
+      <svg {...common}>
+        <ellipse cx="16" cy="20" rx="11" ry="7" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+        <ellipse cx="40" cy="20" rx="11" ry="7" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+        <circle cx="17" cy="20" r="3.4" fill="#1a1410" />
+        <circle cx="41" cy="20" r="3.4" fill="#1a1410" />
+        <circle cx="18.4" cy="18.6" r="1.1" fill="#fff" />
+        <circle cx="42.4" cy="18.6" r="1.1" fill="#fff" />
+      </svg>
+    );
+  }
+
+  if (styleId === "sharp") {
+    return (
+      <svg {...common}>
+        <path
+          d="M5 21.5c1.5-7.5 9-11 15.5-5.5 2.2 1.8 2.4 5.6 0.2 7.6C15 28 7.5 26 5 21.5Z"
+          fill="#fff"
+          stroke="#d4d4d8"
+          strokeWidth="1"
+        />
+        <path
+          d="M51 21.5c-1.5-7.5-9-11-15.5-5.5-2.2 1.8-2.4 5.6-0.2 7.6C41 28 48.5 26 51 21.5Z"
+          fill="#fff"
+          stroke="#d4d4d8"
+          strokeWidth="1"
+        />
+        <circle cx="15" cy="19.5" r="3" fill="#1a1410" />
+        <circle cx="41" cy="19.5" r="3" fill="#1a1410" />
+        <circle cx="16.3" cy="18.2" r="1" fill="#fff" />
+        <circle cx="42.3" cy="18.2" r="1" fill="#fff" />
+      </svg>
+    );
+  }
+
+  // round (default)
+  return (
+    <svg {...common}>
+      <circle cx="16" cy="20" r="9" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+      <circle cx="40" cy="20" r="9" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+      <circle cx="16" cy="20" r="4.2" fill="#1a1410" />
+      <circle cx="40" cy="20" r="4.2" fill="#1a1410" />
+      <circle cx="17.8" cy="18.2" r="1.3" fill="#fff" />
+      <circle cx="41.8" cy="18.2" r="1.3" fill="#fff" />
+    </svg>
   );
 }
 

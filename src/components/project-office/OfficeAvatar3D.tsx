@@ -248,17 +248,26 @@ function HairMesh({ look, color }: { look: AvatarLook; color: string }) {
 function Face({ look }: { look: AvatarLook }) {
   const eyeY = 1.0;
   const eyeZ = 0.3;
+  const whiteScale: [number, number, number] =
+    look.eyes === "almond"
+      ? [1.25, 0.72, 1]
+      : look.eyes === "sharp"
+        ? [1.35, 0.68, 1]
+        : [1, 1, 1];
+  const pupilR =
+    look.eyes === "almond" ? 0.036 : look.eyes === "sharp" ? 0.032 : 0.042;
+  const pupilY = eyeY + (look.eyes === "sharp" ? 0.012 : 0);
 
   return (
     <group>
-      {/* eye whites */}
+      {/* eye whites — scale encodes round / almond / sharp silhouette */}
       {look.eyes !== "sleepy" ? (
         <>
-          <mesh position={[-0.11, eyeY, eyeZ]}>
+          <mesh position={[-0.11, eyeY, eyeZ]} scale={whiteScale}>
             <sphereGeometry args={[0.075, 14, 14]} />
             <meshStandardMaterial color="#ffffff" roughness={0.35} />
           </mesh>
-          <mesh position={[0.11, eyeY, eyeZ]}>
+          <mesh position={[0.11, eyeY, eyeZ]} scale={whiteScale}>
             <sphereGeometry args={[0.075, 14, 14]} />
             <meshStandardMaterial color="#ffffff" roughness={0.35} />
           </mesh>
@@ -279,36 +288,20 @@ function Face({ look }: { look: AvatarLook }) {
         </>
       ) : (
         <>
-          <mesh
-            position={[
-              -0.11,
-              eyeY + (look.eyes === "sharp" ? 0.01 : 0),
-              eyeZ + 0.05,
-            ]}
-          >
-            <sphereGeometry
-              args={[look.eyes === "almond" ? 0.038 : look.eyes === "sharp" ? 0.034 : 0.042, 12, 12]}
-            />
+          <mesh position={[-0.11, pupilY, eyeZ + 0.05]}>
+            <sphereGeometry args={[pupilR, 12, 12]} />
             <meshStandardMaterial color="#1a1410" roughness={0.4} />
           </mesh>
-          <mesh
-            position={[
-              0.11,
-              eyeY + (look.eyes === "sharp" ? 0.01 : 0),
-              eyeZ + 0.05,
-            ]}
-          >
-            <sphereGeometry
-              args={[look.eyes === "almond" ? 0.038 : look.eyes === "sharp" ? 0.034 : 0.042, 12, 12]}
-            />
+          <mesh position={[0.11, pupilY, eyeZ + 0.05]}>
+            <sphereGeometry args={[pupilR, 12, 12]} />
             <meshStandardMaterial color="#1a1410" roughness={0.4} />
           </mesh>
           {/* highlights */}
-          <mesh position={[-0.09, eyeY + 0.02, eyeZ + 0.08]}>
+          <mesh position={[-0.09, pupilY + 0.015, eyeZ + 0.08]}>
             <sphereGeometry args={[0.015, 8, 8]} />
             <meshStandardMaterial color="#ffffff" />
           </mesh>
-          <mesh position={[0.13, eyeY + 0.02, eyeZ + 0.08]}>
+          <mesh position={[0.13, pupilY + 0.015, eyeZ + 0.08]}>
             <sphereGeometry args={[0.015, 8, 8]} />
             <meshStandardMaterial color="#ffffff" />
           </mesh>
