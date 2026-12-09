@@ -559,16 +559,25 @@ export function WhyApp({ onExit }: Props) {
   } else if (step.kind === "write" && step.refId) {
     const field = WHY_WRITE_FIELDS.find((f) => f.id === step.refId)!;
     body = (
-      <div className="relative flex flex-1 flex-col pt-4 md:pr-[260px]">
+      <div className="relative flex min-h-0 flex-1 flex-col pt-2 md:pr-[260px]">
         <p className="text-[12px] font-medium text-zinc-400">{field.title}</p>
         <WhyQuestionTitle>{field.prompt}</WhyQuestionTitle>
-        <textarea
-          value={draftText}
-          onChange={(e) => setDraftText(e.target.value.slice(0, 500))}
-          className="mt-8 min-h-[40vh] w-full flex-1 resize-none border-0 bg-white/60 p-4 text-[16px] leading-relaxed text-zinc-900 outline-none placeholder:text-transparent"
-          autoFocus
-        />
-        <WhyHistorySheet state={state} prioritizeField={field.id} />
+        <WhyHistorySheet state={state} prioritizeField={field.id} trigger="inline" />
+        <label className="mt-4 flex min-h-0 flex-1 flex-col">
+          <span className="sr-only">{field.title}を書く</span>
+          <textarea
+            value={draftText}
+            onChange={(e) => setDraftText(e.target.value.slice(0, 500))}
+            rows={8}
+            enterKeyHint="done"
+            className="relative z-20 min-h-[12rem] w-full flex-1 resize-none rounded-xl border border-zinc-200 bg-white px-4 py-3 text-[16px] leading-relaxed text-zinc-900 outline-none focus:border-zinc-400"
+            // 例文は置かない（仕様）。入力可能であることだけ示す
+            aria-label={field.prompt}
+          />
+        </label>
+        {!draftText.trim() ? (
+          <p className="mt-2 text-[12px] text-zinc-400">上の欄に、自分の言葉で書いてから次へ進みます</p>
+        ) : null}
       </div>
     );
     footer = (
