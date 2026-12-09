@@ -385,23 +385,11 @@ function EyeShapeIcon({ styleId }: { styleId: string }) {
   };
 
   if (styleId === "sleepy") {
-    // 半開き：下に白目＋瞳、上に重い瞼
+    // 太い横棒の閉じ目（添付スクショ準拠）
     return (
       <svg {...common}>
-        <ellipse cx="16" cy="22" rx="11" ry="5.5" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
-        <ellipse cx="40" cy="22" rx="11" ry="5.5" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
-        <path
-          d="M5 20.5c2.5-6 19.5-6 22 0 0 0-3.5 3.2-11 3.2S5 20.5 5 20.5Z"
-          fill="#1a1410"
-        />
-        <path
-          d="M29 20.5c2.5-6 19.5-6 22 0 0 0-3.5 3.2-11 3.2S29 20.5 29 20.5Z"
-          fill="#1a1410"
-        />
-        <circle cx="16" cy="23.2" r="2.6" fill="#1a1410" />
-        <circle cx="40" cy="23.2" r="2.6" fill="#1a1410" />
-        <circle cx="17" cy="22.4" r="0.85" fill="#fff" />
-        <circle cx="41" cy="22.4" r="0.85" fill="#fff" />
+        <rect x="6" y="17.5" width="18" height="5.5" rx="2.75" fill="#1a1410" />
+        <rect x="32" y="17.5" width="18" height="5.5" rx="2.75" fill="#1a1410" />
       </svg>
     );
   }
