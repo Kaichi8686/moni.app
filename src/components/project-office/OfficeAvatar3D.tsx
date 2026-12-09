@@ -2,7 +2,7 @@
 
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import type { Group } from "three";
+import { Vector2, type Group } from "three";
 import {
   clothesHex,
   hairHex,
@@ -10,6 +10,100 @@ import {
   skinHex,
 } from "@/lib/project-office/avatarLooks";
 import type { AvatarLook } from "@/lib/project-office/types";
+
+/**
+ * 参考チャート「顔の形の例（全８種類）」準拠。
+ * 額はほぼ共通、差は頬〜顎。1本の連続カーブ（つなぎ目なし）。
+ */
+const FACE_PROFILE_HEIGHT: Record<string, number> = {
+  round: 0.52,
+  oval: 0.6,
+  square: 0.5,
+  heart: 0.54,
+  long: 0.7,
+  triangle: 0.54,
+  diamond: 0.56,
+  plump: 0.52,
+};
+
+/** 超楕円ベース（n=2 で円、大きいほど角ばる） */
+function superEllipseR(rx: number, y: number, n: number): number {
+  return rx * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(y), n)), 1 / n);
+}
+
+/** t: 0=顎 → 1=頭頂。全体を1式で描き、段差を出さない。 */
+function faceRadiusAt(shape: string, t: number): number {
+  const y = (t - 0.5) * 2; // -1..1
+  // 下半分の正規化: 顎0 → 中央1
+  const lower = Math.max(0, Math.min(1, (y + 1) / 1));
+
+  switch (shape) {
+    case "oval": {
+      // 卵型: やや細長く、顎へゆるくすぼむ
+      return superEllipseR(0.23, y, 2) * (0.94 + 0.08 * ((y + 1) / 2));
+    }
+    case "square": {
+      // 四角顔: 側面まっすぐ・顎角・底が平たい
+      return superEllipseR(0.275, y, 4.4);
+    }
+    case "heart": {
+      // ハート型: 頬を長く残し、顎付近だけ曲線ですぼむ
+      const base = superEllipseR(0.27, y, 2);
+      if (y >= 0) return base;
+      const s = Math.max(0, Math.min(1, (-y - 0.28) / 0.72));
+      const smooth = s * s * (3 - 2 * s);
+      return base * (1 - 0.36 * smooth);
+    }
+    case "long": {
+      // 面長: 細く側面ほぼ直線（高さは HEIGHT）
+      return superEllipseR(0.2, y, 2.5);
+    }
+    case "triangle": {
+      // 三角顔: 頬から顎へなだらかに直線的（つなぎのキンクを避ける）
+      const base = superEllipseR(0.268, y, 2.15);
+      const blend = Math.max(0, Math.min(1, (-y + 0.15) / 1.15));
+      const ease = blend * blend * (3 - 2 * blend);
+      return base * (0.98 - 0.36 * ease);
+    }
+    case "diamond": {
+      // ひし形: 頬骨が最大、こめかみと顎の両方へすぼむ
+      const envelope = superEllipseR(0.255, y, 2.05);
+      const cheekPeak = Math.exp(-Math.pow((y + 0.12) * 2.9, 2));
+      let r = envelope * (0.74 + 0.42 * cheekPeak);
+      if (y > 0.15) r *= 0.9;
+      return r;
+    }
+    case "plump": {
+      // ふっくら顔: 丸＋下頬の膨らみ（丸顔より顎周りが厚い）
+      const round = superEllipseR(0.268, y, 2);
+      const jowl = 0.06 * Math.exp(-Math.pow((y + 0.42) * 2.6, 2));
+      return round + jowl;
+    }
+    case "round":
+    default:
+      // 丸顔: きれいな円
+      return superEllipseR(0.255, y, 2);
+  }
+}
+
+function buildFaceLathePoints(shape: string): Vector2[] {
+  const height = FACE_PROFILE_HEIGHT[shape] ?? FACE_PROFILE_HEIGHT.round;
+  const samples = 64;
+  const points: Vector2[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const r = Math.max(0.01, faceRadiusAt(shape, t));
+    const y = (t - 0.5) * height;
+    points.push(new Vector2(r, y));
+  }
+  return points;
+}
+
+function faceRadiusAtWorldY(shape: string, worldY: number): number {
+  const height = FACE_PROFILE_HEIGHT[shape] ?? FACE_PROFILE_HEIGHT.round;
+  const t = (worldY - 1.28) / height + 0.5;
+  return faceRadiusAt(shape, Math.max(0, Math.min(1, t)));
+}
 
 type Props = {
   look: AvatarLook;
@@ -215,166 +309,30 @@ export function OfficeAvatar3D({
  * 継ぎ目を出さないよう、大きく重ねた楕円球だけでシルエットを作る。
  */
 function HeadMesh({ shape, skin }: { shape: string; skin: string }) {
-  const matProps = { color: skin, roughness: 0.52, metalness: 0.02 };
+  const matProps = { color: skin, roughness: 0.58, metalness: 0 };
   const blushProps = { color: "#f2a8b0", transparent: true, opacity: 0.3 };
-
-  // 主球体スケール（あつ森チャートの差を誇張して見分けやすく）
-  const main: [number, number, number] =
-    shape === "round"
-      ? [1.02, 1.0, 1.0]
-      : shape === "oval"
-        ? [0.9, 1.18, 0.94]
-        : shape === "square"
-          ? [1.14, 0.94, 1.04]
-          : shape === "heart"
-            ? [1.1, 1.05, 1.0]
-            : shape === "long"
-              ? [0.84, 1.28, 0.9]
-              : shape === "triangle"
-                ? [1.0, 1.08, 0.98]
-                : shape === "diamond"
-                  ? [0.92, 1.12, 0.96]
-                  : shape === "plump"
-                    ? [1.22, 0.98, 1.14]
-                    : [1, 1, 1];
+  const points = useMemo(() => buildFaceLathePoints(shape), [shape]);
+  const height = FACE_PROFILE_HEIGHT[shape] ?? FACE_PROFILE_HEIGHT.round;
+  const cheekY = 1.28 - height * 0.06;
+  const surfaceR = faceRadiusAtWorldY(shape, cheekY);
+  const cheekX = surfaceR * 0.55;
+  const cheekZ = surfaceR * 0.85;
+  const cheekR = shape === "plump" ? 0.05 : 0.034;
 
   return (
     <group>
-      <mesh position={[0, 1.28, 0]} scale={main} castShadow>
-        <sphereGeometry args={[0.26, 36, 36]} />
-        <meshStandardMaterial {...matProps} />
+      {/* 1メッシュの回転体 — チャートのシルエットをそのまま再現 */}
+      <mesh position={[0, 1.28, 0]} castShadow>
+        <latheGeometry args={[points, 96]} />
+        <meshStandardMaterial {...matProps} flatShading={false} />
       </mesh>
 
-      {/* 下半分のブレンド球（大きく重ねてシームを消す） */}
-      {shape === "round" ? (
-        <mesh position={[0, 1.16, 0.02]} scale={[0.98, 0.82, 0.95]} castShadow>
-          <sphereGeometry args={[0.22, 28, 28]} />
-          <meshStandardMaterial {...matProps} />
-        </mesh>
-      ) : null}
-
-      {shape === "oval" ? (
-        <mesh position={[0, 1.12, 0.02]} scale={[0.78, 1.0, 0.82]} castShadow>
-          <sphereGeometry args={[0.21, 28, 28]} />
-          <meshStandardMaterial {...matProps} />
-        </mesh>
-      ) : null}
-
-      {shape === "square" ? (
-        <>
-          {/* 横に広い・底がやや平たいが角は丸い */}
-          <mesh position={[0, 1.14, 0.01]} scale={[1.2, 0.7, 1.05]} castShadow>
-            <sphereGeometry args={[0.22, 28, 28]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0, 1.06, 0.01]} scale={[1.15, 0.45, 1.0]} castShadow>
-            <sphereGeometry args={[0.2, 24, 24]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-        </>
-      ) : null}
-
-      {shape === "heart" ? (
-        <>
-          {/* こめかみ広め → 顎は細く尖る */}
-          <mesh position={[-0.12, 1.32, 0]} scale={[0.85, 0.75, 0.8]} castShadow>
-            <sphereGeometry args={[0.12, 20, 20]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0.12, 1.32, 0]} scale={[0.85, 0.75, 0.8]} castShadow>
-            <sphereGeometry args={[0.12, 20, 20]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0, 1.1, 0.03]} scale={[0.62, 0.95, 0.7]} castShadow>
-            <sphereGeometry args={[0.18, 24, 24]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0, 1.0, 0.04]} scale={[0.35, 0.7, 0.45]} castShadow>
-            <sphereGeometry args={[0.14, 20, 20]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-        </>
-      ) : null}
-
-      {shape === "long" ? (
-        <mesh position={[0, 1.1, 0.02]} scale={[0.72, 1.2, 0.78]} castShadow>
-          <sphereGeometry args={[0.2, 28, 28]} />
-          <meshStandardMaterial {...matProps} />
-        </mesh>
-      ) : null}
-
-      {shape === "triangle" ? (
-        <>
-          {/* 額は普通、顎幅はハートより広い逆三角 */}
-          <mesh position={[0, 1.14, 0.02]} scale={[1.05, 0.75, 0.95]} castShadow>
-            <sphereGeometry args={[0.2, 26, 26]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0, 1.04, 0.03]} scale={[0.7, 0.7, 0.72]} castShadow>
-            <sphereGeometry args={[0.16, 22, 22]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-        </>
-      ) : null}
-
-      {shape === "diamond" ? (
-        <>
-          {/* 頬骨が一番広いひし形 */}
-          <mesh position={[-0.14, 1.22, 0.02]} scale={[0.9, 0.8, 0.85]} castShadow>
-            <sphereGeometry args={[0.11, 20, 20]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0.14, 1.22, 0.02]} scale={[0.9, 0.8, 0.85]} castShadow>
-            <sphereGeometry args={[0.11, 20, 20]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0, 1.08, 0.03]} scale={[0.55, 0.95, 0.65]} castShadow>
-            <sphereGeometry args={[0.16, 24, 24]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0, 0.99, 0.04]} scale={[0.32, 0.65, 0.42]} castShadow>
-            <sphereGeometry args={[0.12, 18, 18]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-        </>
-      ) : null}
-
-      {shape === "plump" ? (
-        <>
-          {/* ふっくら：頬を内側に食い込ませて一体に見せる */}
-          <mesh position={[-0.12, 1.18, 0.04]} scale={[1.05, 0.95, 1.0]} castShadow>
-            <sphereGeometry args={[0.14, 24, 24]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0.12, 1.18, 0.04]} scale={[1.05, 0.95, 1.0]} castShadow>
-            <sphereGeometry args={[0.14, 24, 24]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-          <mesh position={[0, 1.12, 0.03]} scale={[1.1, 0.8, 1.0]} castShadow>
-            <sphereGeometry args={[0.22, 28, 28]} />
-            <meshStandardMaterial {...matProps} />
-          </mesh>
-        </>
-      ) : null}
-
-      <mesh
-        position={[
-          shape === "plump" ? -0.16 : -0.12,
-          shape === "long" ? 1.18 : 1.2,
-          0.2,
-        ]}
-      >
-        <sphereGeometry args={[shape === "plump" ? 0.048 : 0.034, 10, 10]} />
+      <mesh position={[-cheekX, cheekY, cheekZ]}>
+        <sphereGeometry args={[cheekR, 10, 10]} />
         <meshStandardMaterial {...blushProps} />
       </mesh>
-      <mesh
-        position={[
-          shape === "plump" ? 0.16 : 0.12,
-          shape === "long" ? 1.18 : 1.2,
-          0.2,
-        ]}
-      >
-        <sphereGeometry args={[shape === "plump" ? 0.048 : 0.034, 10, 10]} />
+      <mesh position={[cheekX, cheekY, cheekZ]}>
+        <sphereGeometry args={[cheekR, 10, 10]} />
         <meshStandardMaterial {...blushProps} />
       </mesh>
     </group>
@@ -530,28 +488,34 @@ function HairMesh({ look, color }: { look: AvatarLook; color: string }) {
     );
   }
 
-  // short — チャート同様の共通髪型（面長でも頭頂を覆う）
-  const tall = look.faceShape === "long" || look.faceShape === "oval";
+  // short — チャート同様の共通髪型（前髪の硬い段差を避け、頭頂を覆う）
+  const faceH = FACE_PROFILE_HEIGHT[look.faceShape] ?? FACE_PROFILE_HEIGHT.round;
+  const crownY = 1.28 + faceH * 0.3;
+  const sideY = 1.28 + faceH * 0.08;
+  const backY = 1.28 - faceH * 0.1;
+  const hairR =
+    look.faceShape === "plump" ? 0.3 : look.faceShape === "long" ? 0.235 : 0.265;
   return (
     <group>
-      <mesh position={[0, tall ? 1.42 : 1.36, -0.05]} castShadow>
-        <sphereGeometry args={[tall ? 0.29 : 0.275, 22, 22]} />
+      <mesh position={[0, crownY, -0.06]} castShadow>
+        <sphereGeometry args={[hairR, 22, 22]} />
         <meshStandardMaterial {...mat} />
       </mesh>
-      <mesh position={[0, tall ? 1.3 : 1.24, 0.1]} scale={[1.1, 0.36, 0.5]} castShadow>
-        <sphereGeometry args={[0.16, 14, 14]} />
-        <meshStandardMaterial {...mat} />
-      </mesh>
-      <mesh position={[-0.19, tall ? 1.28 : 1.24, -0.02]} castShadow>
-        <sphereGeometry args={[0.095, 12, 12]} />
-        <meshStandardMaterial {...mat} />
-      </mesh>
-      <mesh position={[0.19, tall ? 1.28 : 1.24, -0.02]} castShadow>
-        <sphereGeometry args={[0.095, 12, 12]} />
-        <meshStandardMaterial {...mat} />
-      </mesh>
-      <mesh position={[0, tall ? 1.24 : 1.18, -0.15]} scale={[1, 0.75, 0.85]} castShadow>
+      {/* 前髪は額の上だけ — 顔中央に水平エッジを作らない */}
+      <mesh position={[0, sideY + 0.06, 0.04]} scale={[1.02, 0.28, 0.4]} castShadow>
         <sphereGeometry args={[0.14, 14, 14]} />
+        <meshStandardMaterial {...mat} />
+      </mesh>
+      <mesh position={[-0.18, sideY, -0.04]} castShadow>
+        <sphereGeometry args={[0.09, 12, 12]} />
+        <meshStandardMaterial {...mat} />
+      </mesh>
+      <mesh position={[0.18, sideY, -0.04]} castShadow>
+        <sphereGeometry args={[0.09, 12, 12]} />
+        <meshStandardMaterial {...mat} />
+      </mesh>
+      <mesh position={[0, backY, -0.16]} scale={[1, 0.75, 0.85]} castShadow>
+        <sphereGeometry args={[0.135, 14, 14]} />
         <meshStandardMaterial {...mat} />
       </mesh>
     </group>
@@ -560,15 +524,22 @@ function HairMesh({ look, color }: { look: AvatarLook; color: string }) {
 
 function Face({ look, skin }: { look: AvatarLook; skin: string }) {
   // 面長は目・口をやや下げ、尖り顎は口を下げる（写真チャート準拠）
+  const faceH = FACE_PROFILE_HEIGHT[look.faceShape] ?? FACE_PROFILE_HEIGHT.round;
   const longish = look.faceShape === "long";
   const pointed =
     look.faceShape === "heart" ||
     look.faceShape === "triangle" ||
     look.faceShape === "diamond";
-  const eyeY = longish ? 1.3 : 1.32;
-  const eyeZ = look.faceShape === "plump" ? 0.26 : 0.24;
-  const mouthY = longish ? 1.08 : pointed ? 1.1 : look.faceShape === "plump" ? 1.16 : 1.125;
-  const noseY = longish ? 1.2 : pointed ? 1.22 : 1.24;
+  const eyeY = 1.28 + faceH * (longish ? 0.02 : 0.06);
+  const mouthY =
+    1.28 -
+    faceH *
+      (pointed ? 0.22 : longish ? 0.28 : look.faceShape === "plump" ? 0.2 : 0.24);
+  const noseY = 1.28 - faceH * (longish ? 0.1 : pointed ? 0.06 : 0.05);
+  const eyeSurface = faceRadiusAtWorldY(look.faceShape, eyeY);
+  const mouthSurface = faceRadiusAtWorldY(look.faceShape, mouthY);
+  const noseSurface = faceRadiusAtWorldY(look.faceShape, noseY);
+  const eyeZ = eyeSurface + 0.02;
   const sleepy = look.eyes === "sleepy";
   const whiteScale: [number, number, number] =
     look.eyes === "almond"
@@ -579,44 +550,45 @@ function Face({ look, skin }: { look: AvatarLook; skin: string }) {
   const pupilR =
     look.eyes === "almond" ? 0.034 : look.eyes === "sharp" ? 0.03 : 0.04;
   const pupilY = eyeY + (look.eyes === "sharp" ? 0.01 : 0);
+  const eyeX = Math.min(0.14, eyeSurface * 0.45);
   const noseTint = shadeHex(skin, -0.08);
 
   return (
     <group>
       {sleepy ? (
         <>
-          <mesh position={[-0.1, eyeY, eyeZ + 0.04]} rotation={[0, 0, Math.PI / 2]}>
+          <mesh position={[-eyeX, eyeY, eyeZ + 0.04]} rotation={[0, 0, Math.PI / 2]}>
             <capsuleGeometry args={[0.012, 0.065, 6, 12]} />
             <meshStandardMaterial color="#1a1410" roughness={0.4} />
           </mesh>
-          <mesh position={[0.1, eyeY, eyeZ + 0.04]} rotation={[0, 0, Math.PI / 2]}>
+          <mesh position={[eyeX, eyeY, eyeZ + 0.04]} rotation={[0, 0, Math.PI / 2]}>
             <capsuleGeometry args={[0.012, 0.065, 6, 12]} />
             <meshStandardMaterial color="#1a1410" roughness={0.4} />
           </mesh>
         </>
       ) : (
         <>
-          <mesh position={[-0.1, eyeY, eyeZ]} scale={whiteScale}>
+          <mesh position={[-eyeX, eyeY, eyeZ]} scale={whiteScale}>
             <sphereGeometry args={[0.07, 16, 16]} />
             <meshStandardMaterial color="#ffffff" roughness={0.28} />
           </mesh>
-          <mesh position={[0.1, eyeY, eyeZ]} scale={whiteScale}>
+          <mesh position={[eyeX, eyeY, eyeZ]} scale={whiteScale}>
             <sphereGeometry args={[0.07, 16, 16]} />
             <meshStandardMaterial color="#ffffff" roughness={0.28} />
           </mesh>
-          <mesh position={[-0.1, pupilY, eyeZ + 0.045]}>
+          <mesh position={[-eyeX, pupilY, eyeZ + 0.045]}>
             <sphereGeometry args={[pupilR, 14, 14]} />
             <meshStandardMaterial color="#14110f" roughness={0.25} metalness={0.1} />
           </mesh>
-          <mesh position={[0.1, pupilY, eyeZ + 0.045]}>
+          <mesh position={[eyeX, pupilY, eyeZ + 0.045]}>
             <sphereGeometry args={[pupilR, 14, 14]} />
             <meshStandardMaterial color="#14110f" roughness={0.25} metalness={0.1} />
           </mesh>
-          <mesh position={[-0.085, pupilY + 0.014, eyeZ + 0.075]}>
+          <mesh position={[-eyeX + 0.015, pupilY + 0.014, eyeZ + 0.075]}>
             <sphereGeometry args={[0.014, 8, 8]} />
             <meshStandardMaterial color="#ffffff" />
           </mesh>
-          <mesh position={[0.115, pupilY + 0.014, eyeZ + 0.075]}>
+          <mesh position={[eyeX + 0.015, pupilY + 0.014, eyeZ + 0.075]}>
             <sphereGeometry args={[0.014, 8, 8]} />
             <meshStandardMaterial color="#ffffff" />
           </mesh>
@@ -624,14 +596,14 @@ function Face({ look, skin }: { look: AvatarLook; skin: string }) {
           {look.eyes === "sharp" || look.eyes === "almond" ? (
             <>
               <mesh
-                position={[-0.1, eyeY + 0.055, eyeZ + 0.02]}
+                position={[-eyeX, eyeY + 0.055, eyeZ + 0.02]}
                 rotation={[0, 0, look.eyes === "sharp" ? 0.25 : 0.08]}
               >
                 <capsuleGeometry args={[0.008, 0.07, 4, 8]} />
                 <meshStandardMaterial color="#1a1410" roughness={0.6} />
               </mesh>
               <mesh
-                position={[0.1, eyeY + 0.055, eyeZ + 0.02]}
+                position={[eyeX, eyeY + 0.055, eyeZ + 0.02]}
                 rotation={[0, 0, look.eyes === "sharp" ? -0.25 : -0.08]}
               >
                 <capsuleGeometry args={[0.008, 0.07, 4, 8]} />
@@ -644,7 +616,7 @@ function Face({ look, skin }: { look: AvatarLook; skin: string }) {
 
       {/* nose */}
       <mesh
-        position={[0, noseY, eyeZ + 0.01]}
+        position={[0, noseY, noseSurface + 0.03]}
         scale={
           look.nose === "straight"
             ? [0.7, 1.35, 0.9]
@@ -659,22 +631,25 @@ function Face({ look, skin }: { look: AvatarLook; skin: string }) {
 
       {/* mouth */}
       {look.mouth === "open" ? (
-        <mesh position={[0, mouthY, eyeZ]}>
+        <mesh position={[0, mouthY, mouthSurface + 0.025]}>
           <sphereGeometry args={[0.035, 12, 12]} />
           <meshStandardMaterial color="#5a2418" roughness={0.5} />
         </mesh>
       ) : look.mouth === "grin" ? (
-        <mesh position={[0, mouthY - 0.005, eyeZ]} rotation={[0.15, 0, 0]}>
+        <mesh position={[0, mouthY - 0.005, mouthSurface + 0.025]} rotation={[0.15, 0, 0]}>
           <capsuleGeometry args={[0.028, 0.08, 4, 10]} />
           <meshStandardMaterial color="#e8899a" roughness={0.55} />
         </mesh>
       ) : look.mouth === "neutral" ? (
-        <mesh position={[0, mouthY, eyeZ]}>
+        <mesh position={[0, mouthY, mouthSurface + 0.025]}>
           <capsuleGeometry args={[0.008, 0.06, 4, 8]} />
           <meshStandardMaterial color="#5a2418" />
         </mesh>
       ) : (
-        <mesh position={[0, mouthY - 0.015, eyeZ]} rotation={[Math.PI + 0.32, 0, 0]}>
+        <mesh
+          position={[0, mouthY - 0.015, mouthSurface + 0.025]}
+          rotation={[Math.PI + 0.32, 0, 0]}
+        >
           <torusGeometry args={[0.045, 0.01, 8, 18, Math.PI]} />
           <meshStandardMaterial color="#5a2418" />
         </mesh>
