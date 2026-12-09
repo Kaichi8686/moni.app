@@ -1,3 +1,4 @@
+import { isKnownStepId } from "@/lib/why/steps";
 import type {
   WhyAnswer,
   WhyPersistedState,
@@ -10,7 +11,7 @@ export const WHY_STORAGE_KEY_LEGACY = "moni.why.v1";
 
 export function whyStorageKey(ownerId: string | null | undefined): string {
   const id = (ownerId ?? "").trim() || "guest";
-  return `moni.why.v1:${id}`;
+  return `moni.why.v2:${id}`;
 }
 
 function emptyStatementDraft(): WhyStatement {
@@ -30,12 +31,12 @@ function emptyStatementDraft(): WhyStatement {
 
 export function emptyWhyState(): WhyPersistedState {
   return {
-    version: 1,
+    version: 2,
     sessionId: crypto.randomUUID(),
     startedAt: new Date().toISOString(),
     completedAt: null,
-    currentStepId: "opening",
-    phase: "session1",
+    currentStepId: "q0",
+    phase: "in_progress",
     answers: {},
     statement: null,
     beneficiaries: { optionIds: [], otherText: "" },
@@ -45,16 +46,31 @@ export function emptyWhyState(): WhyPersistedState {
 function parseState(raw: string | null): WhyPersistedState | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as Partial<WhyPersistedState>;
-    if (!parsed || parsed.version !== 1 || typeof parsed.sessionId !== "string") return null;
+    const parsed = JSON.parse(raw) as Partial<WhyPersistedState> & { version?: number };
+    if (!parsed || typeof parsed.sessionId !== "string") return null;
     if (typeof parsed.currentStepId !== "string") return null;
+
+    // 旧v1フローはステップ構成が違うので新規開始（確定済みWhy文は引き継ぐ）
+    if (parsed.version !== 2) {
+      const fresh = emptyWhyState();
+      if (parsed.statement?.confirmedAt) {
+        fresh.statement = parsed.statement as WhyStatement;
+        fresh.phase = "complete";
+        fresh.completedAt = parsed.completedAt ?? parsed.statement.confirmedAt;
+        fresh.currentStepId = "done";
+        fresh.beneficiaries = parsed.beneficiaries ?? fresh.beneficiaries;
+      }
+      return fresh;
+    }
+
+    const stepId = isKnownStepId(parsed.currentStepId) ? parsed.currentStepId : "q0";
     return {
-      version: 1,
+      version: 2,
       sessionId: parsed.sessionId,
       startedAt: parsed.startedAt ?? new Date().toISOString(),
       completedAt: parsed.completedAt ?? null,
-      currentStepId: parsed.currentStepId,
-      phase: parsed.phase === "session2" || parsed.phase === "complete" ? parsed.phase : "session1",
+      currentStepId: stepId,
+      phase: parsed.phase === "complete" ? "complete" : "in_progress",
       answers: (parsed.answers as Record<string, WhyAnswer>) ?? {},
       statement: (parsed.statement as WhyStatement | null) ?? null,
       beneficiaries: parsed.beneficiaries ?? { optionIds: [], otherText: "" },
@@ -70,12 +86,24 @@ export function loadWhyState(ownerId?: string | null): WhyPersistedState {
   const own = parseState(window.localStorage.getItem(key));
   if (own) return own;
 
+  // 旧キーから確定文だけ引き継ぎ
   if (ownerId) {
     const legacy = parseState(window.localStorage.getItem(WHY_STORAGE_KEY_LEGACY));
     if (legacy) {
       window.localStorage.setItem(key, JSON.stringify(legacy));
-      window.localStorage.removeItem(WHY_STORAGE_KEY_LEGACY);
       return legacy;
+    }
+    const v1key = `moni.why.v1:${ownerId}`;
+    const v1 = parseState(window.localStorage.getItem(v1key));
+    if (v1) {
+      window.localStorage.setItem(key, JSON.stringify(v1));
+      return v1;
+    }
+  } else {
+    const guestV1 = parseState(window.localStorage.getItem("moni.why.v1:guest"));
+    if (guestV1) {
+      window.localStorage.setItem(key, JSON.stringify(guestV1));
+      return guestV1;
     }
   }
 
@@ -197,26 +225,4 @@ export function statementFieldsOf(state: WhyPersistedState): WhyStatementFields 
     success: s.success,
     boundaries: s.boundaries,
   };
-}
-
-/** 履歴パネル用: 加工せず原文を並べる */
-export function answerHistoryLines(state: WhyPersistedState): Array<{ label: string; text: string }> {
-  const lines: Array<{ label: string; text: string }> = [];
-
-  if (state.beneficiaries.optionIds.length || state.beneficiaries.otherText) {
-    const labels = state.beneficiaries.optionIds.join(", ");
-    const other = state.beneficiaries.otherText.trim();
-    lines.push({
-      label: "最初に選んだ人",
-      text: [labels, other].filter(Boolean).join(" / "),
-    });
-  }
-
-  for (const [qid, ans] of Object.entries(state.answers)) {
-    const parts = [...ans.selectedOptionIds];
-    if (ans.freeText) parts.push(ans.freeText);
-    lines.push({ label: qid, text: parts.join(" / ") });
-  }
-
-  return lines;
 }

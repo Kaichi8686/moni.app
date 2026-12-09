@@ -21,13 +21,6 @@ export type WhyFact = {
   scope: "domestic" | "global" | "local";
 };
 
-export type WhyCase = {
-  id: string;
-  title: string;
-  summary: string;
-  source: string;
-};
-
 export type WhyAnswer = {
   questionId: string;
   selectedOptionIds: string[];
@@ -62,10 +55,11 @@ export type WhyStatement = WhyStatementFields & {
   rereadResponse: "yes" | "somewhat" | "rewrite" | null;
 };
 
-export type WhySessionPhase = "session1" | "session2" | "complete";
+export type WhySessionPhase = "in_progress" | "complete";
 
 export type WhyPersistedState = {
-  version: 1;
+  /** v2: 問い0〜8の夢広げフロー */
+  version: 2;
   sessionId: string;
   startedAt: string;
   completedAt: string | null;
