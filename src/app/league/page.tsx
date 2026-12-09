@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** 旧アイデアリーグ入口 → オフィスへ（旧テーブル・コードは保持） */
+/** 旧アイデアリーグ入口 → Why 設定モードへ */
 export default function LeaguePage() {
-  redirect("/idea?spark=office");
+  redirect("/idea?spark=why");
 }

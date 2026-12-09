@@ -5027,16 +5027,16 @@ export function MoniHomeApp() {
         >
           <div className="flex min-h-0 flex-1 flex-col">
             <Link
-              href="/idea?spark=office"
-              className="mb-3 block shrink-0 overflow-hidden rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50 via-white to-[#FFF7E8] p-3.5 shadow-sm transition active:scale-[0.99]"
+              href="/idea?spark=why"
+              className="mb-3 block shrink-0 overflow-hidden rounded-2xl border border-zinc-200 bg-gradient-to-br from-[#fafaf8] via-white to-[#fff4ef] p-3.5 shadow-sm transition active:scale-[0.99]"
             >
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-amber-700">
-                Office
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--startup-accent)]">
+                Why
               </p>
               <p className="mt-1 text-sm font-semibold text-zinc-900">
-                自分の会社で事件を解決して、売上を伸ばそう
+                誰のためにつくるのか、自分の言葉で固める
               </p>
-              <p className="mt-1.5 text-sm font-semibold text-amber-700">オフィスを開く →</p>
+              <p className="mt-1.5 text-sm font-semibold text-[var(--startup-accent)]">Why設定を開く →</p>
             </Link>
             <div
               className="flex shrink-0 gap-1 border-b border-zinc-100"
