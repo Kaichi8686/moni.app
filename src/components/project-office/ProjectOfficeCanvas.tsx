@@ -3,6 +3,7 @@
 import { Suspense, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
+import { CameraLookAt } from "@/components/project-office/CameraLookAt";
 import {
   OfficeInteriorScene,
   officeCameraForStage,
@@ -53,6 +54,7 @@ export function ProjectOfficeCanvas({
         style={{ background: "transparent" }}
       >
         <color attach="background" args={["#d9efff"]} />
+        <CameraLookAt target={cam.lookAt} />
         <Suspense fallback={null}>
           <OfficeInteriorScene
             office={office}
