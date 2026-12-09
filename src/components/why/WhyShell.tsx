@@ -92,7 +92,7 @@ export function WhyPrimaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="mx-auto flex min-h-12 w-full max-w-sm items-center justify-center rounded-full bg-[var(--startup-accent)] px-6 text-[15px] font-semibold text-white transition enabled:active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+      className="mx-auto flex min-h-12 w-full max-w-sm items-center justify-center rounded-full bg-[var(--startup-accent)] px-6 text-[15px] font-semibold text-white transition enabled:active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-400 disabled:opacity-100"
     >
       {label}
     </button>
