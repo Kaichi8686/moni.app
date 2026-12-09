@@ -1,9 +1,8 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { ContactShadows } from "@react-three/drei";
+import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { CameraLookAt } from "@/components/project-office/CameraLookAt";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
@@ -114,15 +113,25 @@ export function AvatarLookCustomizer({ userId }: Props) {
         </p>
       </div>
 
-      <div className="h-80 bg-gradient-to-b from-sky-200 to-lime-100">
+      <div className="relative h-80 touch-none bg-gradient-to-b from-sky-200 to-lime-100">
         <Canvas camera={{ position: [0, 0.78, 5.1], fov: 36 }}>
-          <CameraLookAt target={[0, 0.68, 0]} />
+          <OrbitControls
+            target={[0, 0.68, 0]}
+            enablePan={false}
+            enableZoom={false}
+            minPolarAngle={Math.PI / 2.55}
+            maxPolarAngle={Math.PI / 2.05}
+            rotateSpeed={0.9}
+          />
           <ambientLight intensity={0.95} />
           <hemisphereLight args={["#fff6dc", "#9ec9e8", 0.45]} />
           <directionalLight position={[2.5, 4, 3]} intensity={1.15} color="#fff1d6" />
           <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={0.95} />
           <ContactShadows position={[0, 0, 0]} opacity={0.28} scale={5} blur={2.2} far={2.5} />
         </Canvas>
+        <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] font-medium text-zinc-700/75">
+          {tx("ドラッグで回転", "Drag to rotate")}
+        </p>
       </div>
 
       {/* 部位タブ（GeoGuessr 風） */}
