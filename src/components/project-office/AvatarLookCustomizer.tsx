@@ -191,27 +191,33 @@ export function AvatarLookCustomizer({ userId }: Props) {
         {category === "face" ? (
           <div className="space-y-4">
             <SubSection title={tx("目", "Eyes")}>
-              <ChipGrid
+              <DiagramGrid
                 options={EYE_STYLES}
                 value={look.eyes}
                 onChange={(id) => patch({ eyes: id })}
                 tx={tx}
+                cols={4}
+                renderIcon={(id) => <EyeShapeIcon styleId={id} />}
               />
             </SubSection>
             <SubSection title={tx("鼻", "Nose")}>
-              <ChipGrid
+              <DiagramGrid
                 options={NOSE_STYLES}
                 value={look.nose}
                 onChange={(id) => patch({ nose: id })}
                 tx={tx}
+                cols={3}
+                renderIcon={(id) => <NoseShapeIcon styleId={id} />}
               />
             </SubSection>
             <SubSection title={tx("口", "Mouth")}>
-              <ChipGrid
+              <DiagramGrid
                 options={MOUTH_STYLES}
                 value={look.mouth}
                 onChange={(id) => patch({ mouth: id })}
                 tx={tx}
+                cols={4}
+                renderIcon={(id) => <MouthShapeIcon styleId={id} />}
               />
             </SubSection>
           </div>
@@ -220,11 +226,13 @@ export function AvatarLookCustomizer({ userId }: Props) {
         {category === "hair" ? (
           <div className="space-y-4">
             <SubSection title={tx("髪型", "Hairstyle")}>
-              <ChipGrid
+              <DiagramGrid
                 options={HAIR_STYLES}
                 value={look.hair}
                 onChange={(id) => patch({ hair: id })}
                 tx={tx}
+                cols={3}
+                renderIcon={(id) => <HairShapeIcon styleId={id} />}
               />
             </SubSection>
             <SubSection title={tx("髪色", "Hair color")}>
@@ -303,38 +311,258 @@ function SwatchGrid({
   );
 }
 
-function ChipGrid({
+function DiagramGrid({
   options,
   value,
   onChange,
   tx,
+  cols,
+  renderIcon,
 }: {
   options: AvatarOption[];
   value: string;
   onChange: (id: string) => void;
   tx: (ja: string, en: string) => string;
+  cols: 3 | 4;
+  renderIcon: (id: string) => ReactNode;
 }) {
+  const colClass = cols === 3 ? "grid-cols-3" : "grid-cols-4";
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div className={`grid ${colClass} gap-2.5`}>
       {options.map((opt) => {
         const active = opt.id === value;
         return (
           <button
             key={opt.id}
             type="button"
+            title={tx(opt.labelJa, opt.labelEn)}
+            aria-label={tx(opt.labelJa, opt.labelEn)}
             aria-pressed={active}
             onClick={() => onChange(opt.id)}
-            className={`min-h-11 rounded-xl px-3 text-[13px] font-semibold transition ${
-              active
-                ? "bg-[#3b82f6] text-white shadow-sm"
-                : "bg-zinc-50 text-zinc-700 ring-1 ring-zinc-200 hover:bg-white"
+            className={`flex aspect-square flex-col items-center justify-center gap-1 rounded-xl bg-white p-2 transition ${
+              active ? "ring-[3px] ring-[#60a5fa]" : "ring-1 ring-zinc-200 hover:bg-zinc-50"
             }`}
           >
-            {tx(opt.labelJa, opt.labelEn)}
+            {renderIcon(opt.id)}
+            <span className="text-[10px] font-semibold leading-tight text-zinc-600">
+              {tx(opt.labelJa, opt.labelEn)}
+            </span>
           </button>
         );
       })}
     </div>
+  );
+}
+
+/** GeoGuessr 風に、目の形をアイコンで図示 */
+function EyeShapeIcon({ styleId }: { styleId: string }) {
+  const common = {
+    className: "h-10 w-14",
+    viewBox: "0 0 56 40",
+    "aria-hidden": true as const,
+  };
+
+  if (styleId === "sleepy") {
+    // 太い横棒の閉じ目（添付スクショ準拠）
+    return (
+      <svg {...common}>
+        <rect x="6" y="18.75" width="18" height="2.5" rx="1.25" fill="#1a1410" />
+        <rect x="32" y="18.75" width="18" height="2.5" rx="1.25" fill="#1a1410" />
+      </svg>
+    );
+  }
+
+  if (styleId === "almond") {
+    return (
+      <svg {...common}>
+        <ellipse cx="16" cy="20" rx="11" ry="7" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+        <ellipse cx="40" cy="20" rx="11" ry="7" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+        <circle cx="17" cy="20" r="3.4" fill="#1a1410" />
+        <circle cx="41" cy="20" r="3.4" fill="#1a1410" />
+        <circle cx="18.4" cy="18.6" r="1.1" fill="#fff" />
+        <circle cx="42.4" cy="18.6" r="1.1" fill="#fff" />
+      </svg>
+    );
+  }
+
+  if (styleId === "sharp") {
+    return (
+      <svg {...common}>
+        <path
+          d="M5 21.5c1.5-7.5 9-11 15.5-5.5 2.2 1.8 2.4 5.6 0.2 7.6C15 28 7.5 26 5 21.5Z"
+          fill="#fff"
+          stroke="#d4d4d8"
+          strokeWidth="1"
+        />
+        <path
+          d="M51 21.5c-1.5-7.5-9-11-15.5-5.5-2.2 1.8-2.4 5.6-0.2 7.6C41 28 48.5 26 51 21.5Z"
+          fill="#fff"
+          stroke="#d4d4d8"
+          strokeWidth="1"
+        />
+        <circle cx="15" cy="19.5" r="3" fill="#1a1410" />
+        <circle cx="41" cy="19.5" r="3" fill="#1a1410" />
+        <circle cx="16.3" cy="18.2" r="1" fill="#fff" />
+        <circle cx="42.3" cy="18.2" r="1" fill="#fff" />
+      </svg>
+    );
+  }
+
+  // round (default)
+  return (
+    <svg {...common}>
+      <circle cx="16" cy="20" r="9" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+      <circle cx="40" cy="20" r="9" fill="#fff" stroke="#d4d4d8" strokeWidth="1" />
+      <circle cx="16" cy="20" r="4.2" fill="#1a1410" />
+      <circle cx="40" cy="20" r="4.2" fill="#1a1410" />
+      <circle cx="17.8" cy="18.2" r="1.3" fill="#fff" />
+      <circle cx="41.8" cy="18.2" r="1.3" fill="#fff" />
+    </svg>
+  );
+}
+
+function NoseShapeIcon({ styleId }: { styleId: string }) {
+  const common = {
+    className: "h-10 w-10",
+    viewBox: "0 0 40 40",
+    "aria-hidden": true as const,
+  };
+  const fill = "#c68642";
+
+  if (styleId === "button") {
+    return (
+      <svg {...common}>
+        <circle cx="20" cy="21" r="8" fill={fill} />
+      </svg>
+    );
+  }
+  if (styleId === "straight") {
+    return (
+      <svg {...common}>
+        <ellipse cx="20" cy="20" rx="4.5" ry="9" fill={fill} />
+      </svg>
+    );
+  }
+  // small
+  return (
+    <svg {...common}>
+      <circle cx="20" cy="21" r="4.5" fill={fill} />
+    </svg>
+  );
+}
+
+function MouthShapeIcon({ styleId }: { styleId: string }) {
+  const common = {
+    className: "h-10 w-14",
+    viewBox: "0 0 56 40",
+    "aria-hidden": true as const,
+  };
+
+  if (styleId === "neutral") {
+    return (
+      <svg {...common}>
+        <rect x="16" y="18.5" width="24" height="3" rx="1.5" fill="#6b2b1a" />
+      </svg>
+    );
+  }
+  if (styleId === "grin") {
+    return (
+      <svg {...common}>
+        <rect x="12" y="16" width="32" height="10" rx="4" fill="#f7a8b8" />
+        <rect x="16" y="18" width="24" height="4" rx="1.5" fill="#fff" />
+      </svg>
+    );
+  }
+  if (styleId === "open") {
+    return (
+      <svg {...common}>
+        <ellipse cx="28" cy="20" rx="8" ry="9" fill="#6b2b1a" />
+        <ellipse cx="28" cy="18" rx="5" ry="3.5" fill="#f7a8b8" />
+      </svg>
+    );
+  }
+  // smile
+  return (
+    <svg {...common} fill="none">
+      <path
+        d="M16 16c3.5 10 20.5 10 24 0"
+        stroke="#6b2b1a"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function HairShapeIcon({ styleId }: { styleId: string }) {
+  const common = {
+    className: "h-11 w-11",
+    viewBox: "0 0 48 48",
+    "aria-hidden": true as const,
+  };
+  const hair = "#5c3a21";
+  const skin = "#e8b98a";
+
+  if (styleId === "bob") {
+    return (
+      <svg {...common}>
+        <circle cx="24" cy="26" r="12" fill={skin} />
+        <path
+          d="M10 22c1-12 27-12 28 0v10c0 4-4 7-10 7h-8c-6 0-10-3-10-7V22Z"
+          fill={hair}
+        />
+        <path d="M12 24c2-8 22-8 24 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "long") {
+    return (
+      <svg {...common}>
+        <circle cx="24" cy="22" r="11" fill={skin} />
+        <path d="M11 18c1-11 25-11 26 0v22c-4 2-8 3-13 3s-9-1-13-3V18Z" fill={hair} />
+        <path d="M13 20c2-7 20-7 22 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "spiky") {
+    return (
+      <svg {...common}>
+        <circle cx="24" cy="26" r="11" fill={skin} />
+        <path d="M12 24c1-9 23-9 24 0" fill={hair} />
+        <path d="M14 18l2-10 4 8 4-12 4 12 4-9 4 9 2-7 2 9" fill={hair} />
+      </svg>
+    );
+  }
+  if (styleId === "curly") {
+    return (
+      <svg {...common}>
+        <circle cx="24" cy="26" r="11" fill={skin} />
+        <circle cx="14" cy="16" r="5.5" fill={hair} />
+        <circle cx="24" cy="12" r="6" fill={hair} />
+        <circle cx="34" cy="16" r="5.5" fill={hair} />
+        <circle cx="18" cy="22" r="5" fill={hair} />
+        <circle cx="30" cy="22" r="5" fill={hair} />
+        <path d="M14 24c2-6 18-6 20 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "bun") {
+    return (
+      <svg {...common}>
+        <circle cx="24" cy="28" r="11" fill={skin} />
+        <circle cx="24" cy="20" r="11" fill={hair} />
+        <circle cx="24" cy="8" r="5.5" fill={hair} />
+        <path d="M14 26c2-6 18-6 20 0" fill={skin} />
+      </svg>
+    );
+  }
+  // short
+  return (
+    <svg {...common}>
+      <circle cx="24" cy="26" r="12" fill={skin} />
+      <path d="M11 22c1-12 25-12 26 0-2 3-8 5-13 5s-11-2-13-5Z" fill={hair} />
+      <path d="M13 24c2-7 20-7 22 0" fill={skin} />
+    </svg>
   );
 }
 
