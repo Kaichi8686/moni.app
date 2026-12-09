@@ -19,7 +19,7 @@ export function SeasonResultModal({ result, onClose }: Props) {
         : "残留！よく頑張った";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 pb-[max(1rem,var(--bottom-nav-clearance))] sm:items-center sm:pb-4">
       <div
         role="dialog"
         aria-modal
