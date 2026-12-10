@@ -548,7 +548,15 @@ function Face({ look, skin }: { look: AvatarLook; skin: string }) {
   const mouthY =
     1.28 -
     faceH *
-      (pointed ? 0.22 : longish ? 0.28 : look.faceShape === "plump" ? 0.2 : 0.24);
+      (look.faceShape === "square"
+        ? 0.18
+        : pointed
+          ? 0.22
+          : longish
+            ? 0.28
+            : look.faceShape === "plump"
+              ? 0.2
+              : 0.24);
   const noseY = 1.28 - faceH * (longish ? 0.1 : pointed ? 0.06 : 0.05);
 
   const eyeR = 0.068;
@@ -565,8 +573,8 @@ function Face({ look, skin }: { look: AvatarLook; skin: string }) {
 
   const mouthSurfZ = faceSurfaceZ(look.faceShape, mouthY, 0);
   const noseSurfZ = faceSurfaceZ(look.faceShape, noseY, 0);
-  // 口は表面より内側（側面で輪郭から食み出さない）
-  const mouthZ = mouthSurfZ - 0.015;
+  // 口は表面すぐ外側（埋めすぎると弧の中央が消える）
+  const mouthZ = mouthSurfZ + 0.003;
   const noseZ = noseSurfZ + 0.002;
 
   const sleepy = look.eyes === "sleepy";
@@ -657,33 +665,32 @@ function Face({ look, skin }: { look: AvatarLook; skin: string }) {
         <meshStandardMaterial color={noseTint} roughness={0.55} />
       </mesh>
 
-      {/* mouth — 表面より内側に埋めて側面飛び出しを防ぐ */}
+      {/* mouth — 薄い線として表面すぐ外側に置く */}
       {look.mouth === "open" ? (
-        <mesh position={[0, mouthY, mouthZ]} scale={[1, 0.85, 0.4]}>
+        <mesh position={[0, mouthY, mouthZ]} scale={[1, 0.85, 0.45]}>
           <sphereGeometry args={[0.026, 12, 12]} />
           <meshStandardMaterial color="#5a2418" roughness={0.5} />
         </mesh>
       ) : look.mouth === "grin" ? (
         <mesh
           position={[0, mouthY - 0.005, mouthZ]}
-          rotation={[0.15, 0, 0]}
-          scale={[1, 1, 0.35]}
+          rotation={[0.12, 0, 0]}
+          scale={[1, 1, 0.4]}
         >
           <capsuleGeometry args={[0.018, 0.065, 4, 10]} />
           <meshStandardMaterial color="#e8899a" roughness={0.55} />
         </mesh>
       ) : look.mouth === "neutral" ? (
-        <mesh position={[0, mouthY, mouthZ]} scale={[1, 1, 0.4]}>
+        <mesh position={[0, mouthY, mouthZ]} scale={[1, 1, 0.45]}>
           <capsuleGeometry args={[0.005, 0.05, 4, 8]} />
           <meshStandardMaterial color="#5a2418" />
         </mesh>
       ) : (
         <mesh
-          position={[0, mouthY - 0.01, mouthZ]}
-          rotation={[Math.PI + 0.28, 0, 0]}
-          scale={[1, 0.7, 0.55]}
+          position={[0, mouthY - 0.006, mouthZ]}
+          rotation={[Math.PI + 0.12, 0, 0]}
         >
-          <torusGeometry args={[0.038, 0.0045, 8, 20, Math.PI]} />
+          <torusGeometry args={[0.042, 0.007, 8, 22, Math.PI]} />
           <meshStandardMaterial color="#5a2418" />
         </mesh>
       )}
