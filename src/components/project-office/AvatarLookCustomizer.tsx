@@ -9,6 +9,7 @@ import {
   CLOTHES_STYLES,
   DEFAULT_AVATAR_LOOK,
   EYE_STYLES,
+  FACE_SHAPES,
   HAIR_COLORS,
   HAIR_STYLES,
   MOUTH_STYLES,
@@ -114,20 +115,22 @@ export function AvatarLookCustomizer({ userId }: Props) {
       </div>
 
       <div className="relative h-80 touch-none bg-gradient-to-b from-sky-200 to-lime-100">
-        <Canvas camera={{ position: [0, 0.78, 5.1], fov: 36 }}>
+        <Canvas camera={{ position: [0, 0.9, 5.3], fov: 36 }}>
           <OrbitControls
-            target={[0, 0.68, 0]}
+            target={[0, 0.78, 0]}
             enablePan={false}
             enableZoom={false}
             minPolarAngle={Math.PI / 2.55}
             maxPolarAngle={Math.PI / 2.05}
             rotateSpeed={0.9}
           />
-          <ambientLight intensity={0.95} />
-          <hemisphereLight args={["#fff6dc", "#9ec9e8", 0.45]} />
-          <directionalLight position={[2.5, 4, 3]} intensity={1.15} color="#fff1d6" />
-          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={0.95} />
-          <ContactShadows position={[0, 0, 0]} opacity={0.28} scale={5} blur={2.2} far={2.5} />
+          <ambientLight intensity={0.85} />
+          <hemisphereLight args={["#ffe8c8", "#8eb8d8", 0.62]} />
+          <directionalLight position={[2.8, 4.2, 2.4]} intensity={1.05} color="#fff4e0" />
+          <directionalLight position={[-2.2, 2.5, -1.5]} intensity={0.4} color="#a8c8ff" />
+          <directionalLight position={[0, 1.5, 3.2]} intensity={0.35} color="#ffffff" />
+          <OfficeAvatar3D look={look} position={[0, 0, 0]} facing="down" scale={0.92} />
+          <ContactShadows position={[0, 0, 0]} opacity={0.34} scale={5} blur={2.4} far={2.6} />
         </Canvas>
         <p className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[11px] font-medium text-zinc-700/75">
           {tx("ドラッグで回転", "Drag to rotate")}
@@ -199,6 +202,16 @@ export function AvatarLookCustomizer({ userId }: Props) {
 
         {category === "face" ? (
           <div className="space-y-4">
+            <SubSection title={tx("顔の形", "Face shape")}>
+              <DiagramGrid
+                options={FACE_SHAPES}
+                value={look.faceShape}
+                onChange={(id) => patch({ faceShape: id })}
+                tx={tx}
+                cols={4}
+                renderIcon={(id) => <FaceShapeIcon styleId={id} />}
+              />
+            </SubSection>
             <SubSection title={tx("目", "Eyes")}>
               <DiagramGrid
                 options={EYE_STYLES}
@@ -360,6 +373,60 @@ function DiagramGrid({
         );
       })}
     </div>
+  );
+}
+
+/** 参考写真のあつ森風シルエットに合わせた顔型アイコン */
+function FaceShapeIcon({ styleId }: { styleId: string }) {
+  const common = {
+    className: "h-10 w-10",
+    viewBox: "0 0 40 44",
+    "aria-hidden": true as const,
+  };
+  const fill = "#f0c9a0";
+  const stroke = "#d4a07a";
+
+  // 参考チャートの下顎シルエットを簡略化したパス
+  const path =
+    styleId === "oval"
+      ? "M20 4.5c-6 0-10.5 6-10.5 15.5 0 6.5 2.8 14 6.2 17.2C17.2 38.5 19 39.5 20 39.5s2.8-1 4.3-2.8c3.4-3.2 6.2-10.7 6.2-17.2C30.5 10.5 26 4.5 20 4.5Z"
+      : styleId === "square"
+        ? "M10 8c0-2.8 2.8-4.5 6.5-4.5h7c3.7 0 6.5 1.7 6.5 4.5v18.5c0 1.2-.3 2.4-1.2 3.2-.9.8-2.4 1.3-4 1.3h-9.6c-1.6 0-3.1-.5-4-1.3-.9-.8-1.2-2-1.2-3.2V8Z"
+        : styleId === "heart"
+          ? "M20 4.5c-7 0-11.5 5.5-11.5 13 0 5.5 2.2 11.5 5.5 16.5C16.2 37.2 18.5 40 20 40s3.8-2.8 6-6c3.3-5 5.5-11 5.5-16.5 0-7.5-4.5-13-11.5-13Z"
+          : styleId === "long"
+            ? "M20 2.5c-5.2 0-9 5-9 12.5v12c0 9 3.5 16.5 9 16.5s9-7.5 9-16.5v-12c0-7.5-3.8-12.5-9-12.5Z"
+            : styleId === "triangle"
+              ? "M9.5 8.5c1.2-3.2 5-5 10.5-5s9.3 1.8 10.5 5c1.5 6-1 13-4.2 19C24 33.5 21.2 40 20 40s-4-6.5-6.3-12.5C10.5 21.5 8 14.5 9.5 8.5Z"
+              : styleId === "diamond"
+                ? "M20 3.5c2.2 3.2 7 7.2 8.5 13 1.2 4.8-1.2 10-4.2 14.5C22.2 34.5 20 40 20 40s-2.2-5.5-4.3-9c-3-4.5-5.4-9.7-4.2-14.5C13 10.7 17.8 6.7 20 3.5Z"
+                : styleId === "plump"
+                  ? "M20 5c-8.5 0-14.5 6-14.5 15.5 0 5.5 1.8 10.5 5 14.5 2.2 2.8 5.5 4.5 9.5 4.5s7.3-1.7 9.5-4.5c3.2-4 5-9 5-14.5C34.5 11 28.5 5 20 5Z"
+                  : "M20 4.5c-7.2 0-12.5 6.2-12.5 15.5S12.8 39.5 20 39.5s12.5-10.2 12.5-19.5S27.2 4.5 20 4.5Z";
+
+  const eyeY = styleId === "long" ? 17 : styleId === "plump" ? 19.5 : 18.5;
+  const mouthY =
+    styleId === "long"
+      ? 28
+      : styleId === "plump"
+        ? 28.5
+        : styleId === "heart" || styleId === "triangle" || styleId === "diamond"
+          ? 29.5
+          : 27;
+
+  return (
+    <svg {...common}>
+      <path d={path} fill={fill} stroke={stroke} strokeWidth="1.15" />
+      <circle cx="14.5" cy={eyeY} r="1.7" fill="#3b2415" />
+      <circle cx="25.5" cy={eyeY} r="1.7" fill="#3b2415" />
+      <path
+        d={`M16 ${mouthY}c1.6 2.2 6.4 2.2 8 0`}
+        fill="none"
+        stroke="#6b2b1a"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 
