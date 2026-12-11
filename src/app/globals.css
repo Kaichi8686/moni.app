@@ -403,6 +403,15 @@ html.moni-recruit-drill .app-bottom-nav {
   display: none !important;
 }
 
+/* メール会話中: 下タブバーを隠す（人とメールする画面） */
+html.moni-mail-conversation {
+  --bottom-nav-clearance: 0px;
+}
+
+html.moni-mail-conversation .app-bottom-nav {
+  display: none !important;
+}
+
 /* AIチャット没入: 下タブを下方向に退避（DOMは残してアニメーション） */
 html.moni-ai-chat-immersive {
   --bottom-nav-clearance: 0px;
