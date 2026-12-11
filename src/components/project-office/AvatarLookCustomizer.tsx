@@ -247,13 +247,13 @@ export function AvatarLookCustomizer({ userId }: Props) {
 
         {category === "hair" ? (
           <div className="space-y-4">
-            <SubSection title={tx("髪型", "Hairstyle")}>
+            <SubSection title={tx("髪型（男性16／女性16）", "Hairstyle (16♂ / 16♀)")}>
               <DiagramGrid
                 options={HAIR_STYLES}
                 value={look.hair}
                 onChange={(id) => patch({ hair: id })}
                 tx={tx}
-                cols={3}
+                cols={4}
                 renderIcon={(id) => <HairShapeIcon styleId={id} />}
               />
             </SubSection>
@@ -576,68 +576,150 @@ function HairShapeIcon({ styleId }: { styleId: string }) {
     viewBox: "0 0 48 48",
     "aria-hidden": true as const,
   };
-  const hair = "#5c3a21";
+  const hair = "#3d2918";
   const skin = "#e8b98a";
+  const face = <circle cx="24" cy="26" r="11" fill={skin} />;
+  const faceLow = <circle cx="24" cy="28" r="10.5" fill={skin} />;
 
-  if (styleId === "bob") {
+  // 男性
+  if (styleId === "m_spiky" || styleId === "m_fauxhawk" || styleId === "m_crop") {
     return (
       <svg {...common}>
-        <circle cx="24" cy="26" r="12" fill={skin} />
-        <path
-          d="M10 22c1-12 27-12 28 0v10c0 4-4 7-10 7h-8c-6 0-10-3-10-7V22Z"
-          fill={hair}
-        />
-        <path d="M12 24c2-8 22-8 24 0" fill={skin} />
+        {face}
+        <path d="M12 24c1-8 22-8 24 0" fill={hair} />
+        <path d="M14 18l2-9 3 7 4-11 3 11 4-8 3 8 3-6 2 8" fill={hair} />
       </svg>
     );
   }
-  if (styleId === "long") {
+  if (styleId === "m_curly" || styleId === "m_wavy") {
     return (
       <svg {...common}>
-        <circle cx="24" cy="22" r="11" fill={skin} />
+        {face}
+        <circle cx="14" cy="16" r="5" fill={hair} />
+        <circle cx="24" cy="12" r="5.5" fill={hair} />
+        <circle cx="34" cy="16" r="5" fill={hair} />
+        <circle cx="18" cy="22" r="4.5" fill={hair} />
+        <circle cx="30" cy="22" r="4.5" fill={hair} />
+        <path d="M14 24c2-5 18-5 20 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "m_buzz") {
+    return (
+      <svg {...common}>
+        {face}
+        <ellipse cx="24" cy="20" rx="13" ry="10" fill={hair} />
+        <path d="M13 24c2-6 20-6 22 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (
+    styleId === "m_center_part" ||
+    styleId === "m_formal_part" ||
+    styleId === "m_curtain" ||
+    styleId === "m_split_fringe"
+  ) {
+    return (
+      <svg {...common}>
+        {face}
+        <path d="M11 20c1-10 25-10 26 0-1 4-6 7-13 7s-12-3-13-7Z" fill={hair} />
+        <path d="M24 14v12" stroke={skin} strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M13 24c2-5 18-5 22 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "m_side_sweep" || styleId === "m_textured") {
+    return (
+      <svg {...common}>
+        {face}
+        <path d="M11 22c2-11 24-10 26 1-3 2-10 5-14 5-5 0-10-2-12-6Z" fill={hair} />
+        <path d="M18 16c6 2 12 1 16-2" stroke={hair} strokeWidth="4" strokeLinecap="round" />
+        <path d="M13 24c2-5 18-5 22 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId.startsWith("m_")) {
+    // bowl / messy / mushroom / schoolboy
+    return (
+      <svg {...common}>
+        {face}
+        <path d="M11 22c1-12 25-12 26 0-2 3-8 5-13 5s-11-2-13-5Z" fill={hair} />
+        <path d="M13 24c2-7 20-7 22 0" fill={skin} />
+      </svg>
+    );
+  }
+
+  // 女性
+  if (styleId === "f_ponytail") {
+    return (
+      <svg {...common}>
+        {faceLow}
+        <path d="M12 22c1-11 23-11 24 0" fill={hair} />
+        <rect x="21" y="6" width="6" height="10" rx="3" fill={hair} />
+        <path d="M24 16v18" stroke={hair} strokeWidth="7" strokeLinecap="round" />
+        <path d="M14 26c2-5 16-5 20 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "f_pigtails") {
+    return (
+      <svg {...common}>
+        {faceLow}
+        <path d="M12 22c1-11 23-11 24 0" fill={hair} />
+        <path d="M10 24c-2 6-1 14 2 16M38 24c2 6 1 14-2 16" stroke={hair} strokeWidth="6" strokeLinecap="round" />
+        <path d="M14 26c2-5 16-5 20 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "f_high_bun" || styleId === "f_braided_updo" || styleId === "f_half_bun") {
+    return (
+      <svg {...common}>
+        {faceLow}
+        <circle cx="24" cy="20" r="11" fill={hair} />
+        <circle cx="24" cy="8" r={styleId === "f_half_bun" ? 4.5 : 5.5} fill={hair} />
+        {styleId === "f_half_bun" ? (
+          <path d="M12 28c1 8 4 12 12 12s11-4 12-12" fill={hair} />
+        ) : null}
+        <path d="M14 26c2-5 16-5 20 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (styleId === "f_side_braid") {
+    return (
+      <svg {...common}>
+        {faceLow}
+        <path d="M12 20c1-10 23-10 24 0" fill={hair} />
+        <circle cx="34" cy="22" r="4" fill={hair} />
+        <circle cx="36" cy="30" r="3.5" fill={hair} />
+        <circle cx="35" cy="37" r="3" fill={hair} />
+        <path d="M14 26c2-5 16-5 20 0" fill={skin} />
+      </svg>
+    );
+  }
+  if (
+    styleId === "f_long_bangs" ||
+    styleId === "f_long_waves" ||
+    styleId === "f_long_center" ||
+    styleId === "f_long_blunt" ||
+    styleId === "f_layered"
+  ) {
+    return (
+      <svg {...common}>
+        <circle cx="24" cy="22" r="10.5" fill={skin} />
         <path d="M11 18c1-11 25-11 26 0v22c-4 2-8 3-13 3s-9-1-13-3V18Z" fill={hair} />
         <path d="M13 20c2-7 20-7 22 0" fill={skin} />
       </svg>
     );
   }
-  if (styleId === "spiky") {
-    return (
-      <svg {...common}>
-        <circle cx="24" cy="26" r="11" fill={skin} />
-        <path d="M12 24c1-9 23-9 24 0" fill={hair} />
-        <path d="M14 18l2-10 4 8 4-12 4 12 4-9 4 9 2-7 2 9" fill={hair} />
-      </svg>
-    );
-  }
-  if (styleId === "curly") {
-    return (
-      <svg {...common}>
-        <circle cx="24" cy="26" r="11" fill={skin} />
-        <circle cx="14" cy="16" r="5.5" fill={hair} />
-        <circle cx="24" cy="12" r="6" fill={hair} />
-        <circle cx="34" cy="16" r="5.5" fill={hair} />
-        <circle cx="18" cy="22" r="5" fill={hair} />
-        <circle cx="30" cy="22" r="5" fill={hair} />
-        <path d="M14 24c2-6 18-6 20 0" fill={skin} />
-      </svg>
-    );
-  }
-  if (styleId === "bun") {
-    return (
-      <svg {...common}>
-        <circle cx="24" cy="28" r="11" fill={skin} />
-        <circle cx="24" cy="20" r="11" fill={hair} />
-        <circle cx="24" cy="8" r="5.5" fill={hair} />
-        <path d="M14 26c2-6 18-6 20 0" fill={skin} />
-      </svg>
-    );
-  }
-  // short
+  // bob family
   return (
     <svg {...common}>
-      <circle cx="24" cy="26" r="12" fill={skin} />
-      <path d="M11 22c1-12 25-12 26 0-2 3-8 5-13 5s-11-2-13-5Z" fill={hair} />
-      <path d="M13 24c2-7 20-7 22 0" fill={skin} />
+      {face}
+      <path
+        d="M10 22c1-12 27-12 28 0v10c0 4-4 7-10 7h-8c-6 0-10-3-10-7V22Z"
+        fill={hair}
+      />
+      <path d="M12 24c2-8 22-8 24 0" fill={skin} />
     </svg>
   );
 }
