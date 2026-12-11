@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PenLine, Plus } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
@@ -10,13 +10,14 @@ import { ProjectGoalBanner } from "@/components/projects/workspace/ProjectGoalBa
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
 import { StickyBelowWorkspaceHeader } from "@/components/projects/workspace/StickyBelowWorkspaceHeader";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
+import { NearHorizonRoadmapView } from "@/components/projects/workspace/roadmap/NearHorizonRoadmapView";
 import { RoadmapAchieveConfirmDialog } from "@/components/projects/workspace/roadmap/RoadmapAchieveConfirmDialog";
 import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapStepCreateSheet";
-import { RoadmapStepList } from "@/components/projects/workspace/roadmap/RoadmapStepList";
 import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
+import { partitionNearHorizon } from "@/lib/roadmap/nearHorizon";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { addDays } from "date-fns";
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
@@ -51,8 +52,12 @@ export default function WorkspaceOverview() {
   const [achieveError, setAchieveError] = useState("");
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
+  const [bottomGoalVisible, setBottomGoalVisible] = useState(false);
   const selfMember = project?.members.find((m) => m.id === uid);
   const selfName = selfMember?.name?.trim() || tx("あなた", "You");
+  const onBottomGoalVisibilityChange = useCallback((visible: boolean) => {
+    setBottomGoalVisible(visible);
+  }, []);
 
   /**
    * 「すべて見る」地図ページと同じ project_phases を使う。
@@ -65,15 +70,40 @@ export default function WorkspaceOverview() {
     return [...source].sort((a, b) => a.order - b.order);
   }, [roadmap.phases, workspacePhases]);
 
-  const { items: stepListItems, currentMainIndex, currentStepId } = useMemo(
+  const { nearSteps: nearPhases, waypoints: waypointPhases } = useMemo(
+    () => partitionNearHorizon(sortedPhases, coachingContext.roadmapWaypointIds),
+    [coachingContext.roadmapWaypointIds, sortedPhases],
+  );
+
+  const { items: nearStepItems, currentMainIndex, currentStepId } = useMemo(
     () =>
-      buildStepListItems(sortedPhases, {
+      buildStepListItems(nearPhases, {
         issues,
         assigneeUserId: uid,
         nextMoveLabel: tx("次の一手", "Next move"),
         dueLabelPrefix: tx("期限", "Due"),
       }),
-    [issues, sortedPhases, tx, uid],
+    [issues, nearPhases, tx, uid],
+  );
+
+  const waypointItems = useMemo(
+    () =>
+      waypointPhases.map((phase) => {
+        const status =
+          phase.status === "completed" ||
+          phase.status === "in_progress" ||
+          phase.status === "paused" ||
+          phase.status === "planned"
+            ? phase.status
+            : ("planned" as const);
+        return {
+          id: phase.id,
+          title: phase.title,
+          goal: phase.goal,
+          status,
+        };
+      }),
+    [waypointPhases],
   );
 
   /** プロジェクト切替時は開き直し */
@@ -176,7 +206,7 @@ export default function WorkspaceOverview() {
           <div className="mb-4">
             <ProjectBriefSection />
           </div>
-          {project && projectGoal ? (
+          {project && projectGoal && !bottomGoalVisible ? (
             <StickyBelowWorkspaceHeader>
               <ProjectGoalBanner
                 projectName={project.name}
@@ -185,8 +215,9 @@ export default function WorkspaceOverview() {
               />
             </StickyBelowWorkspaceHeader>
           ) : null}
-          <RoadmapStepList
-            steps={stepListItems}
+          <NearHorizonRoadmapView
+            nearSteps={nearStepItems}
+            waypoints={waypointItems}
             currentIndex={currentMainIndex}
             expandedIds={expandedIds}
             onToggle={(id) =>
@@ -198,16 +229,18 @@ export default function WorkspaceOverview() {
               if (!task.issueId) return;
               router.push(`/projects/${projectId}/issues?task=${encodeURIComponent(task.issueId)}`);
             }}
+            projectName={project.name}
+            projectGoal={projectGoal}
+            onGoalClick={() => setGoalDetailOpen(true)}
+            onBottomGoalVisibilityChange={onBottomGoalVisibilityChange}
             renderExpandedActions={(step) => {
               if (step.status === "completed") return null;
               if (!roadmap.canEdit) return null;
-              const phase = sortedPhases.find((item) => item.id === step.id);
+              const phase = nearPhases.find((item) => item.id === step.id);
               if (!phase || phase.sideOf) return null;
               const isCurrent =
                 phase.status === "in_progress" ||
-                sortedPhases
-                  .filter((item) => !item.sideOf)
-                  .findIndex((item) => item.id === phase.id) === currentMainIndex;
+                nearPhases.findIndex((item) => item.id === phase.id) === currentMainIndex;
               if (!isCurrent) return null;
               return (
                 <button
@@ -222,7 +255,7 @@ export default function WorkspaceOverview() {
                 </button>
               );
             }}
-            empty={
+            emptyNearSteps={
               <button
                 type="button"
                 disabled={!canEdit || !roadmap.canEdit || createBusy}
@@ -236,10 +269,13 @@ export default function WorkspaceOverview() {
                   <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
                 </span>
                 <span className="text-sm font-semibold text-zinc-800">
-                  {tx("最初のステップを追加", "Add the first step")}
+                  {tx("最初の到達状態を追加", "Add the first arrival state")}
                 </span>
                 <span className="max-w-xs text-[13px] text-zinc-500">
-                  {tx("ロードマップを縦のステップで組み立てましょう。", "Build your roadmap as a vertical list of steps.")}
+                  {tx(
+                    "まずは最初の1〜2個だけ。「〜な状態」で書きましょう。",
+                    "Start with just 1–2. Write them as arrival states.",
+                  )}
                 </span>
               </button>
             }
@@ -305,11 +341,10 @@ export default function WorkspaceOverview() {
             try {
               await roadmap.updatePhase(achievePhase.id, { status: "completed" });
               if (!achievePhase.sideOf) {
-                const mainPhases = sortedPhases.filter((p) => !p.sideOf);
-                const idx = mainPhases.findIndex((item) => item.id === achievePhase.id);
+                const idx = nearPhases.findIndex((item) => item.id === achievePhase.id);
                 const next =
                   idx >= 0
-                    ? mainPhases.slice(idx + 1).find((item) => item.status !== "completed")
+                    ? nearPhases.slice(idx + 1).find((item) => item.status !== "completed")
                     : undefined;
                 if (next) {
                   await roadmap.updatePhase(next.id, { status: "in_progress" });

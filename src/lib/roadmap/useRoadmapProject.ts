@@ -254,18 +254,34 @@ export function useRoadmapProject(projectId: string) {
         base.lane = input.lane === -1 || input.lane === 1 ? input.lane : 1;
       }
       const withIcon = { ...base, icon: (input.icon ?? "star").trim() || "star" };
-      let { error: err } = await supabase.from("project_phases").insert(withIcon);
-      // icon 列未適用の環境ではフォールバック
-      if (err && /icon/i.test(err.message)) {
-        ({ error: err } = await supabase.from("project_phases").insert(base));
+      let insertedId: string | null = null;
+      {
+        const { data, error: err } = await supabase
+          .from("project_phases")
+          .insert(withIcon)
+          .select("id")
+          .single();
+        if (err && /icon/i.test(err.message)) {
+          const fallback = await supabase.from("project_phases").insert(base).select("id").single();
+          if (fallback.error && input.sideOf && /side_of|lane|column|schema cache|42703/i.test(fallback.error.message)) {
+            throw new Error(
+              "横置きマスを保存できません。Supabase で apply_roadmap_phase_side.sql を実行してください。",
+            );
+          }
+          if (fallback.error) throw new Error(fallback.error.message);
+          insertedId = typeof fallback.data?.id === "string" ? fallback.data.id : null;
+        } else if (err && input.sideOf && /side_of|lane|column|schema cache|42703/i.test(err.message)) {
+          throw new Error(
+            "横置きマスを保存できません。Supabase で apply_roadmap_phase_side.sql を実行してください。",
+          );
+        } else if (err) {
+          throw new Error(err.message);
+        } else {
+          insertedId = typeof data?.id === "string" ? data.id : null;
+        }
       }
-      if (err && input.sideOf && /side_of|lane|column|schema cache|42703/i.test(err.message)) {
-        throw new Error(
-          "横置きマスを保存できません。Supabase で apply_roadmap_phase_side.sql を実行してください。",
-        );
-      }
-      if (err) throw new Error(err.message);
       await reload();
+      return insertedId;
     },
     [canEdit, phases, projectId, reload],
   );
