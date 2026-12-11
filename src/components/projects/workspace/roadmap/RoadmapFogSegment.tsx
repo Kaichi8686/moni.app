@@ -109,17 +109,17 @@ export function RoadmapFogSegment({ className = "" }: Props) {
         }}
       >
         <div className="-my-1 space-y-0">
-          <GhostStep number="3" titleWidth="72%" subWidth="48%" blurPx={3.5} opacity={0.78} />
-          <GhostStep number="4" titleWidth="66%" subWidth="42%" blurPx={5.5} opacity={0.58} />
-          <GhostStep number="5" titleWidth="58%" subWidth="36%" blurPx={8} opacity={0.38} />
+          <GhostStep number="3" titleWidth="72%" subWidth="48%" blurPx={2.5} opacity={0.9} />
+          <GhostStep number="4" titleWidth="66%" subWidth="42%" blurPx={4} opacity={0.7} />
+          <GhostStep number="5" titleWidth="58%" subWidth="36%" blurPx={6} opacity={0.48} />
         </div>
 
-        {/* 霧のベール（中身は切らない・上に薄く被せるだけ） */}
+        {/* 薄い霧ベール（形とオレンジが残る強さ） */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "linear-gradient(180deg, rgba(250,250,250,0.15) 0%, rgba(250,250,250,0.45) 28%, rgba(250,250,250,0.62) 50%, rgba(250,250,250,0.45) 72%, rgba(250,250,250,0.15) 100%)",
+              "linear-gradient(180deg, rgba(250,250,250,0.08) 0%, rgba(250,250,250,0.28) 30%, rgba(250,250,250,0.4) 50%, rgba(250,250,250,0.28) 70%, rgba(250,250,250,0.08) 100%)",
           }}
         />
       </div>
