@@ -10,7 +10,8 @@ type Mat = { color: string; roughness: number; metalness: number };
  * 頭の中心は y≈1.28。
  */
 export function HairMesh({ look, color }: { look: AvatarLook; color: string }) {
-  const mat: Mat = { color, roughness: 0.68, metalness: 0.06 };
+  // つなぎ目のスペキュラ帯を抑えるため、ややマット寄り
+  const mat: Mat = { color, roughness: 0.82, metalness: 0.02 };
   const id = resolveHairStyleId(look.hair);
 
   switch (id) {
@@ -84,10 +85,17 @@ export function HairMesh({ look, color }: { look: AvatarLook; color: string }) {
 }
 
 function HairMat({ mat }: { mat: Mat }) {
-  return <meshStandardMaterial {...mat} />;
+  return (
+    <meshStandardMaterial
+      {...mat}
+      flatShading={false}
+      // 境界のハイライト割れを抑える
+      envMapIntensity={0.35}
+    />
+  );
 }
 
-/** 頭頂キャップ：少し後ろ寄りで額〜目を塞がない */
+/** 頭頂キャップ：主球＋裾ブレンドで繋ぎ目を消す */
 function Cap({
   mat,
   y = 1.38,
@@ -102,24 +110,53 @@ function Cap({
   scale?: [number, number, number];
 }) {
   return (
-    <mesh position={[0, y, z]} scale={scale} castShadow>
-      <sphereGeometry args={[r, 22, 22]} />
-      <HairMat mat={mat} />
-    </mesh>
+    <group>
+      <mesh position={[0, y, z]} scale={scale} castShadow>
+        <sphereGeometry args={[r, 32, 32]} />
+        <HairMat mat={mat} />
+      </mesh>
+      {/* 後頭部・側頭部へのなだらかな裾 */}
+      <mesh position={[0, y - 0.12, z - 0.02]} scale={[1.12, 0.55, 1.05]} castShadow>
+        <sphereGeometry args={[r * 0.92, 24, 24]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[-0.14, y - 0.08, z + 0.02]} scale={[0.85, 0.7, 0.85]} castShadow>
+        <sphereGeometry args={[r * 0.55, 18, 18]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0.14, y - 0.08, z + 0.02]} scale={[0.85, 0.7, 0.85]} castShadow>
+        <sphereGeometry args={[r * 0.55, 18, 18]} />
+        <HairMat mat={mat} />
+      </mesh>
+    </group>
   );
 }
 
-/** ぱっつん前髪 */
+/** ぱっつん前髪：キャップと重ねて生え際を溶かす */
 function BluntBangs({ mat, y = 1.26, z = 0.14 }: { mat: Mat; y?: number; z?: number }) {
   return (
-    <mesh position={[0, y, z]} scale={[1.15, 0.32, 0.42]} castShadow>
-      <sphereGeometry args={[0.16, 14, 14]} />
-      <HairMat mat={mat} />
-    </mesh>
+    <group>
+      <mesh position={[0, y + 0.04, z - 0.04]} scale={[1.2, 0.4, 0.5]} castShadow>
+        <sphereGeometry args={[0.15, 20, 20]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0, y, z]} scale={[1.18, 0.34, 0.45]} castShadow>
+        <sphereGeometry args={[0.155, 20, 20]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[-0.1, y - 0.01, z + 0.01]} scale={[0.7, 0.4, 0.5]} castShadow>
+        <sphereGeometry args={[0.1, 14, 14]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0.1, y - 0.01, z + 0.01]} scale={[0.7, 0.4, 0.5]} castShadow>
+        <sphereGeometry args={[0.1, 14, 14]} />
+        <HairMat mat={mat} />
+      </mesh>
+    </group>
   );
 }
 
-/** センターパート前髪 */
+/** センターパート：分け目を細い溝ではなく、左右が根元でつながる柔らかい別れ */
 function CenterBangs({
   mat,
   long = false,
@@ -127,15 +164,39 @@ function CenterBangs({
   mat: Mat;
   long?: boolean;
 }) {
-  const drop = long ? 0.08 : 0;
+  const drop = long ? 0.03 : 0;
+  const len = long ? 0.12 : 0.09;
   return (
     <group>
-      <mesh position={[-0.1, 1.28 - drop, 0.16]} rotation={[0.2, 0.35, 0.15]} castShadow>
-        <capsuleGeometry args={[0.055, long ? 0.16 : 0.1, 6, 10]} />
+      {/* 分け目の根元を橋渡し（硬い隙間を作らない） */}
+      <mesh position={[0, 1.35, 0.08]} scale={[0.6, 0.38, 0.55]} castShadow>
+        <sphereGeometry args={[0.1, 18, 18]} />
         <HairMat mat={mat} />
       </mesh>
-      <mesh position={[0.1, 1.28 - drop, 0.16]} rotation={[0.2, -0.35, -0.15]} castShadow>
-        <capsuleGeometry args={[0.055, long ? 0.16 : 0.1, 6, 10]} />
+      {/* 左房 — 頬まで落ちすぎない */}
+      <mesh position={[-0.05, 1.33 - drop * 0.2, 0.13]} rotation={[0.12, 0.22, 0.06]} castShadow>
+        <capsuleGeometry args={[0.055, len * 0.55, 8, 12]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[-0.1, 1.3 - drop, 0.15]} rotation={[0.18, 0.32, 0.1]} castShadow>
+        <capsuleGeometry args={[0.05, len, 8, 12]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[-0.13, 1.27 - drop, 0.1]} rotation={[0.12, 0.4, 0.04]} castShadow>
+        <capsuleGeometry args={[0.042, len * 0.75, 8, 12]} />
+        <HairMat mat={mat} />
+      </mesh>
+      {/* 右房 */}
+      <mesh position={[0.05, 1.33 - drop * 0.2, 0.13]} rotation={[0.12, -0.22, -0.06]} castShadow>
+        <capsuleGeometry args={[0.055, len * 0.55, 8, 12]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0.1, 1.3 - drop, 0.15]} rotation={[0.18, -0.32, -0.1]} castShadow>
+        <capsuleGeometry args={[0.05, len, 8, 12]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0.13, 1.27 - drop, 0.1]} rotation={[0.12, -0.4, -0.04]} castShadow>
+        <capsuleGeometry args={[0.042, len * 0.75, 8, 12]} />
         <HairMat mat={mat} />
       </mesh>
     </group>
@@ -153,12 +214,21 @@ function SideLocks({
 }) {
   return (
     <group>
+      {/* 根元ブレンド → 本体の2段構成 */}
+      <mesh position={[-0.18, y + len * 0.35, 0.02]} castShadow>
+        <sphereGeometry args={[0.07, 14, 14]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0.18, y + len * 0.35, 0.02]} castShadow>
+        <sphereGeometry args={[0.07, 14, 14]} />
+        <HairMat mat={mat} />
+      </mesh>
       <mesh position={[-0.2, y, 0.02]} castShadow>
-        <capsuleGeometry args={[0.055, len, 6, 10]} />
+        <capsuleGeometry args={[0.058, len, 8, 12]} />
         <HairMat mat={mat} />
       </mesh>
       <mesh position={[0.2, y, 0.02]} castShadow>
-        <capsuleGeometry args={[0.055, len, 6, 10]} />
+        <capsuleGeometry args={[0.058, len, 8, 12]} />
         <HairMat mat={mat} />
       </mesh>
     </group>
@@ -178,16 +248,29 @@ function BackFall({
 }) {
   return (
     <group>
+      {/* 後頭部との接続リング */}
+      <mesh position={[0, y + len * 0.4, -0.1]} scale={[1.15, 0.45, 0.9]} castShadow>
+        <sphereGeometry args={[0.16, 18, 18]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[-0.12, y + len * 0.15, -0.06]} castShadow>
+        <sphereGeometry args={[wide * 0.85, 14, 14]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0.12, y + len * 0.15, -0.06]} castShadow>
+        <sphereGeometry args={[wide * 0.85, 14, 14]} />
+        <HairMat mat={mat} />
+      </mesh>
       <mesh position={[-0.14, y, -0.08]} castShadow>
-        <capsuleGeometry args={[wide, len, 6, 12]} />
+        <capsuleGeometry args={[wide, len, 8, 14]} />
         <HairMat mat={mat} />
       </mesh>
       <mesh position={[0.14, y, -0.08]} castShadow>
-        <capsuleGeometry args={[wide, len, 6, 12]} />
+        <capsuleGeometry args={[wide, len, 8, 14]} />
         <HairMat mat={mat} />
       </mesh>
-      <mesh position={[0, y - 0.04, -0.14]} castShadow>
-        <capsuleGeometry args={[wide + 0.02, len * 0.9, 6, 12]} />
+      <mesh position={[0, y - 0.03, -0.13]} castShadow>
+        <capsuleGeometry args={[wide + 0.015, len * 0.92, 8, 14]} />
         <HairMat mat={mat} />
       </mesh>
     </group>
@@ -226,18 +309,19 @@ function MaleMessy({ mat }: { mat: Mat }) {
 function MaleCenterPart({ mat, formal }: { mat: Mat; formal: boolean }) {
   return (
     <group>
-      <Cap mat={mat} scale={formal ? [1.1, 0.95, 1.08] : [1.08, 0.98, 1.06]} />
+      <Cap mat={mat} scale={formal ? [1.08, 0.94, 1.04] : [1.06, 0.92, 1.02]} />
       <CenterBangs mat={mat} long={formal} />
-      <mesh position={[-0.18, 1.2, 0]} castShadow>
-        <sphereGeometry args={[formal ? 0.1 : 0.085, 12, 12]} />
+      {/* 側髪は頬に食い込ませず、キャップ裾と重ねる */}
+      <mesh position={[-0.17, 1.26, -0.02]} castShadow>
+        <sphereGeometry args={[formal ? 0.095 : 0.08, 16, 16]} />
         <HairMat mat={mat} />
       </mesh>
-      <mesh position={[0.18, 1.2, 0]} castShadow>
-        <sphereGeometry args={[formal ? 0.1 : 0.085, 12, 12]} />
+      <mesh position={[0.17, 1.26, -0.02]} castShadow>
+        <sphereGeometry args={[formal ? 0.095 : 0.08, 16, 16]} />
         <HairMat mat={mat} />
       </mesh>
-      <mesh position={[0, 1.18, -0.14]} castShadow>
-        <sphereGeometry args={[0.12, 12, 12]} />
+      <mesh position={[0, 1.22, -0.14]} castShadow>
+        <sphereGeometry args={[0.13, 16, 16]} />
         <HairMat mat={mat} />
       </mesh>
     </group>
@@ -621,17 +705,25 @@ function FemalePonytail({ mat }: { mat: Mat }) {
       <Cap mat={mat} />
       <BluntBangs mat={mat} />
       <SideLocks mat={mat} len={0.18} y={1.08} />
-      {/* 高い結び目が正面からも見える */}
+      {/* 結び目〜毛束を重ねて段差を消す */}
+      <mesh position={[0, 1.48, -0.06]} castShadow>
+        <sphereGeometry args={[0.08, 14, 14]} />
+        <HairMat mat={mat} />
+      </mesh>
       <mesh position={[0, 1.52, -0.08]} castShadow>
-        <sphereGeometry args={[0.09, 12, 12]} />
+        <sphereGeometry args={[0.09, 16, 16]} />
+        <HairMat mat={mat} />
+      </mesh>
+      <mesh position={[0, 1.35, -0.14]} rotation={[0.4, 0, 0]} castShadow>
+        <capsuleGeometry args={[0.075, 0.12, 8, 12]} />
         <HairMat mat={mat} />
       </mesh>
       <mesh position={[0, 1.2, -0.2]} rotation={[0.55, 0, 0]} castShadow>
-        <capsuleGeometry args={[0.085, 0.42, 6, 12]} />
+        <capsuleGeometry args={[0.085, 0.42, 8, 14]} />
         <HairMat mat={mat} />
       </mesh>
       <mesh position={[0, 0.88, -0.28]} castShadow>
-        <sphereGeometry args={[0.1, 10, 10]} />
+        <sphereGeometry args={[0.1, 12, 12]} />
         <HairMat mat={mat} />
       </mesh>
     </group>
@@ -703,23 +795,28 @@ function FemaleHighBun({ mat, messy }: { mat: Mat; messy: boolean }) {
       <Cap mat={mat} />
       <BluntBangs mat={mat} />
       <SideLocks mat={mat} len={messy ? 0.22 : 0.18} y={1.05} />
+      {/* 結び目とキャップの橋渡し */}
+      <mesh position={[0, 1.48, -0.05]} castShadow>
+        <sphereGeometry args={[0.09, 16, 16]} />
+        <HairMat mat={mat} />
+      </mesh>
       <mesh position={[0, 1.55, -0.04]} castShadow>
-        <sphereGeometry args={[messy ? 0.13 : 0.11, 16, 16]} />
+        <sphereGeometry args={[messy ? 0.13 : 0.11, 20, 20]} />
         <HairMat mat={mat} />
       </mesh>
       <mesh position={[0, 1.46, -0.04]} castShadow>
-        <torusGeometry args={[0.085, 0.022, 8, 16]} />
+        <torusGeometry args={[0.08, 0.028, 10, 20]} />
         <HairMat mat={mat} />
       </mesh>
       {messy
         ? (
             <>
               <mesh position={[-0.08, 1.58, 0.04]} castShadow>
-                <sphereGeometry args={[0.05, 10, 10]} />
+                <sphereGeometry args={[0.055, 12, 12]} />
                 <HairMat mat={mat} />
               </mesh>
               <mesh position={[0.08, 1.58, 0.02]} castShadow>
-                <sphereGeometry args={[0.05, 10, 10]} />
+                <sphereGeometry args={[0.055, 12, 12]} />
                 <HairMat mat={mat} />
               </mesh>
             </>
