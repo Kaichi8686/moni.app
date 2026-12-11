@@ -12,6 +12,8 @@ type Props = {
   open: boolean;
   busy?: boolean;
   initialIcon: RoadmapMarkId;
+  /** 達成後の次の到達状態を立てるとき */
+  mode?: "default" | "next";
   onClose: () => void;
   onSubmit: (values: {
     title: string;
@@ -26,10 +28,12 @@ export function RoadmapStepCreateSheet({
   open,
   busy = false,
   initialIcon,
+  mode = "default",
   onClose,
   onSubmit,
 }: Props) {
   const { tx } = useI18n();
+  const isNext = mode === "next";
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
   const [description, setDescription] = useState("");
@@ -111,7 +115,9 @@ export function RoadmapStepCreateSheet({
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-200 sm:hidden" aria-hidden />
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-4 py-3">
           <h2 id="roadmap-step-create-sheet-title" className="text-sm font-bold text-zinc-900">
-            {tx("ステップを作成", "Create step")}
+            {isNext
+              ? tx("次の到達状態を立てる", "Set the next arrival state")
+              : tx("到達状態を作成", "Create arrival state")}
           </h2>
           <button
             type="button"
@@ -126,21 +132,29 @@ export function RoadmapStepCreateSheet({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           <div>
             <label htmlFor="roadmap-create-title" className="block text-xs font-semibold text-zinc-600">
-              {tx("ステップ名", "Step name")}
+              {tx("到達状態", "Arrival state")}
             </label>
+            {isNext ? (
+              <p className="mt-1 text-[12px] leading-snug text-zinc-500">
+                {tx(
+                  "方法ではなく「〜な状態になっている」で書いてください。",
+                  "Write an arrival state (“…is true”), not a method.",
+                )}
+              </p>
+            ) : null}
             <input
               id="roadmap-create-title"
               autoFocus
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               disabled={locked}
-              placeholder={tx("例：ヒアリング", "e.g. Interviews")}
+              placeholder={tx("例：最初の反応を1件得ている", "e.g. Have one real reaction")}
               className="mt-1.5 min-h-[44px] w-full rounded-xl border border-zinc-300 px-3 text-[16px] outline-none focus:border-orange-400 disabled:opacity-60"
             />
           </div>
           <div className="rounded-2xl border border-orange-100 bg-orange-50/70 p-3">
             <label htmlFor="roadmap-create-goal" className="block text-xs font-bold text-orange-900">
-              {tx("このステップのゴール", "Goal for this step")}
+              {tx("この到達の目印", "How you’ll know it’s done")}
             </label>
             <p className="mt-0.5 text-[11px] leading-snug text-orange-800/80">
               {tx("達成したら「できた」と言えること", "What “done” looks like")}
@@ -150,21 +164,21 @@ export function RoadmapStepCreateSheet({
               value={goal}
               onChange={(event) => setGoal(event.target.value)}
               disabled={locked}
-              placeholder={tx("例：10人に話を聞く", "e.g. Talk to 10 people")}
+              placeholder={tx("例：見知らぬ人から反応が1件ある", "e.g. One reaction from a stranger")}
               rows={2}
               className="mt-2 w-full resize-none rounded-xl border border-orange-200 bg-white px-3 py-2.5 text-[16px] outline-none focus:border-orange-400 disabled:opacity-60"
             />
           </div>
           <div>
             <label htmlFor="roadmap-create-overview" className="block text-xs font-semibold text-zinc-600">
-              {tx("詳細", "Details")}
+              {tx("メモ（任意）", "Notes (optional)")}
             </label>
             <textarea
               id="roadmap-create-overview"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               disabled={locked}
-              placeholder={tx("このステップでやること", "What you’ll do in this step")}
+              placeholder={tx("いま考えている手段のメモなど", "Optional notes on possible methods")}
               rows={3}
               className="mt-1.5 w-full resize-none rounded-xl border border-zinc-300 px-3 py-2.5 text-[16px] outline-none focus:border-orange-400 disabled:opacity-60"
             />
@@ -186,7 +200,11 @@ export function RoadmapStepCreateSheet({
             onClick={() => void handleSubmit()}
             className="min-h-[44px] flex-1 rounded-2xl bg-orange-500 px-4 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-40"
           >
-            {saving ? tx("追加中…", "Adding…") : tx("ステップを追加", "Add step")}
+            {saving
+              ? tx("追加中…", "Adding…")
+              : isNext
+                ? tx("次の到達状態にする", "Set as next state")
+                : tx("到達状態を追加", "Add arrival state")}
           </button>
         </div>
       </div>

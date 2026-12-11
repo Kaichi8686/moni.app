@@ -60,6 +60,11 @@ export type CoachingContext = {
     next?: string;
     updatedAt?: string;
   };
+  /**
+   * ロードマップの中間地点（到達状態）として扱う project_phases id。
+   * ここに無い本線フェーズが近視野ステップ（最大2）になる。
+   */
+  roadmapWaypointIds?: string[];
 };
 
 function parseBusinessCategory(raw: unknown): OnboardingBusinessCategoryKey | undefined {
@@ -124,6 +129,15 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
   const genreMemosParsed = parseGenreMemos(o.genreMemos);
   const genreMemosOut = Object.keys(genreMemosParsed).length > 0 ? genreMemosParsed : undefined;
 
+  let roadmapWaypointIds: string[] | undefined;
+  if (Array.isArray(o.roadmapWaypointIds)) {
+    const ids = o.roadmapWaypointIds
+      .filter((id): id is string => typeof id === "string")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    if (ids.length > 0) roadmapWaypointIds = Array.from(new Set(ids));
+  }
+
   return {
     dreamStatement,
     problemMotivation,
@@ -141,6 +155,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     customTaskGenres: customTaskGenresOut,
     genreMemos: genreMemosOut,
     weeklyReview,
+    roadmapWaypointIds,
   };
 }
 
@@ -167,6 +182,14 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     } else {
       next.weeklyCompletionGoal = Math.floor(g);
     }
+  }
+  if (patch.roadmapWaypointIds !== undefined) {
+    const ids = patch.roadmapWaypointIds
+      .filter((id): id is string => typeof id === "string")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    if (ids.length > 0) next.roadmapWaypointIds = Array.from(new Set(ids));
+    else delete next.roadmapWaypointIds;
   }
   return next;
 }
