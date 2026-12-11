@@ -19,6 +19,7 @@ import { resolveProjectBrief } from "@/lib/projects/projectBrief";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   NEAR_HORIZON_STEP_LIMIT,
+  nearHorizonSlotsLeft,
   partitionNearHorizon,
   resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
@@ -120,7 +121,7 @@ export function RoadmapMapEditor() {
     [waypointPhases],
   );
 
-  const nearStepSlotsLeft = Math.max(0, NEAR_HORIZON_STEP_LIMIT - nearPhases.length);
+  const nearStepSlotsLeft = nearHorizonSlotsLeft(steps, coachingContext.roadmapWaypointIds);
 
   const selectedStep = useMemo(
     () => (selectedId ? steps.find((step) => step.id === selectedId) ?? null : null),

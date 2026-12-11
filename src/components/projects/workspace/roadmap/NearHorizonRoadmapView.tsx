@@ -35,45 +35,72 @@ type Props = {
   onGoalClick?: () => void;
   /** 下のゴールが画面に入ったとき true */
   onBottomGoalVisibilityChange?: (visible: boolean) => void;
+  /** 未完了の先頭中間地点のみ達成できる */
+  activeWaypointId?: string | null;
+  onAchieveWaypoint?: (id: string) => void;
 };
 
 function WaypointBeacon({
   waypoint,
   index,
+  canAchieve,
+  onAchieve,
 }: {
   waypoint: NearHorizonWaypointItem;
   index: number;
+  canAchieve: boolean;
+  onAchieve?: (id: string) => void;
 }) {
   const { tx } = useI18n();
   const done = waypoint.status === "completed";
-  return (
-    <div
-      className={`rounded-2xl border px-4 py-3.5 ${
-        done
-          ? "border-orange-200 bg-orange-50/70"
-          : "border-zinc-200 bg-white shadow-sm"
-      }`}
-    >
-      <div className="flex items-start gap-3">
-        <span
-          className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-            done ? "bg-orange-500 text-white" : "bg-zinc-100 text-zinc-600"
-          }`}
-        >
-          {done ? <Flag className="h-4 w-4" aria-hidden /> : <MapPin className="h-4 w-4" aria-hidden />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-semibold tracking-wide text-zinc-400">
-            {tx(`中間地点 ${index + 1}`, `Waypoint ${index + 1}`)}
+  const body = (
+    <div className="flex items-start gap-3">
+      <span
+        className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+          done ? "bg-orange-500 text-white" : "bg-zinc-100 text-zinc-600"
+        }`}
+      >
+        {done ? <Flag className="h-4 w-4" aria-hidden /> : <MapPin className="h-4 w-4" aria-hidden />}
+      </span>
+      <div className="min-w-0 flex-1 text-left">
+        <p className="text-[11px] font-semibold tracking-wide text-zinc-400">
+          {tx(`中間地点 ${index + 1}`, `Waypoint ${index + 1}`)}
+        </p>
+        <p className="mt-0.5 text-[15px] font-semibold leading-snug text-zinc-950">{waypoint.title}</p>
+        {waypoint.goal?.trim() ? (
+          <p className="mt-1 text-[12px] leading-relaxed text-zinc-500">{waypoint.goal.trim()}</p>
+        ) : null}
+        {canAchieve ? (
+          <p className="mt-2 text-[12px] font-semibold text-orange-600">
+            {tx("タップして達成する", "Tap to mark achieved")}
           </p>
-          <p className="mt-0.5 text-[15px] font-semibold leading-snug text-zinc-950">{waypoint.title}</p>
-          {waypoint.goal?.trim() ? (
-            <p className="mt-1 text-[12px] leading-relaxed text-zinc-500">{waypoint.goal.trim()}</p>
-          ) : null}
-        </div>
+        ) : null}
       </div>
     </div>
   );
+
+  const surface = `rounded-2xl border px-4 py-3.5 ${
+    done
+      ? "border-orange-200 bg-orange-50/70"
+      : canAchieve
+        ? "border-orange-200 bg-white shadow-sm transition hover:border-orange-300 hover:bg-orange-50/40"
+        : "border-zinc-200 bg-white shadow-sm"
+  }`;
+
+  if (canAchieve && onAchieve) {
+    return (
+      <button
+        type="button"
+        onClick={() => onAchieve(waypoint.id)}
+        className={`${surface} w-full text-left`}
+        aria-label={tx(`中間地点「${waypoint.title}」を達成する`, `Achieve waypoint “${waypoint.title}”`)}
+      >
+        {body}
+      </button>
+    );
+  }
+
+  return <div className={surface}>{body}</div>;
 }
 
 /**
@@ -95,6 +122,8 @@ export function NearHorizonRoadmapView({
   projectGoal,
   onGoalClick,
   onBottomGoalVisibilityChange,
+  activeWaypointId = null,
+  onAchieveWaypoint,
 }: Props) {
   const { tx } = useI18n();
   const bottomGoalRef = useRef<HTMLDivElement>(null);
@@ -142,7 +171,15 @@ export function NearHorizonRoadmapView({
           }
         />,
       );
-      blocks.push(<WaypointBeacon key={wp.id} waypoint={wp} index={index} />);
+      blocks.push(
+        <WaypointBeacon
+          key={wp.id}
+          waypoint={wp}
+          index={index}
+          canAchieve={Boolean(onAchieveWaypoint) && activeWaypointId === wp.id}
+          onAchieve={onAchieveWaypoint}
+        />,
+      );
     });
     if (goalText) {
       blocks.push(
@@ -153,7 +190,7 @@ export function NearHorizonRoadmapView({
       );
     }
     return blocks;
-  }, [goalText, tx, waypoints]);
+  }, [activeWaypointId, goalText, onAchieveWaypoint, tx, waypoints]);
 
   return (
     <div className="space-y-3">

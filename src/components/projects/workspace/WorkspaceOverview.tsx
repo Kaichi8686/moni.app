@@ -17,7 +17,11 @@ import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/ro
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
-import { partitionNearHorizon } from "@/lib/roadmap/nearHorizon";
+import {
+  firstOpenWaypoint,
+  nearHorizonSlotsLeft,
+  partitionNearHorizon,
+} from "@/lib/roadmap/nearHorizon";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { addDays } from "date-fns";
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
@@ -51,6 +55,7 @@ export default function WorkspaceOverview() {
   const [achieveBusy, setAchieveBusy] = useState(false);
   const [achieveError, setAchieveError] = useState("");
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
+  const [createSheetMode, setCreateSheetMode] = useState<"default" | "next">("default");
   const [createBusy, setCreateBusy] = useState(false);
   const [bottomGoalVisible, setBottomGoalVisible] = useState(false);
   const selfMember = project?.members.find((m) => m.id === uid);
@@ -104,6 +109,16 @@ export default function WorkspaceOverview() {
         };
       }),
     [waypointPhases],
+  );
+
+  const activeWaypointId = useMemo(
+    () => firstOpenWaypoint(waypointPhases)?.id ?? null,
+    [waypointPhases],
+  );
+
+  const openNearSlots = useMemo(
+    () => nearHorizonSlotsLeft(sortedPhases, coachingContext.roadmapWaypointIds),
+    [coachingContext.roadmapWaypointIds, sortedPhases],
   );
 
   /** プロジェクト切替時は開き直し */
@@ -233,6 +248,15 @@ export default function WorkspaceOverview() {
             projectGoal={projectGoal}
             onGoalClick={() => setGoalDetailOpen(true)}
             onBottomGoalVisibilityChange={onBottomGoalVisibilityChange}
+            activeWaypointId={roadmap.canEdit ? activeWaypointId : null}
+            onAchieveWaypoint={
+              roadmap.canEdit
+                ? (id) => {
+                    setAchieveError("");
+                    setAchievePhaseId(id);
+                  }
+                : undefined
+            }
             renderExpandedActions={(step) => {
               if (step.status === "completed") return null;
               if (!roadmap.canEdit) return null;
@@ -261,6 +285,7 @@ export default function WorkspaceOverview() {
                 disabled={!canEdit || !roadmap.canEdit || createBusy}
                 onClick={() => {
                   if (!canEdit || !roadmap.canEdit) return;
+                  setCreateSheetMode("default");
                   setCreateSheetOpen(true);
                 }}
                 className="flex w-full flex-col items-center gap-3 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-10 text-center transition hover:border-orange-300 hover:bg-orange-50/40 disabled:opacity-50"
@@ -296,12 +321,22 @@ export default function WorkspaceOverview() {
         <RoadmapStepCreateSheet
           open={createSheetOpen}
           busy={createBusy}
-          initialIcon={resolveRoadmapMarkId(undefined, 0)}
-          onClose={() => setCreateSheetOpen(false)}
+          mode={createSheetMode}
+          initialIcon={resolveRoadmapMarkId(undefined, nearPhases.length)}
+          onClose={() => {
+            setCreateSheetOpen(false);
+            setCreateSheetMode("default");
+          }}
           onSubmit={async (values) => {
+            if (openNearSlots <= 0 && createSheetMode !== "next") {
+              throw new Error(
+                tx("近視野は最大2つまでです", "Near-horizon is limited to 2"),
+              );
+            }
             setCreateBusy(true);
             try {
               const start = new Date();
+              const hasOpenNear = nearPhases.some((phase) => phase.status !== "completed");
               await roadmap.createPhase({
                 title: values.title,
                 goal: values.goal,
@@ -309,7 +344,7 @@ export default function WorkspaceOverview() {
                 icon: values.icon,
                 startDate: start.toISOString(),
                 endDate: addDays(start, 14).toISOString(),
-                status: "in_progress",
+                status: hasOpenNear ? "planned" : "in_progress",
               });
               await wsReload();
             } finally {
@@ -338,9 +373,10 @@ export default function WorkspaceOverview() {
             }
             setAchieveBusy(true);
             setAchieveError("");
+            const achievedWasNear = nearPhases.some((phase) => phase.id === achievePhase.id);
             try {
               await roadmap.updatePhase(achievePhase.id, { status: "completed" });
-              if (!achievePhase.sideOf) {
+              if (!achievePhase.sideOf && achievedWasNear) {
                 const idx = nearPhases.findIndex((item) => item.id === achievePhase.id);
                 const next =
                   idx >= 0
@@ -353,6 +389,17 @@ export default function WorkspaceOverview() {
               await wsReload();
               setAchievePhaseId(null);
               setExpandedIds((prev) => prev.filter((id) => id !== achievePhase.id));
+
+              /** 近視野を達成したら、枠が空くので次の到達状態を立てられる */
+              if (achievedWasNear && canEdit) {
+                const remainingOpen = nearPhases.filter(
+                  (phase) => phase.id !== achievePhase.id && phase.status !== "completed",
+                ).length;
+                if (remainingOpen < 2) {
+                  setCreateSheetMode("next");
+                  setCreateSheetOpen(true);
+                }
+              }
             } catch (e) {
               setAchieveError(
                 e instanceof Error
