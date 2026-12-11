@@ -152,25 +152,11 @@ export function NearHorizonRoadmapView({
   const fogBlocks = useMemo(() => {
     const blocks: ReactNode[] = [];
     if (waypoints.length === 0 && goalText) {
-      blocks.push(
-        <RoadmapFogSegment
-          key="fog-to-goal"
-          label={tx("ゴールまでの道は、まだ霧の中", "The path to the goal is still foggy")}
-        />,
-      );
+      blocks.push(<RoadmapFogSegment key="gap-to-goal" />);
       return blocks;
     }
     waypoints.forEach((wp, index) => {
-      blocks.push(
-        <RoadmapFogSegment
-          key={`fog-before-${wp.id}`}
-          label={
-            index === 0
-              ? tx("次の中間地点までは霧の中", "Fog until the next waypoint")
-              : tx("中間地点のあいだは霧の中", "Fog between waypoints")
-          }
-        />,
-      );
+      blocks.push(<RoadmapFogSegment key={`gap-before-${wp.id}-${index}`} />);
       blocks.push(
         <WaypointBeacon
           key={wp.id}
@@ -182,15 +168,10 @@ export function NearHorizonRoadmapView({
       );
     });
     if (goalText) {
-      blocks.push(
-        <RoadmapFogSegment
-          key="fog-before-goal"
-          label={tx("ゴールまでの最後も、霧の中", "The last stretch to the goal is fog")}
-        />,
-      );
+      blocks.push(<RoadmapFogSegment key="gap-before-goal" />);
     }
     return blocks;
-  }, [activeWaypointId, goalText, onAchieveWaypoint, tx, waypoints]);
+  }, [activeWaypointId, goalText, onAchieveWaypoint, waypoints]);
 
   return (
     <div className="space-y-3">
