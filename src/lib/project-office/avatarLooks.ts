@@ -8,14 +8,58 @@ export type AvatarOption = {
   swatch?: string;
 };
 
+/** 参考チャート：男性16種 + 女性16種 */
 export const HAIR_STYLES: AvatarOption[] = [
-  { id: "short", labelJa: "ショート", labelEn: "Short" },
-  { id: "bob", labelJa: "ボブ", labelEn: "Bob" },
-  { id: "long", labelJa: "ロング", labelEn: "Long" },
-  { id: "spiky", labelJa: "スパイキー", labelEn: "Spiky" },
-  { id: "curly", labelJa: "カール", labelEn: "Curly" },
-  { id: "bun", labelJa: "おだんご", labelEn: "Bun" },
+  // —— 男性 16 ——
+  { id: "m_messy", labelJa: "メンズ・くせ毛", labelEn: "Messy crop" },
+  { id: "m_center_part", labelJa: "メンズ・センター", labelEn: "Center part" },
+  { id: "m_bowl", labelJa: "メンズ・マッシュ", labelEn: "Bowl cut" },
+  { id: "m_spiky", labelJa: "メンズ・スパイキー", labelEn: "Spiky" },
+  { id: "m_wavy", labelJa: "メンズ・ウェーブ", labelEn: "Wavy" },
+  { id: "m_curtain", labelJa: "メンズ・カーテン", labelEn: "Curtain" },
+  { id: "m_side_sweep", labelJa: "メンズ・サイド", labelEn: "Side sweep" },
+  { id: "m_crop", labelJa: "メンズ・クロップ", labelEn: "Textured crop" },
+  { id: "m_buzz", labelJa: "メンズ・ベリーショート", labelEn: "Buzz" },
+  { id: "m_mushroom", labelJa: "メンズ・ソフトマッシュ", labelEn: "Soft mushroom" },
+  { id: "m_formal_part", labelJa: "メンズ・フォーマル", labelEn: "Formal part" },
+  { id: "m_split_fringe", labelJa: "メンズ・分け前髪", labelEn: "Split fringe" },
+  { id: "m_curly", labelJa: "メンズ・カール", labelEn: "Curly" },
+  { id: "m_textured", labelJa: "メンズ・テクスチャ", labelEn: "Textured fringe" },
+  { id: "m_fauxhawk", labelJa: "メンズ・フォアホーク", labelEn: "Fauxhawk" },
+  { id: "m_schoolboy", labelJa: "メンズ・スクール", labelEn: "Schoolboy" },
+  // —— 女性 16 ——
+  { id: "f_long_bangs", labelJa: "ロング・ぱっつん", labelEn: "Long + bangs" },
+  { id: "f_shoulder_bob", labelJa: "ショルダーボブ", labelEn: "Shoulder bob" },
+  { id: "f_blunt_bob", labelJa: "ショートボブ", labelEn: "Blunt bob" },
+  { id: "f_long_waves", labelJa: "ロングウェーブ", labelEn: "Long waves" },
+  { id: "f_ponytail", labelJa: "ポニーテール", labelEn: "Ponytail" },
+  { id: "f_pigtails", labelJa: "ツインテール", labelEn: "Pigtails" },
+  { id: "f_aline_bob", labelJa: "Aラインボブ", labelEn: "A-line bob" },
+  { id: "f_side_braid", labelJa: "サイド三つ編み", labelEn: "Side braid" },
+  { id: "f_high_bun", labelJa: "おだんご", labelEn: "High bun" },
+  { id: "f_braided_updo", labelJa: "まとめ髪", labelEn: "Braided updo" },
+  { id: "f_wavy_bob", labelJa: "ウェーブボブ", labelEn: "Wavy bob" },
+  { id: "f_long_center", labelJa: "ロング・センター", labelEn: "Long center" },
+  { id: "f_half_bun", labelJa: "ハーフアップ", labelEn: "Half bun" },
+  { id: "f_long_blunt", labelJa: "ロング・厚ぱっつん", labelEn: "Long blunt" },
+  { id: "f_layered", labelJa: "レイヤーロング", labelEn: "Layered" },
+  { id: "f_inward_curl", labelJa: "内巻きボブ", labelEn: "Inward curl" },
 ];
+
+/** 旧ID → チャート新ID（保存データ互換） */
+export const HAIR_STYLE_ALIASES: Record<string, string> = {
+  short: "m_messy",
+  bob: "f_blunt_bob",
+  long: "f_long_center",
+  spiky: "m_spiky",
+  curly: "m_curly",
+  bun: "f_high_bun",
+};
+
+export function resolveHairStyleId(id: string): string {
+  if (HAIR_STYLES.some((s) => s.id === id)) return id;
+  return HAIR_STYLE_ALIASES[id] ?? "m_messy";
+}
 
 export const HAIR_COLORS: AvatarOption[] = [
   { id: "black", labelJa: "黒", labelEn: "Black", swatch: "#1f1a17" },
@@ -83,7 +127,7 @@ export const PANTS_STYLES: AvatarOption[] = [
 ];
 
 export const DEFAULT_AVATAR_LOOK: AvatarLook = {
-  hair: "short",
+  hair: "m_messy",
   hairColor: "brown",
   skin: "light",
   faceShape: "round",
@@ -99,10 +143,18 @@ function pickId(value: unknown, options: AvatarOption[], fallback: string): stri
   return options.some((o) => o.id === value) ? value : fallback;
 }
 
+function pickHairId(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_AVATAR_LOOK.hair;
+  if (HAIR_STYLES.some((o) => o.id === value)) return value;
+  const aliased = HAIR_STYLE_ALIASES[value];
+  if (aliased) return aliased;
+  return DEFAULT_AVATAR_LOOK.hair;
+}
+
 export function normalizeAvatarLook(raw: unknown): AvatarLook {
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
-    hair: pickId(obj.hair, HAIR_STYLES, DEFAULT_AVATAR_LOOK.hair),
+    hair: pickHairId(obj.hair),
     hairColor: pickId(obj.hairColor, HAIR_COLORS, DEFAULT_AVATAR_LOOK.hairColor),
     skin: pickId(obj.skin, SKIN_TONES, DEFAULT_AVATAR_LOOK.skin),
     faceShape: pickId(obj.faceShape, FACE_SHAPES, DEFAULT_AVATAR_LOOK.faceShape),
