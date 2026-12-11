@@ -13,6 +13,7 @@ import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWork
 import { NearHorizonRoadmapView } from "@/components/projects/workspace/roadmap/NearHorizonRoadmapView";
 import { RoadmapAchieveConfirmDialog } from "@/components/projects/workspace/roadmap/RoadmapAchieveConfirmDialog";
 import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapStepCreateSheet";
+import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointPeekSheet";
 import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
@@ -58,6 +59,13 @@ export default function WorkspaceOverview() {
   const [createSheetMode, setCreateSheetMode] = useState<"default" | "next">("default");
   const [createBusy, setCreateBusy] = useState(false);
   const [bottomGoalVisible, setBottomGoalVisible] = useState(false);
+  const [peekWaypoint, setPeekWaypoint] = useState<{
+    id: string;
+    title: string;
+    goal?: string;
+    status: "planned" | "in_progress" | "paused" | "completed";
+    index: number;
+  } | null>(null);
   const selfMember = project?.members.find((m) => m.id === uid);
   const selfName = selfMember?.name?.trim() || tx("あなた", "You");
   const onBottomGoalVisibilityChange = useCallback((visible: boolean) => {
@@ -248,15 +256,22 @@ export default function WorkspaceOverview() {
             projectGoal={projectGoal}
             onGoalClick={() => setGoalDetailOpen(true)}
             onBottomGoalVisibilityChange={onBottomGoalVisibilityChange}
-            activeWaypointId={roadmap.canEdit ? activeWaypointId : null}
-            onAchieveWaypoint={
-              roadmap.canEdit
-                ? (id) => {
-                    setAchieveError("");
-                    setAchievePhaseId(id);
-                  }
-                : undefined
-            }
+            activeWaypointId={activeWaypointId}
+            onSelectWaypoint={(waypoint, index) => {
+              const isActive = waypoint.id === activeWaypointId && waypoint.status !== "completed";
+              if (isActive && roadmap.canEdit) {
+                setAchieveError("");
+                setAchievePhaseId(waypoint.id);
+                return;
+              }
+              setPeekWaypoint({
+                id: waypoint.id,
+                title: waypoint.title,
+                goal: waypoint.goal,
+                status: waypoint.status,
+                index,
+              });
+            }}
             renderExpandedActions={(step) => {
               if (step.status === "completed") return null;
               if (!roadmap.canEdit) return null;
@@ -351,6 +366,15 @@ export default function WorkspaceOverview() {
               setCreateBusy(false);
             }
           }}
+        />
+
+        <RoadmapWaypointPeekSheet
+          open={Boolean(peekWaypoint)}
+          index={peekWaypoint?.index ?? 0}
+          title={peekWaypoint?.title ?? ""}
+          goal={peekWaypoint?.goal}
+          status={peekWaypoint?.status ?? "planned"}
+          onClose={() => setPeekWaypoint(null)}
         />
 
         <RoadmapAchieveConfirmDialog
