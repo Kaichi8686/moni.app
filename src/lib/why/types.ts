@@ -1,22 +1,20 @@
 /** Why設定モード — 型定義（固定質問・セッション・確定文） */
 
-export type WhyQuestionType = "single" | "multi" | "text" | "multi_with_other";
+export type WhyInputType = "multi" | "single" | "pair" | "text";
 
 export type WhyOption = {
   id: string;
   label: string;
+  /** 選択肢の下に添える情景（任意） */
+  scene?: string;
 };
 
 export type WhyFact = {
   id: string;
-  /** 画面に出す本文。数値は創作禁止。未確認は TODO と valueTodo:true */
   text: string;
   source: string;
-  /** ISO date YYYY-MM-DD。未確認なら null */
   retrievedAt: string | null;
-  /** 仮データ明示。ビルド時に警告 */
   dummy?: boolean;
-  /** 数値未確認。ビルド時に警告 */
   valueTodo?: boolean;
   scope: "domestic" | "global" | "local";
 };
@@ -50,24 +48,23 @@ export type WhyStatement = WhyStatementFields & {
   confirmedAt: string | null;
   version: number;
   history: WhyHistoryEntry[];
-  /** 確定から3日後の読み返しを促す日時 */
   rereadAt: string | null;
   rereadResponse: "yes" | "somewhat" | "rewrite" | null;
 };
 
-export type WhySessionPhase = "in_progress" | "complete";
+export type WhySessionPhase = "in_progress" | "paused" | "complete";
 
 export type WhyPersistedState = {
-  /** v2: 問い0〜8の夢広げフロー */
   version: 2;
   sessionId: string;
   startedAt: string;
   completedAt: string | null;
   currentStepId: string;
+  /** ひと休み直前のステップ（再開用） */
+  resumeStepId: string | null;
   phase: WhySessionPhase;
   answers: Record<string, WhyAnswer>;
   statement: WhyStatement | null;
-  /** オープニングで選んだ「誰のため」オプションIDと任意一文 */
   beneficiaries: {
     optionIds: string[];
     otherText: string;

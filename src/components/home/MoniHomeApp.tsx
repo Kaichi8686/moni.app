@@ -12,6 +12,7 @@ import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { HOME_PROJECTS_HREF, resolveAppEntryHref } from "@/lib/navigation/homeProjects";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
+import { WhyResumeCard } from "@/components/why/WhyResumeCard";
 
 const MoniLanding = dynamic(
   () => import("@/components/MoniLanding").then((m) => m.MoniLanding),
@@ -5026,18 +5027,7 @@ export function MoniHomeApp() {
           }
         >
           <div className="flex min-h-0 flex-1 flex-col">
-            <Link
-              href="/idea?spark=why"
-              className="mb-3 block shrink-0 overflow-hidden rounded-2xl border border-zinc-200 bg-gradient-to-br from-[#fafaf8] via-white to-[#fff4ef] p-3.5 shadow-sm transition active:scale-[0.99]"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--startup-accent)]">
-                Why
-              </p>
-              <p className="mt-1 text-sm font-semibold text-zinc-900">
-                誰のためにつくるのか、自分の言葉で固める
-              </p>
-              <p className="mt-1.5 text-sm font-semibold text-[var(--startup-accent)]">Why設定を開く →</p>
-            </Link>
+            <WhyResumeCard showStartFallback />
             <div
               className="flex shrink-0 gap-1 border-b border-zinc-100"
               role="tablist"

@@ -35,7 +35,8 @@ export function emptyWhyState(): WhyPersistedState {
     sessionId: crypto.randomUUID(),
     startedAt: new Date().toISOString(),
     completedAt: null,
-    currentStepId: "q0",
+    currentStepId: "intro",
+    resumeStepId: null,
     phase: "in_progress",
     answers: {},
     statement: null,
@@ -63,14 +64,24 @@ function parseState(raw: string | null): WhyPersistedState | null {
       return fresh;
     }
 
-    const stepId = isKnownStepId(parsed.currentStepId) ? parsed.currentStepId : "q0";
+    const stepId = isKnownStepId(parsed.currentStepId) ? parsed.currentStepId : "intro";
+    const phase =
+      parsed.phase === "complete"
+        ? "complete"
+        : parsed.phase === "paused"
+          ? "paused"
+          : "in_progress";
     return {
       version: 2,
       sessionId: parsed.sessionId,
       startedAt: parsed.startedAt ?? new Date().toISOString(),
       completedAt: parsed.completedAt ?? null,
       currentStepId: stepId,
-      phase: parsed.phase === "complete" ? "complete" : "in_progress",
+      resumeStepId:
+        typeof parsed.resumeStepId === "string" && isKnownStepId(parsed.resumeStepId)
+          ? parsed.resumeStepId
+          : null,
+      phase,
       answers: (parsed.answers as Record<string, WhyAnswer>) ?? {},
       statement: (parsed.statement as WhyStatement | null) ?? null,
       beneficiaries: parsed.beneficiaries ?? { optionIds: [], otherText: "" },
