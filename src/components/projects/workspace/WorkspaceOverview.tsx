@@ -16,6 +16,7 @@ import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/
 import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointPeekSheet";
 import { RoadmapNextStepSheet } from "@/components/projects/workspace/roadmap/RoadmapNextStepSheet";
 import { RoadmapWaypointReviewSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointReviewSheet";
+import { RoadmapWaypointCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointCreateSheet";
 import { RoadmapWaypointCheckDialog } from "@/components/projects/workspace/roadmap/RoadmapWaypointCheckDialog";
 import { resolveUserSituation } from "@/lib/projects/coachingContext";
 import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
@@ -74,6 +75,8 @@ export default function WorkspaceOverview() {
   } | null>(null);
   /** 次の一歩シート */
   const [nextStepOpen, setNextStepOpen] = useState(false);
+  /** 中間地点を決めるシート */
+  const [waypointCreateOpen, setWaypointCreateOpen] = useState(false);
   /** 見直し中の中間地点 id */
   const [reviewWaypointId, setReviewWaypointId] = useState<string | null>(null);
   /** 達成直後の「中間地点に、まだ向かってる？」 */
@@ -315,6 +318,9 @@ export default function WorkspaceOverview() {
             onAddNextStep={
               canEdit && roadmap.canEdit && briefReady ? () => setNextStepOpen(true) : undefined
             }
+            onDecideWaypoint={
+              canEdit && roadmap.canEdit && briefReady ? () => setWaypointCreateOpen(true) : undefined
+            }
             nextStepSlotsLeft={openNearSlots}
             addNextStepDisabled={createBusy}
             onSelectWaypoint={(waypoint, index) => {
@@ -359,6 +365,10 @@ export default function WorkspaceOverview() {
                     window.dispatchEvent(new Event("moni:edit-project-brief"));
                     return;
                   }
+                  if (waypointPhases.length === 0) {
+                    setWaypointCreateOpen(true);
+                    return;
+                  }
                   setCreateSheetMode("default");
                   setCreateSheetOpen(true);
                 }}
@@ -369,12 +379,19 @@ export default function WorkspaceOverview() {
                 </span>
                 <span className="text-sm font-semibold text-zinc-800">
                   {briefReady
-                    ? tx("最初の到達状態を追加", "Add the first arrival state")
+                    ? waypointPhases.length === 0
+                      ? tx("まず、中間地点を決めよう", "First, set a waypoint")
+                      : tx("最初の到達状態を追加", "Add the first arrival state")
                     : tx("まず、影響とゴールを決めよう", "First, set your impact and goal")}
                 </span>
                 <span className="max-w-xs text-[13px] text-zinc-500">
                   {briefReady
-                    ? tx(
+                    ? waypointPhases.length === 0
+                      ? tx(
+                          "ゴールの手前に、目印を1つ置きます。2つの質問に答えるだけ。",
+                          "Place one marker before the goal. Just two questions.",
+                        )
+                      : tx(
                         "まずは最初の1〜2個だけ。「〜な状態」で書きましょう。",
                         "Start with just 1–2. Write them as arrival states.",
                       )
@@ -430,6 +447,32 @@ export default function WorkspaceOverview() {
               await wsReload();
             } finally {
               setCreateBusy(false);
+            }
+          }}
+        />
+
+        <RoadmapWaypointCreateSheet
+          open={waypointCreateOpen}
+          goal={projectGoal}
+          onClose={() => setWaypointCreateOpen(false)}
+          onSubmit={async (title) => {
+            const currentIds = resolveWaypointIdsForPersist(
+              sortedPhases,
+              coachingContext.roadmapWaypointIds,
+            );
+            const start = new Date();
+            const newId = await roadmap.createPhase({
+              title,
+              startDate: start.toISOString(),
+              endDate: addDays(start, 28).toISOString(),
+              status: "planned",
+            });
+            if (!newId) throw new Error(tx("目印を追加できませんでした", "Could not add the waypoint"));
+            await saveCoachingContext({ roadmapWaypointIds: [...currentIds, newId] });
+            await wsReload();
+            if (nearPhases.length === 0) {
+              setCreateSheetMode("default");
+              setCreateSheetOpen(true);
             }
           }}
         />

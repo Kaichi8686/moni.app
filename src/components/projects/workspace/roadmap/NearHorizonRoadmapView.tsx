@@ -44,6 +44,8 @@ type Props = {
   /** 未完了の近視野があと何枠空いているか */
   nextStepSlotsLeft?: number;
   addNextStepDisabled?: boolean;
+  /** 中間地点がないときに「中間地点を決める」を出す */
+  onDecideWaypoint?: () => void;
 };
 
 function WaypointBeacon({
@@ -147,6 +149,7 @@ export function NearHorizonRoadmapView({
   onAddNextStep,
   nextStepSlotsLeft = 0,
   addNextStepDisabled = false,
+  onDecideWaypoint,
 }: Props) {
   const { tx } = useI18n();
   const bottomGoalRef = useRef<HTMLDivElement>(null);
@@ -180,6 +183,9 @@ export function NearHorizonRoadmapView({
       /** ステップが空のときは上の「最初の到達状態を追加」に任せる */
       onAddNext={nearSteps.length > 0 ? onAddNextStep : undefined}
       addDisabled={addNextStepDisabled}
+      onDecideWaypoint={
+        waypoints.length === 0 && nearSteps.length > 0 ? onDecideWaypoint : undefined
+      }
     />
   );
 
@@ -225,6 +231,7 @@ export function NearHorizonRoadmapView({
     nearSteps.length,
     nextStepSlotsLeft,
     onAddNextStep,
+    onDecideWaypoint,
     onSelectWaypoint,
     waypoints,
   ]);

@@ -14,6 +14,8 @@ type Props = {
   /** 指定があるときだけ「次の一歩を決める」を出す */
   onAddNext?: () => void;
   addDisabled?: boolean;
+  /** 中間地点がまだないときだけ「中間地点を決める」を出す */
+  onDecideWaypoint?: () => void;
 };
 
 /**
@@ -26,6 +28,7 @@ export function RoadmapTrailSegment({
   slotsLeft = 0,
   onAddNext,
   addDisabled = false,
+  onDecideWaypoint,
 }: Props) {
   const { tx } = useI18n();
 
@@ -78,6 +81,26 @@ export function RoadmapTrailSegment({
               )}
             </p>
           )
+        ) : null}
+        {onDecideWaypoint ? (
+          <button
+            type="button"
+            onClick={onDecideWaypoint}
+            disabled={addDisabled}
+            className="mt-3 flex w-full items-center justify-between border-t border-zinc-100 pt-3 text-left transition active:scale-[0.98] active:brightness-[0.85] disabled:opacity-50"
+          >
+            <span>
+              <span className="block text-[14px] font-semibold text-orange-700">
+                {tx("中間地点を決める", "Set a waypoint")}
+              </span>
+              <span className="mt-0.5 block text-[12px] text-zinc-500">
+                {tx("ゴールの手前に、目印を1つ置こう", "Place one marker before the goal")}
+              </span>
+            </span>
+            <span className="text-orange-500" aria-hidden>
+              ›
+            </span>
+          </button>
         ) : null}
       </div>
     </div>
