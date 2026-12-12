@@ -1,4 +1,4 @@
-/** 「かたちを考える」— 型（固定事例・反応・種） */
+/** 「かたちを考える」— 型（How + What） */
 
 export type ShapeForm = "app" | "object" | "place" | "system" | "unknown";
 
@@ -11,9 +11,9 @@ export type ShapeExample = {
   problem: string;
   form: Exclude<ShapeForm, "unknown">;
   tags: {
-    /** 問い0の選択肢 ID */
+    /** 問いB（誰のため）の選択肢 ID */
     audience: string[];
-    /** 問い7分野の選択肢 ID */
+    /** 分野タグ（変化語から機械的に対応） */
     domain: string[];
   };
   sourceUrl: string;
@@ -49,10 +49,16 @@ export type ShapeSeed = {
   history: ShapeSeedHistoryEntry[];
 };
 
+export type HowStatement = {
+  strengths: string[];
+  styles: string[];
+  note: string;
+};
+
 export type ShapeSessionPhase = "in_progress" | "paused" | "complete" | "deferred";
 
 export type ShapePersistedState = {
-  version: 1;
+  version: 2;
   sessionId: string;
   startedAt: string;
   completedAt: string | null;
@@ -62,6 +68,8 @@ export type ShapePersistedState = {
   /** このセッションで提示した事例 ID（順序固定） */
   exampleIds: string[];
   reactions: Record<string, ShapeExampleReaction>;
+  how: HowStatement;
+  /** @deprecated v1 strengths — how.strengths へ統合 */
   strengths: string[];
   strengthNote: string;
   form: ShapeForm | null;

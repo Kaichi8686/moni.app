@@ -1,9 +1,10 @@
-import { Q4_OPTIONS, Q5_OPTIONS } from "@/lib/why/questions";
+import { SHAPE_STRENGTH_OPTIONS } from "@/lib/shape/options";
+import { CONTRIBUTION_WORDS } from "@/lib/why/words";
+import { STORY_ACTION_OPTIONS, optionTag } from "@/lib/why/stories";
 import type { WhyPersistedState } from "@/lib/why/types";
 import type { WhyOption } from "@/lib/why/types";
-import { SHAPE_STRENGTH_OPTIONS } from "@/lib/shape/options";
 
-/** 問い4・5の選択を先頭に、固定リストを続ける（重複ラベルは1回） */
+/** Cで選んだ貢献語を先頭に、残りを追加候補に */
 export function strengthOptionsFromWhy(why: WhyPersistedState): {
   prior: WhyOption[];
   extra: WhyOption[];
@@ -11,22 +12,31 @@ export function strengthOptionsFromWhy(why: WhyPersistedState): {
   const prior: WhyOption[] = [];
   const seen = new Set<string>();
 
-  const pushFrom = (ids: string[] | undefined, options: WhyOption[], prefix: string) => {
-    for (const id of ids ?? []) {
-      if (id === "unsure") continue;
-      const opt = options.find((o) => o.id === id);
-      if (!opt) continue;
-      const key = opt.label;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      prior.push({ id: `${prefix}:${opt.id}`, label: opt.label });
-    }
+  const pushWord = (wordId: string | null | undefined) => {
+    if (!wordId) return;
+    const word = CONTRIBUTION_WORDS.find((w) => w.id === wordId);
+    if (!word || seen.has(word.id)) return;
+    seen.add(word.id);
+    prior.push({ id: word.id, label: word.label });
   };
 
-  pushFrom(why.answers.q4?.selectedOptionIds, Q4_OPTIONS, "q4");
-  pushFrom(why.answers.q5?.selectedOptionIds, Q5_OPTIONS, "q5");
+  pushWord(why.theme?.contributionWordId);
+  for (const id of ["1", "2"] as const) {
+    const story = why.stories?.[id];
+    if (!story || story.skipped) continue;
+    pushWord(optionTag(STORY_ACTION_OPTIONS, story.primaryOptionId));
+  }
 
-  const extra = SHAPE_STRENGTH_OPTIONS.filter((o) => !seen.has(o.label));
+  const extra = SHAPE_STRENGTH_OPTIONS.filter((o) => !seen.has(o.id) && !seen.has(o.label)).map(
+    (o) => {
+      // 固定リストの id を貢献語 id に寄せる
+      const mapped =
+        CONTRIBUTION_WORDS.find((w) => w.label === o.label)?.id ??
+        (o.id === "organize" ? "arrange" : o.id === "tell" ? "convey" : o.id);
+      return { id: mapped, label: o.label };
+    },
+  ).filter((o) => !seen.has(o.id));
+
   return { prior, extra };
 }
 
@@ -37,6 +47,6 @@ export function strengthLabels(
   const { prior, extra } = strengthOptionsFromWhy(why);
   const all = [...prior, ...extra];
   return selectedIds
-    .map((id) => all.find((o) => o.id === id)?.label ?? id)
+    .map((id) => all.find((o) => o.id === id)?.label ?? CONTRIBUTION_WORDS.find((w) => w.id === id)?.label ?? id)
     .filter(Boolean);
 }

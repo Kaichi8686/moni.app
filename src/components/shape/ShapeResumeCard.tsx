@@ -56,20 +56,20 @@ export function ShapeResumeCard({ className = "", variant = "banner" }: Props) {
   const href = "/idea?spark=shape";
   const title =
     mode === "resume"
-      ? "かたちの続きから"
+      ? "How / What の続きから"
       : mode === "seed"
         ? "種を書く"
         : mode === "review"
-          ? "種を見る・やり直す"
-          : "かたちを考える";
+          ? "3つの輪を見る・やり直す"
+          : "How と What へ進む";
   const sub =
     mode === "resume"
       ? "保存したところから再開できます"
       : mode === "seed"
         ? "作りたいものの種を、一行で書けます"
         : mode === "review"
-          ? "保存した種の確認や、最初からのやり直しができます"
-          : "Whyの次に、作りたいものの種を考えます";
+          ? "軸・How・種の確認や、最初からのやり直しができます"
+          : "軸の次に、実行の仕方と種を考えます";
 
   if (variant === "banner") {
     return (

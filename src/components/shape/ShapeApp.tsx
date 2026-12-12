@@ -14,8 +14,10 @@ import {
   SHAPE_PROMPTS,
 } from "@/lib/shape/options";
 import { selectExamples } from "@/lib/shape/selectExamples";
+import { HOW_PROMPTS, HOW_STYLE_OPTIONS } from "@/lib/shape/howOptions";
 import {
   deferSeed,
+  domainIdsFromWhy,
   emptyShapeState,
   freshShapeState,
   hasIncompleteShape,
@@ -31,9 +33,10 @@ import {
   progressRatio,
   stepById,
 } from "@/lib/shape/steps";
-import { buildSeedLineFromSelections } from "@/lib/shape/seedLine";
+import { buildSeedLineFromSelections, seedReferenceLines } from "@/lib/shape/seedLine";
 import { strengthLabels, strengthOptionsFromWhy } from "@/lib/shape/strengthsFromWhy";
 import type { ShapeForm, ShapePersistedState, ShapeReactionKind } from "@/lib/shape/types";
+import { formatAxisLine } from "@/lib/why/steps";
 import type { WhyPersistedState } from "@/lib/why/types";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
@@ -58,52 +61,15 @@ function SeedReference({
   shape: ShapePersistedState;
   compact?: boolean;
 }) {
-  const likes = Object.values(shape.reactions).filter((r) => r.reaction === "like");
-  const strengthText = strengthLabels(shape.strengths, why).join("・");
+  const rows = seedReferenceLines(why, shape);
   return (
     <div className={compact ? "space-y-3 text-[13px]" : "space-y-4 text-[13px]"}>
-      <div>
-        <p className="text-[11px] font-medium text-[var(--why-muted)]">Why（誰の）</p>
-        <p className="mt-0.5 whitespace-pre-wrap text-[var(--why-text)]">{why.statement?.who || "—"}</p>
-      </div>
-      <div>
-        <p className="text-[11px] font-medium text-[var(--why-muted)]">Why（何を変えたい）</p>
-        <p className="mt-0.5 whitespace-pre-wrap text-[var(--why-text)]">
-          {why.statement?.change || "—"}
-        </p>
-      </div>
-      {likes.length ? (
-        <div>
-          <p className="text-[11px] font-medium text-[var(--why-muted)]">好きと選んだ事例</p>
-          <ul className="mt-0.5 space-y-1 text-[var(--why-text)]">
-            {likes.map((r) => {
-              const name = exampleById(r.exampleId)?.name ?? r.exampleId;
-              const reasonOpts = SHAPE_LIKE_REASONS;
-              const reasons = r.reasons
-                .map((id) => reasonOpts.find((o) => o.id === id)?.label ?? id)
-                .join("・");
-              return (
-                <li key={r.exampleId}>
-                  {name}
-                  {reasons ? `（${reasons}）` : ""}
-                </li>
-              );
-            })}
-          </ul>
+      {rows.map((row) => (
+        <div key={row.label}>
+          <p className="text-[11px] font-medium text-[var(--why-muted)]">{row.label}</p>
+          <p className="mt-0.5 whitespace-pre-wrap text-[var(--why-text)]">{row.value}</p>
         </div>
-      ) : null}
-      {strengthText ? (
-        <div>
-          <p className="text-[11px] font-medium text-[var(--why-muted)]">得意なこと</p>
-          <p className="mt-0.5 text-[var(--why-text)]">{strengthText}</p>
-        </div>
-      ) : null}
-      {shape.form ? (
-        <div>
-          <p className="text-[11px] font-medium text-[var(--why-muted)]">形</p>
-          <p className="mt-0.5 text-[var(--why-text)]">{SHAPE_FORM_LABEL[shape.form]}</p>
-        </div>
-      ) : null}
+      ))}
     </div>
   );
 }
@@ -126,17 +92,18 @@ export function ShapeApp({ why, onExit }: Props) {
     if (loaded && (hasIncompleteShape(loaded) || loaded.seed)) {
       if (loaded.phase === "paused") return { ...loaded, currentStepId: "paused" };
       if (loaded.phase === "complete" && loaded.seed?.text.trim()) {
-        return { ...loaded, currentStepId: "seed_done" };
+        return { ...loaded, currentStepId: "circles" };
       }
       return loaded;
     }
     const ids = selectExamples({
       audienceIds: why.beneficiaries.optionIds,
-      domainIds: why.answers.q7_field?.selectedOptionIds ?? [],
+      domainIds: domainIdsFromWhy(why),
     }).map((e) => e.id);
     return emptyShapeState(ids);
   });
   const [draftStrengths, setDraftStrengths] = useState<string[]>([]);
+  const [draftStyles, setDraftStyles] = useState<string[]>([]);
   const [draftNote, setDraftNote] = useState("");
   const [draftSeed, setDraftSeed] = useState("");
   const [reaction, setReaction] = useState<ShapeReactionKind | null>(null);
@@ -175,7 +142,7 @@ export function ShapeApp({ why, onExit }: Props) {
   ) {
     const ids = selectExamples({
       audienceIds: why.beneficiaries.optionIds,
-      domainIds: why.answers.q7_field?.selectedOptionIds ?? [],
+      domainIds: domainIdsFromWhy(why),
     }).map((e) => e.id);
     if (ids.length) {
       setState((s) => ({ ...s, exampleIds: ids }));
@@ -190,8 +157,9 @@ export function ShapeApp({ why, onExit }: Props) {
 
   if (draftSynced !== step.id) {
     setDraftSynced(step.id);
-    setDraftStrengths(state.strengths);
-    setDraftNote(state.strengthNote);
+    setDraftStrengths(state.how?.strengths ?? state.strengths);
+    setDraftStyles(state.how?.styles ?? []);
+    setDraftNote(state.how?.note ?? state.strengthNote);
     setDraftSeed(state.seed?.text ?? "");
     setReaction(null);
     setReasonIds([]);
@@ -267,22 +235,29 @@ export function ShapeApp({ why, onExit }: Props) {
       if (r.reaction === "like") parts.push(`好き:${name}`);
       else if (r.reaction === "dislike") parts.push(`違う:${name}`);
     }
-    const strengths = strengthLabels(state.strengths, why);
+    const strengths = strengthLabels(state.how?.strengths ?? state.strengths, why);
     if (strengths.length) parts.push(strengths.join("・"));
+    const styles = (state.how?.styles ?? [])
+      .map((id) => HOW_STYLE_OPTIONS.find((o) => o.id === id)?.label ?? id)
+      .filter(Boolean);
+    if (styles.length) parts.push(styles.join("・"));
     if (state.form) parts.push(SHAPE_FORM_LABEL[state.form]);
     return parts;
   }, [state, why]);
 
   const strengthSets = useMemo(() => strengthOptionsFromWhy(why), [why]);
+  const axisText = why.statement
+    ? formatAxisLine(why.statement.contribution, why.statement.impact)
+    : "";
   const whoText = why.statement?.who?.trim() || "（まだ書かれていません）";
 
   const hideChrome = step.kind === "intro" || step.kind === "paused";
-  const canPause = !hideChrome && step.kind !== "seed_done";
+  const canPause = !hideChrome && step.kind !== "circles";
 
   let body: ReactNode = null;
   let footer: ReactNode = null;
   let footerNote: ReactNode =
-    chipParts.length && step.kind !== "intro" && step.kind !== "paused" && step.kind !== "seed_done" ? (
+    chipParts.length && step.kind !== "intro" && step.kind !== "paused" && step.kind !== "circles" ? (
       <SelectionStrip parts={chipParts} />
     ) : null;
 
@@ -294,29 +269,18 @@ export function ShapeApp({ why, onExit }: Props) {
           {SHAPE_PROMPTS.intro_who_prefix}
         </p>
         <p className="mt-3 whitespace-pre-wrap text-center font-[family-name:var(--font-noto-serif-jp),serif] text-[18px] font-medium leading-relaxed text-[var(--why-text)]">
-          {whoText}
+          {axisText || whoText}
         </p>
         <p className="mt-6 text-center text-[13px] leading-relaxed text-[var(--why-muted)]">
           {SHAPE_PROMPTS.intro_note}
         </p>
-        {!state.exampleIds.length ? (
-          <p className="mt-4 text-center text-[12px] text-[var(--why-muted)]">
-            実例データを読み込めませんでした。得意なこと選びから進めます。
-          </p>
-        ) : (
-          <p className="mt-4 text-center text-[12px] text-[var(--why-muted)]">
-            これから {state.exampleIds.length} 件の実例を見ます。
-          </p>
-        )}
+        <p className="mt-2 text-center text-[12px] text-[var(--why-muted)]">{HOW_PROMPTS.intro_meta}</p>
       </div>
     );
     footer = (
       <div className="flex flex-col gap-2">
-        <WhyPrimaryButton
-          label={SHAPE_PROMPTS.intro_cta}
-          onClick={() => go(state.exampleIds.length ? `example:${state.exampleIds[0]}` : "combine")}
-        />
-        {state.seed?.text.trim() || Object.keys(state.reactions).length ? (
+        <WhyPrimaryButton label={SHAPE_PROMPTS.intro_cta} onClick={() => go("how_strengths")} />
+        {state.seed?.text.trim() || Object.keys(state.reactions).length || state.how?.strengths.length ? (
           <button
             type="button"
             onClick={restartFromIntro}
@@ -472,14 +436,11 @@ export function ShapeApp({ why, onExit }: Props) {
         </div>
       );
     }
-  } else if (step.kind === "combine") {
-    const strengthText = strengthLabels(draftStrengths, why).join("・") || "…";
-    const template = SHAPE_PROMPTS.combine_template
-      .replace("{strengths}", strengthText)
-      .replace("{who}", whoText);
+  } else if (step.kind === "how_strengths") {
     body = (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
-        <WhyQuestionTitle>{SHAPE_PROMPTS.combine_title}</WhyQuestionTitle>
+        <WhyQuestionTitle>{HOW_PROMPTS.strengths_title}</WhyQuestionTitle>
+        <p className="mt-2 text-center text-[13px] text-[var(--why-muted)]">{HOW_PROMPTS.strengths_sub}</p>
         {strengthSets.prior.length ? (
           <>
             <p className="mt-6 text-[12px] font-medium text-[var(--why-muted)]">
@@ -520,19 +481,6 @@ export function ShapeApp({ why, onExit }: Props) {
             }}
           />
         </div>
-        <p className="mt-8 font-[family-name:var(--font-noto-serif-jp),serif] text-[17px] font-medium leading-relaxed text-[var(--why-text)]">
-          {template}
-        </p>
-        <label className="mt-4 block">
-          <span className="text-[12px] font-medium text-[var(--why-muted)]">
-            {SHAPE_PROMPTS.combine_note_label}
-          </span>
-          <input
-            value={draftNote}
-            onChange={(e) => setDraftNote(e.target.value.slice(0, 200))}
-            className="mt-1.5 min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 text-[15px] text-[var(--why-text)] outline-none focus:border-[var(--why-accent)]"
-          />
-        </label>
       </div>
     );
     footer = (
@@ -542,11 +490,82 @@ export function ShapeApp({ why, onExit }: Props) {
         onClick={() => {
           setState((s) => ({
             ...s,
+            how: { ...s.how, strengths: draftStrengths },
             strengths: draftStrengths,
-            strengthNote: draftNote.trim(),
-            currentStepId: "form",
+            currentStepId: "how_styles",
             phase: "in_progress",
           }));
+        }}
+      />
+    );
+  } else if (step.kind === "how_styles") {
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{HOW_PROMPTS.styles_title}</WhyQuestionTitle>
+        <p className="mt-2 text-center text-[13px] text-[var(--why-muted)]">{HOW_PROMPTS.styles_sub}</p>
+        <div className="mt-6">
+          <WhyOptionList
+            options={HOW_STYLE_OPTIONS}
+            selectedIds={draftStyles}
+            multi
+            maxSelect={2}
+            onToggle={(id) => {
+              setDraftStyles((prev) => {
+                if (prev.includes(id)) return prev.filter((x) => x !== id);
+                if (prev.length >= 2) return prev;
+                return [...prev, id];
+              });
+            }}
+          />
+        </div>
+      </div>
+    );
+    footer = (
+      <WhyPrimaryButton
+        label="次へ"
+        disabled={!draftStyles.length}
+        onClick={() => {
+          setState((s) => ({
+            ...s,
+            how: { ...s.how, styles: draftStyles },
+            currentStepId: "how_note",
+            phase: "in_progress",
+          }));
+        }}
+      />
+    );
+  } else if (step.kind === "how_note") {
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{HOW_PROMPTS.note_title}</WhyQuestionTitle>
+        <p className="mt-2 text-center text-[13px] text-[var(--why-muted)]">{HOW_PROMPTS.note_optional}</p>
+        <label className="mt-8 block">
+          <span className="sr-only">{HOW_PROMPTS.note_title}</span>
+          <input
+            value={draftNote}
+            onChange={(e) => setDraftNote(e.target.value.slice(0, 200))}
+            className="min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 text-[16px] text-[var(--why-text)] outline-none focus:border-[var(--why-accent)]"
+          />
+        </label>
+      </div>
+    );
+    footer = (
+      <WhyPrimaryButton
+        label="実例を見る"
+        onClick={() => {
+          setState((s) => {
+            const next = {
+              ...s,
+              how: { ...s.how, note: draftNote.trim() },
+              strengthNote: draftNote.trim(),
+              phase: "in_progress" as const,
+            };
+            const first = s.exampleIds[0];
+            return {
+              ...next,
+              currentStepId: first ? `example:${first}` : "form",
+            };
+          });
         }}
       />
     );
@@ -612,10 +631,15 @@ export function ShapeApp({ why, onExit }: Props) {
       </div>
     );
   } else if (step.kind === "seed") {
-    const assembled = buildSeedLineFromSelections(why, {
+    const shapeForSeed: ShapePersistedState = {
       ...state,
+      how: {
+        ...state.how,
+        strengths: draftStrengths.length ? draftStrengths : state.how.strengths,
+      },
       strengths: draftStrengths.length ? draftStrengths : state.strengths,
-    });
+    };
+    const assembled = buildSeedLineFromSelections(why, shapeForSeed);
     body = (
       <div className="relative flex min-h-0 flex-1 flex-col pt-2 md:pr-[260px]">
         <WhyQuestionTitle>{SHAPE_PROMPTS.seed_title}</WhyQuestionTitle>
@@ -655,7 +679,7 @@ export function ShapeApp({ why, onExit }: Props) {
         <aside className="pointer-events-none absolute bottom-0 right-0 top-2 hidden w-[240px] overflow-y-auto md:pointer-events-auto md:block">
           <p className="text-[11px] font-medium text-[var(--why-muted)]">これまでの回答</p>
           <div className="mt-2">
-            <SeedReference why={why} shape={{ ...state, strengths: draftStrengths }} />
+            <SeedReference why={why} shape={shapeForSeed} />
           </div>
         </aside>
         {historyOpen ? (
@@ -669,7 +693,7 @@ export function ShapeApp({ why, onExit }: Props) {
             <div className="max-h-[70vh] overflow-y-auto rounded-t-2xl bg-[var(--why-bg)] px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
               <p className="text-[13px] font-medium text-[var(--why-text)]">これまでの回答</p>
               <div className="mt-3">
-                <SeedReference why={why} shape={{ ...state, strengths: draftStrengths }} compact />
+                <SeedReference why={why} shape={shapeForSeed} compact />
               </div>
               <button
                 type="button"
@@ -704,52 +728,84 @@ export function ShapeApp({ why, onExit }: Props) {
         </button>
       </div>
     );
-  } else if (step.kind === "seed_done") {
+  } else if (step.kind === "circles") {
+    const howText = [
+      ...strengthLabels(state.how.strengths, why),
+      ...state.how.styles.map((id) => HOW_STYLE_OPTIONS.find((o) => o.id === id)?.label ?? id),
+    ]
+      .filter(Boolean)
+      .join("・");
     body = (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
-        <WhyQuestionTitle>{SHAPE_PROMPTS.seed_done_title}</WhyQuestionTitle>
-        <label className="mt-6 block">
-          <span className="text-[12px] font-medium text-[var(--why-muted)]">種（編集できます）</span>
-          <textarea
-            value={draftSeed}
-            onChange={(e) => setDraftSeed(e.target.value.slice(0, 500))}
-            rows={4}
-            className="mt-2 min-h-[8rem] w-full resize-none rounded-xl border border-[var(--why-line)] bg-[var(--why-surface)] px-4 py-3 text-[16px] leading-relaxed text-[var(--why-text)] outline-none focus:border-[var(--why-accent)]"
-          />
-        </label>
-        {state.seed?.history.length ? (
-          <ul className="mt-6 space-y-2 border-t border-[var(--why-line)] pt-4">
-            <li className="text-[11px] font-medium text-[var(--why-muted)]">変更履歴</li>
-            {[...state.seed.history].reverse().map((h) => (
-              <li key={h.id} className="text-[12px] text-[var(--why-muted)]">
-                {new Date(h.changedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}
-                : 「{h.before}」→「{h.after}」
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <WhyQuestionTitle>{HOW_PROMPTS.circles_title}</WhyQuestionTitle>
+        <div className="mx-auto mt-6 flex h-52 w-52 items-center justify-center" aria-hidden>
+          <svg viewBox="0 0 160 160" className="h-full w-full">
+            <motion.circle
+              cx="80"
+              cy="80"
+              r="22"
+              fill="none"
+              stroke="var(--why-accent)"
+              strokeWidth="2.5"
+              initial={reduceMotion ? false : { pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: reduceMotion ? 0 : 0.4 }}
+            />
+            <motion.circle
+              cx="80"
+              cy="80"
+              r="44"
+              fill="none"
+              stroke="var(--why-text)"
+              strokeWidth="1.5"
+              initial={reduceMotion ? false : { pathLength: 0, opacity: 0.5 }}
+              animate={{ pathLength: 1, opacity: 0.7 }}
+              transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : 0.25 }}
+            />
+            <motion.circle
+              cx="80"
+              cy="80"
+              r="66"
+              fill="none"
+              stroke="var(--why-line)"
+              strokeWidth="1.5"
+              initial={reduceMotion ? false : { pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : 0.5 }}
+            />
+          </svg>
+        </div>
+        <div className="mt-4 space-y-4 text-center">
+          <div>
+            <p className="text-[11px] font-medium text-[var(--why-accent)]">Why</p>
+            <p className="mt-1 font-[family-name:var(--font-noto-serif-jp),serif] text-[16px] leading-relaxed text-[var(--why-text)]">
+              {axisText || "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-[var(--why-muted)]">How</p>
+            <p className="mt-1 text-[14px] text-[var(--why-text)]">{howText || "—"}</p>
+            {state.how.note ? (
+              <p className="mt-1 text-[13px] text-[var(--why-muted)]">{state.how.note}</p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-[11px] font-medium text-[var(--why-muted)]">What</p>
+            <p className="mt-1 text-[14px] text-[var(--why-text)]">{state.seed?.text || "—"}</p>
+          </div>
+        </div>
+        <p className="mt-6 text-center text-[12px] text-[var(--why-muted)]">{HOW_PROMPTS.circles_note}</p>
       </div>
     );
     footer = (
       <div className="flex flex-col gap-2">
-        <WhyPrimaryButton
-          label="変更を保存"
-          disabled={!draftSeed.trim() || draftSeed.trim() === state.seed?.text}
-          onClick={() => setState((s) => saveSeed(s, draftSeed))}
-        />
+        <WhyPrimaryButton label={HOW_PROMPTS.circles_cta} onClick={onExit} />
         <button
           type="button"
           onClick={restartFromIntro}
           className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
         >
           最初からやり直す
-        </button>
-        <button
-          type="button"
-          onClick={onExit}
-          className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
-        >
-          閉じる
         </button>
       </div>
     );

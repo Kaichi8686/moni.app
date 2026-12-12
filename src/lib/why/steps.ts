@@ -1,21 +1,14 @@
-import { WHY_WRITE_FIELDS, type WhyPersistedState } from "@/lib/why/types";
+import type { WhyPersistedState } from "@/lib/why/types";
 
 export type WhyStepKind =
   | "intro"
   | "q0"
-  | "q1"
-  | "q2"
-  | "q3"
-  | "q4"
-  | "q5"
-  | "q6"
-  | "q7_fact"
-  | "q7_reason"
-  | "q8"
-  | "words"
+  | "story"
+  | "d_money"
+  | "d_praise"
+  | "themes"
+  | "axis"
   | "paused"
-  | "write"
-  | "review"
   | "done"
   | "reread";
 
@@ -26,38 +19,25 @@ export type WhyStep = {
 };
 
 function buildBaseSteps(): WhyStep[] {
-  const steps: WhyStep[] = [
+  return [
     { id: "intro", kind: "intro" },
     { id: "q0", kind: "q0" },
-    { id: "q1", kind: "q1" },
-    { id: "q2", kind: "q2" },
-    { id: "q3", kind: "q3" },
-    { id: "q4", kind: "q4" },
-    { id: "q5", kind: "q5" },
-    { id: "q6", kind: "q6" },
-    { id: "q7_fact", kind: "q7_fact" },
-    { id: "q7_reason", kind: "q7_reason" },
-    { id: "q8", kind: "q8" },
-    { id: "words", kind: "words" },
-  ];
-
-  for (const field of WHY_WRITE_FIELDS) {
-    steps.push({ id: `write:${field.id}`, kind: "write", refId: field.id });
-  }
-
-  steps.push(
-    { id: "review", kind: "review" },
+    { id: "story:1", kind: "story", refId: "1" },
+    { id: "story:2", kind: "story", refId: "2" },
+    { id: "story:3", kind: "story", refId: "3" },
+    { id: "d_money", kind: "d_money" },
+    { id: "d_praise", kind: "d_praise" },
+    { id: "themes", kind: "themes" },
+    { id: "axis", kind: "axis" },
     { id: "done", kind: "done" },
     { id: "reread", kind: "reread" },
     { id: "paused", kind: "paused" },
-  );
-
-  return steps;
+  ];
 }
 
 export const WHY_ALL_STEPS: WhyStep[] = buildBaseSteps();
 
-/** 進捗バーに含めるステップ（paused/reread除外） */
+/** 進捗バーに含めるステップ（paused/reread/done除外） */
 export const WHY_PROGRESS_STEPS = WHY_ALL_STEPS.filter(
   (s) => s.kind !== "paused" && s.kind !== "reread" && s.kind !== "done",
 );
@@ -93,7 +73,6 @@ export function progressRatio(state: WhyPersistedState): number {
   return Math.min(1, Math.max(0, idx / Math.max(1, steps.length - 1)));
 }
 
-/** 保存再開用: paused の直前ステップ */
 export function findResumeStepId(state: WhyPersistedState): string {
   if (state.resumeStepId && isKnownStepId(state.resumeStepId) && state.resumeStepId !== "paused") {
     return state.resumeStepId;
@@ -126,13 +105,23 @@ export function shouldOfferReread(state: WhyPersistedState, now = new Date()): b
 
 export function hasIncompleteWhy(state: WhyPersistedState): boolean {
   if (state.phase === "complete" && state.statement?.confirmedAt) return false;
-  if (state.currentStepId === "intro" && !state.beneficiaries.optionIds.length) {
-    return false; // never started
-  }
-  return (
-    state.phase === "paused" ||
-    state.phase === "in_progress" ||
-    Boolean(state.beneficiaries.optionIds.length) ||
-    Object.keys(state.answers).length > 0
+  const startedStories = Object.values(state.stories).some(
+    (s) => s.primaryOptionId || s.secondaryOptionId || s.skipped || s.note,
   );
+  const started =
+    Boolean(state.beneficiaries.optionIds.length) ||
+    Object.keys(state.answers).length > 0 ||
+    startedStories ||
+    Boolean(state.theme.contributionWordId || state.theme.changeWordId);
+  if (state.currentStepId === "intro" && !started) {
+    return false;
+  }
+  return state.phase === "paused" || state.phase === "in_progress" || started;
+}
+
+export function formatAxisLine(contribution: string, impact: string): string {
+  const a = contribution.trim();
+  const b = impact.trim();
+  if (!a && !b) return "";
+  return `${a || "……"}ことで、${b || "……"}になってほしい`;
 }

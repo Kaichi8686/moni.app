@@ -8,11 +8,10 @@ describe("buildSeedLineFromSelections", () => {
   it("assembles only from the user's labels (no AI)", () => {
     const why = emptyWhyState();
     why.statement = {
+      contribution: "教える",
+      impact: "前に進む",
       who: "近所の子ども",
-      change: "",
-      reason: "",
-      success: "",
-      boundaries: "",
+      avoid: "",
       confirmedAt: new Date().toISOString(),
       version: 1,
       history: [],
@@ -20,6 +19,7 @@ describe("buildSeedLineFromSelections", () => {
       rereadResponse: null,
     };
     const shape = emptyShapeState(["khan-academy"]);
+    shape.how.strengths = ["make"];
     shape.strengths = ["make"];
     shape.form = "app";
     shape.reactions = {

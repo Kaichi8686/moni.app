@@ -1,6 +1,4 @@
-/** Why設定モード — 型定義（固定質問・セッション・確定文） */
-
-export type WhyInputType = "multi" | "single" | "pair" | "text";
+/** 軸づくり（Why → How → What）— Whyセッションの型 */
 
 export type WhyOption = {
   id: string;
@@ -9,6 +7,7 @@ export type WhyOption = {
   scene?: string;
 };
 
+/** 旧・事実画面用（check:why-facts 互換。フローでは未使用） */
 export type WhyFact = {
   id: string;
   text: string;
@@ -26,12 +25,37 @@ export type WhyAnswer = {
   updatedAt: string;
 };
 
+export type StoryId = "1" | "2" | "3";
+
+/** 1物語分の回答（段階式・任意の一言付き） */
+export type StoryRecord = {
+  storyId: StoryId;
+  /** positive: action / regret: forgive */
+  primaryOptionId: string | null;
+  note: string;
+  /** positive: outcome / regret: want */
+  secondaryOptionId: string | null;
+  feelingOptionId: string | null;
+  /** 「思い出せない」から選んだきっかけ */
+  retryHintId: string | null;
+  /** この物語はスキップ（思い出せず進めた） */
+  skipped: boolean;
+  updatedAt: string;
+};
+
+export type ThemeSelection = {
+  contributionWordId: string | null;
+  changeWordId: string | null;
+  /** 重なりなしで全語から選んだ */
+  fellBack: boolean;
+};
+
+/** 軸の一文: 「〇〇することで、△△になってほしい」 */
 export type WhyStatementFields = {
+  contribution: string;
+  impact: string;
   who: string;
-  change: string;
-  reason: string;
-  success: string;
-  boundaries: string;
+  avoid: string;
 };
 
 export type WhyStatementField = keyof WhyStatementFields;
@@ -55,7 +79,7 @@ export type WhyStatement = WhyStatementFields & {
 export type WhySessionPhase = "in_progress" | "paused" | "complete";
 
 export type WhyPersistedState = {
-  version: 2;
+  version: 3;
   sessionId: string;
   startedAt: string;
   completedAt: string | null;
@@ -64,6 +88,8 @@ export type WhyPersistedState = {
   resumeStepId: string | null;
   phase: WhySessionPhase;
   answers: Record<string, WhyAnswer>;
+  stories: Record<StoryId, StoryRecord>;
+  theme: ThemeSelection;
   statement: WhyStatement | null;
   beneficiaries: {
     optionIds: string[];
@@ -71,40 +97,28 @@ export type WhyPersistedState = {
   };
 };
 
-export const WHY_WRITE_FIELDS: Array<{
+export const AXIS_WRITE_FIELDS: Array<{
   id: WhyStatementField;
-  questionId: string;
   title: string;
-  prompt: string;
 }> = [
-  {
-    id: "who",
-    questionId: "write_who",
-    title: "誰の",
-    prompt: "あなたは、誰のための何かをつくろうとしていますか？",
-  },
-  {
-    id: "change",
-    questionId: "write_change",
-    title: "何を変えたい",
-    prompt: "その人たちの世界で、何がどう変わってほしいですか？",
-  },
-  {
-    id: "reason",
-    questionId: "write_reason",
-    title: "なぜ自分が",
-    prompt: "ほかの人ではなく、なぜあなたが関わるのですか？",
-  },
-  {
-    id: "success",
-    questionId: "write_success",
-    title: "成功の姿",
-    prompt: "うまくいったとき、目の前にはどんな景色がありますか？",
-  },
-  {
-    id: "boundaries",
-    questionId: "write_boundaries",
-    title: "やらないこと",
-    prompt: "あなたが、あえてやらないと決めることは何ですか？",
-  },
+  { id: "contribution", title: "貢献" },
+  { id: "impact", title: "変化" },
+  { id: "who", title: "誰のために" },
+  { id: "avoid", title: "やらないこと" },
 ];
+
+/** @deprecated 旧5欄。互換参照用に残す */
+export const WHY_WRITE_FIELDS = AXIS_WRITE_FIELDS;
+
+export function emptyStory(storyId: StoryId): StoryRecord {
+  return {
+    storyId,
+    primaryOptionId: null,
+    note: "",
+    secondaryOptionId: null,
+    feelingOptionId: null,
+    retryHintId: null,
+    skipped: false,
+    updatedAt: new Date().toISOString(),
+  };
+}

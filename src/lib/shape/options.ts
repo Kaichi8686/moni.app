@@ -16,12 +16,13 @@ export const SHAPE_DISLIKE_REASONS: WhyOption[] = [
 ];
 
 /** 掛け合わせの固定リスト（問い4・5の回答の後ろに追加） */
+/** 貢献語と揃えた固定リスト（How の追加候補） */
 export const SHAPE_STRENGTH_OPTIONS: WhyOption[] = [
   { id: "teach", label: "教える" },
   { id: "make", label: "作る" },
   { id: "connect", label: "つなぐ" },
-  { id: "organize", label: "整える" },
-  { id: "tell", label: "伝える" },
+  { id: "arrange", label: "整える" },
+  { id: "convey", label: "伝える" },
   { id: "research", label: "調べる" },
   { id: "listen", label: "聴く" },
   { id: "draw", label: "描く" },
@@ -78,11 +79,10 @@ export const SHAPE_FORM_LABEL: Record<ShapeForm, string> = {
 };
 
 export const SHAPE_PROMPTS = {
-  intro_title: "次は、かたちを考えます",
-  intro_who_prefix: "あなたが書いたWhyの「誰の」は、これでしたね。",
-  intro_note:
-    "種を決める手がかりとして、実在のものをいくつか見ます。好きか違うかだけ選んでください。",
-  intro_cta: "実例を見る",
+  intro_title: "次は、How と What です",
+  intro_who_prefix: "あなたの軸の一文は、これでしたね。",
+  intro_note: "得意なことと流儀を決め、実例を見てから種を書きます。",
+  intro_cta: "始める",
   combine_title: "得意なことは？",
   combine_prior_label: "これまでに選んだもの",
   combine_more_label: "追加で選べます",
@@ -99,4 +99,5 @@ export const SHAPE_PROMPTS = {
   seed_restart: "最初からやり直す",
   paused_title: "ここまで保存しました",
   paused_note: "続きから、いつでも戻れます。",
+  examples_note: "種を決める手がかりとして、実在のものをいくつか見ます。好きか違うかだけ選んでください。",
 } as const;
