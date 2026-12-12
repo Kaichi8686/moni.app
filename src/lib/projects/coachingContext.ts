@@ -65,7 +65,41 @@ export type CoachingContext = {
    * ここに無い本線フェーズが近視野ステップ（最大2）になる。
    */
   roadmapWaypointIds?: string[];
+  /** 中間地点を書き直す前の文（新しい順・最大30） */
+  waypointHistory?: WaypointHistoryEntry[];
+  /** 最後に「中間地点に向かってる？」を聞いた時点の、達成済み本線ステップ数 */
+  waypointCheckAtCompleted?: number;
 };
+
+export type WaypointHistoryEntry = {
+  waypointId: string;
+  title: string;
+  /** 書き直した日時 ISO */
+  replacedAt: string;
+};
+
+const WAYPOINT_HISTORY_LIMIT = 30;
+
+export function parseWaypointHistory(raw: unknown): WaypointHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: WaypointHistoryEntry[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const o = item as Record<string, unknown>;
+    const waypointId = typeof o.waypointId === "string" ? o.waypointId.trim() : "";
+    const title = typeof o.title === "string" ? o.title.trim().slice(0, 300) : "";
+    const replacedAt = typeof o.replacedAt === "string" ? o.replacedAt : "";
+    if (!waypointId || !title) continue;
+    out.push({ waypointId, title, replacedAt });
+    if (out.length >= WAYPOINT_HISTORY_LIMIT) break;
+  }
+  return out;
+}
+
+function parseCheckCount(raw: unknown): number | undefined {
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) return undefined;
+  return Math.floor(raw);
+}
 
 function parseBusinessCategory(raw: unknown): OnboardingBusinessCategoryKey | undefined {
   if (typeof raw !== "string" || !CATEGORY_KEYS.has(raw)) return undefined;
@@ -138,6 +172,10 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     if (ids.length > 0) roadmapWaypointIds = Array.from(new Set(ids));
   }
 
+  const waypointHistoryParsed = parseWaypointHistory(o.waypointHistory);
+  const waypointHistory = waypointHistoryParsed.length > 0 ? waypointHistoryParsed : undefined;
+  const waypointCheckAtCompleted = parseCheckCount(o.waypointCheckAtCompleted);
+
   return {
     dreamStatement,
     problemMotivation,
@@ -156,6 +194,8 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     genreMemos: genreMemosOut,
     weeklyReview,
     roadmapWaypointIds,
+    waypointHistory,
+    waypointCheckAtCompleted,
   };
 }
 
@@ -190,6 +230,16 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
       .filter(Boolean);
     if (ids.length > 0) next.roadmapWaypointIds = Array.from(new Set(ids));
     else delete next.roadmapWaypointIds;
+  }
+  if (patch.waypointHistory !== undefined) {
+    const parsed = parseWaypointHistory(patch.waypointHistory);
+    if (parsed.length > 0) next.waypointHistory = parsed;
+    else delete next.waypointHistory;
+  }
+  if (patch.waypointCheckAtCompleted !== undefined) {
+    const n = parseCheckCount(patch.waypointCheckAtCompleted);
+    if (n === undefined) delete next.waypointCheckAtCompleted;
+    else next.waypointCheckAtCompleted = n;
   }
   return next;
 }

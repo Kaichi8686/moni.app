@@ -14,14 +14,20 @@ import { NearHorizonRoadmapView } from "@/components/projects/workspace/roadmap/
 import { RoadmapAchieveConfirmDialog } from "@/components/projects/workspace/roadmap/RoadmapAchieveConfirmDialog";
 import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapStepCreateSheet";
 import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointPeekSheet";
+import { RoadmapNextStepSheet } from "@/components/projects/workspace/roadmap/RoadmapNextStepSheet";
+import { RoadmapWaypointReviewSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointReviewSheet";
+import { RoadmapWaypointCheckDialog } from "@/components/projects/workspace/roadmap/RoadmapWaypointCheckDialog";
+import { resolveUserSituation } from "@/lib/projects/coachingContext";
 import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   firstOpenWaypoint,
+  isPhaseCompleted,
   nearHorizonSlotsLeft,
   partitionNearHorizon,
+  resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { addDays } from "date-fns";
@@ -41,6 +47,7 @@ export default function WorkspaceOverview() {
     coachingContext,
     reload: wsReload,
     uid,
+    saveCoachingContext,
   } = useProjectWorkspace();
   const roadmap = useRoadmapProject(projectId);
   const projectBrief = resolveProjectBrief({
@@ -65,6 +72,17 @@ export default function WorkspaceOverview() {
     goal?: string;
     status: "planned" | "in_progress" | "paused" | "completed";
     index: number;
+  } | null>(null);
+  /** 次の一歩シート */
+  const [nextStepOpen, setNextStepOpen] = useState(false);
+  /** 見直し中の中間地点 id */
+  const [reviewWaypointId, setReviewWaypointId] = useState<string | null>(null);
+  /** 達成直後の「中間地点に、まだ向かってる？」 */
+  const [waypointCheck, setWaypointCheck] = useState<{
+    waypointId: string;
+    title: string;
+    completedCount: number;
+    openNextAfter: boolean;
   } | null>(null);
   const selfMember = project?.members.find((m) => m.id === uid);
   const selfName = selfMember?.name?.trim() || tx("あなた", "You");
@@ -122,6 +140,36 @@ export default function WorkspaceOverview() {
   const activeWaypointId = useMemo(
     () => firstOpenWaypoint(waypointPhases)?.id ?? null,
     [waypointPhases],
+  );
+
+  const waypointIdSet = useMemo(() => new Set(waypointPhases.map((p) => p.id)), [waypointPhases]);
+
+  /** 中間地点を除く本線の達成数（「2ステップごと」の数え方） */
+  const completedMainStepCount = useMemo(
+    () =>
+      sortedPhases.filter(
+        (p) => !p.sideOf && !waypointIdSet.has(p.id) && isPhaseCompleted(p.status),
+      ).length,
+    [sortedPhases, waypointIdSet],
+  );
+
+  const activeWaypoint = useMemo(() => firstOpenWaypoint(waypointPhases), [waypointPhases]);
+  const reviewWaypoint = reviewWaypointId
+    ? waypointPhases.find((p) => p.id === reviewWaypointId) ?? null
+    : null;
+
+  const nextStepContext = useMemo(
+    () => ({
+      projectName: project?.name ?? "",
+      dreamStatement: projectGoal,
+      doneSteps: sortedPhases
+        .filter((p) => !p.sideOf && !waypointIdSet.has(p.id) && isPhaseCompleted(p.status))
+        .slice(-5)
+        .map((p) => p.title),
+      openSteps: nearPhases.filter((p) => !isPhaseCompleted(p.status)).map((p) => p.title),
+      userSituation: resolveUserSituation(coachingContext),
+    }),
+    [coachingContext, nearPhases, project?.name, projectGoal, sortedPhases, waypointIdSet],
   );
 
   const openNearSlots = useMemo(
@@ -257,13 +305,12 @@ export default function WorkspaceOverview() {
             onGoalClick={() => setGoalDetailOpen(true)}
             onBottomGoalVisibilityChange={onBottomGoalVisibilityChange}
             activeWaypointId={activeWaypointId}
+            onAddNextStep={
+              canEdit && roadmap.canEdit ? () => setNextStepOpen(true) : undefined
+            }
+            nextStepSlotsLeft={openNearSlots}
+            addNextStepDisabled={createBusy}
             onSelectWaypoint={(waypoint, index) => {
-              const isActive = waypoint.id === activeWaypointId && waypoint.status !== "completed";
-              if (isActive && roadmap.canEdit) {
-                setAchieveError("");
-                setAchievePhaseId(waypoint.id);
-                return;
-              }
               setPeekWaypoint({
                 id: waypoint.id,
                 title: waypoint.title,
@@ -374,7 +421,136 @@ export default function WorkspaceOverview() {
           title={peekWaypoint?.title ?? ""}
           goal={peekWaypoint?.goal}
           status={peekWaypoint?.status ?? "planned"}
+          isActive={Boolean(peekWaypoint && peekWaypoint.id === activeWaypointId)}
+          history={(coachingContext.waypointHistory ?? [])
+            .filter((h) => h.waypointId === peekWaypoint?.id)
+            .map((h) => h.title)}
           onClose={() => setPeekWaypoint(null)}
+          onAchieve={
+            roadmap.canEdit && peekWaypoint
+              ? () => {
+                  const id = peekWaypoint.id;
+                  setPeekWaypoint(null);
+                  setAchieveError("");
+                  setAchievePhaseId(id);
+                }
+              : undefined
+          }
+          onReview={
+            canEdit && roadmap.canEdit && peekWaypoint
+              ? () => {
+                  const id = peekWaypoint.id;
+                  setPeekWaypoint(null);
+                  setReviewWaypointId(id);
+                }
+              : undefined
+          }
+        />
+
+        <RoadmapNextStepSheet
+          open={nextStepOpen}
+          waypointTitle={activeWaypoint?.title}
+          context={nextStepContext}
+          onClose={() => setNextStepOpen(false)}
+          onReviewWaypoint={
+            activeWaypoint && canEdit && roadmap.canEdit
+              ? () => {
+                  setNextStepOpen(false);
+                  setReviewWaypointId(activeWaypoint.id);
+                }
+              : undefined
+          }
+          onSubmit={async (title) => {
+            if (openNearSlots <= 0) {
+              throw new Error(
+                tx(
+                  "いまのステップが2つあります。どちらかが終わってから決めよう",
+                  "You already have 2 open steps",
+                ),
+              );
+            }
+            setCreateBusy(true);
+            try {
+              const start = new Date();
+              const hasOpenNear = nearPhases.some((phase) => phase.status !== "completed");
+              await roadmap.createPhase({
+                title,
+                icon: resolveRoadmapMarkId(undefined, nearPhases.length),
+                startDate: start.toISOString(),
+                endDate: addDays(start, 14).toISOString(),
+                status: hasOpenNear ? "planned" : "in_progress",
+              });
+              await wsReload();
+            } finally {
+              setCreateBusy(false);
+            }
+          }}
+        />
+
+        <RoadmapWaypointReviewSheet
+          open={Boolean(reviewWaypoint)}
+          waypointTitle={reviewWaypoint?.title ?? ""}
+          dreamStatement={projectGoal}
+          onClose={() => setReviewWaypointId(null)}
+          onEditSteps={() => {
+            setReviewWaypointId(null);
+            router.push(roadmapEditHref);
+          }}
+          onRewrite={async (title) => {
+            if (!reviewWaypoint) return;
+            const previous = reviewWaypoint.title.trim();
+            await roadmap.updatePhase(reviewWaypoint.id, { title });
+            if (previous) {
+              await saveCoachingContext({
+                waypointHistory: [
+                  { waypointId: reviewWaypoint.id, title: previous, replacedAt: new Date().toISOString() },
+                  ...(coachingContext.waypointHistory ?? []),
+                ],
+              });
+            }
+            await wsReload();
+          }}
+          onInsertBefore={async (title) => {
+            if (!reviewWaypoint) return;
+            const currentIds = resolveWaypointIdsForPersist(
+              sortedPhases,
+              coachingContext.roadmapWaypointIds,
+            );
+            const start = new Date();
+            const newId = await roadmap.createPhase({
+              title,
+              startDate: start.toISOString(),
+              endDate: addDays(start, 28).toISOString(),
+              status: "planned",
+            });
+            if (!newId) throw new Error(tx("目印を追加できませんでした", "Could not add the waypoint"));
+            const at = currentIds.indexOf(reviewWaypoint.id);
+            const nextIds =
+              at >= 0
+                ? [...currentIds.slice(0, at), newId, ...currentIds.slice(at)]
+                : [newId, ...currentIds];
+            await saveCoachingContext({ roadmapWaypointIds: nextIds });
+            await wsReload();
+          }}
+        />
+
+        <RoadmapWaypointCheckDialog
+          open={Boolean(waypointCheck)}
+          waypointTitle={waypointCheck?.title ?? ""}
+          onKeep={() => {
+            const check = waypointCheck;
+            setWaypointCheck(null);
+            if (!check) return;
+            void saveCoachingContext({ waypointCheckAtCompleted: check.completedCount }).catch(() => undefined);
+            if (check.openNextAfter) setNextStepOpen(true);
+          }}
+          onReview={() => {
+            const check = waypointCheck;
+            setWaypointCheck(null);
+            if (!check) return;
+            void saveCoachingContext({ waypointCheckAtCompleted: check.completedCount }).catch(() => undefined);
+            setReviewWaypointId(check.waypointId);
+          }}
         />
 
         <RoadmapAchieveConfirmDialog
@@ -414,14 +590,24 @@ export default function WorkspaceOverview() {
               setAchievePhaseId(null);
               setExpandedIds((prev) => prev.filter((id) => id !== achievePhase.id));
 
-              /** 近視野を達成したら、枠が空くので次の到達状態を立てられる */
+              /** 近視野を達成したら、枠が空くので次の一歩を決められる */
               if (achievedWasNear && canEdit) {
                 const remainingOpen = nearPhases.filter(
                   (phase) => phase.id !== achievePhase.id && phase.status !== "completed",
                 ).length;
-                if (remainingOpen < 2) {
-                  setCreateSheetMode("next");
-                  setCreateSheetOpen(true);
+                const openNextAfter = remainingOpen < 2;
+                const completedCount = completedMainStepCount + 1;
+                const lastCheck = coachingContext.waypointCheckAtCompleted ?? 0;
+                /** 2ステップごとに「中間地点に、まだ向かってる？」を1問だけ */
+                if (activeWaypoint && completedCount - lastCheck >= 2) {
+                  setWaypointCheck({
+                    waypointId: activeWaypoint.id,
+                    title: activeWaypoint.title,
+                    completedCount,
+                    openNextAfter,
+                  });
+                } else if (openNextAfter) {
+                  setNextStepOpen(true);
                 }
               }
             } catch (e) {

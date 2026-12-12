@@ -27,13 +27,13 @@ export function ProjectGoalBanner({
   const name = projectName.trim() || tx("プロジェクト", "Project");
   const goalText = goal.trim();
   const isEmpty = !goalText;
-  const eyebrow = tx(`「${name}」のゴール`, `Goal of “${name}”`);
+  const eyebrow = tx(`「${name}」で叶えたいこと`, `What “${name}” wants to make happen`);
   const placeholder =
     emptyHint?.trim() ||
-    tx("タップしてゴールを書く", "Tap to write your goal");
+    tx("タップして叶えたいことを書く", "Tap to write what you want to make happen");
   const openLabel = isEmpty
-    ? tx("ゴールを書く", "Write goal")
-    : tx("ゴールときっかけを開く", "Open goal and motivation");
+    ? tx("叶えたいことを書く", "Write what you want to make happen")
+    : tx("叶えたいこととそのきっかけを開く", "Open what you want to make happen and why");
 
   // 空バナーは CTA（onClick）専用。閲覧用の空表示は出さない。
   if (isEmpty && !onClick) return null;

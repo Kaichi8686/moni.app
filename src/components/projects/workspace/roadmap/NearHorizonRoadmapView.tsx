@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Flag, MapPin } from "lucide-react";
-import { RoadmapFogSegment } from "@/components/projects/workspace/roadmap/RoadmapFogSegment";
+import { RoadmapTrailSegment } from "@/components/projects/workspace/roadmap/RoadmapTrailSegment";
 import {
   RoadmapStepList,
   type RoadmapStepListItem,
@@ -39,6 +39,11 @@ type Props = {
   activeWaypointId?: string | null;
   /** 中間地点タップ（active / peek の振り分けは親） */
   onSelectWaypoint?: (waypoint: NearHorizonWaypointItem, index: number) => void;
+  /** 指定すると、道の下に「次の一歩を決める」を出す */
+  onAddNextStep?: () => void;
+  /** 未完了の近視野があと何枠空いているか */
+  nextStepSlotsLeft?: number;
+  addNextStepDisabled?: boolean;
 };
 
 function WaypointBeacon({
@@ -86,7 +91,7 @@ function WaypointBeacon({
             {done
               ? tx("タップして概要を見る", "Tap to view overview")
               : isActive
-                ? tx("タップして達成する", "Tap to mark achieved")
+                ? tx("タップして開く", "Tap to open")
                 : tx("タップして概要を見る", "Tap to view overview")}
           </p>
         ) : null}
@@ -108,11 +113,7 @@ function WaypointBeacon({
         type="button"
         onClick={() => onSelect?.(waypoint, index)}
         className={`${surface} w-full text-left`}
-        aria-label={
-          isActive && !done
-            ? tx(`中間地点「${waypoint.title}」を達成する`, `Achieve waypoint “${waypoint.title}”`)
-            : tx(`中間地点「${waypoint.title}」の概要`, `Overview of waypoint “${waypoint.title}”`)
-        }
+        aria-label={tx(`中間地点「${waypoint.title}」を開く`, `Open waypoint “${waypoint.title}”`)}
       >
         {body}
       </button>
@@ -123,7 +124,7 @@ function WaypointBeacon({
 }
 
 /**
- * 近視野2ステップ + 霧 + 中間地点(B) + 霧 + 下ゴール。
+ * 近視野2ステップ + 歩いた跡の道 + 中間地点 + 道 + 叶えたいこと。
  * 上ゴールの表示制御は親が onBottomGoalVisibilityChange で行う。
  */
 export function NearHorizonRoadmapView({
@@ -143,6 +144,9 @@ export function NearHorizonRoadmapView({
   onBottomGoalVisibilityChange,
   activeWaypointId = null,
   onSelectWaypoint,
+  onAddNextStep,
+  nextStepSlotsLeft = 0,
+  addNextStepDisabled = false,
 }: Props) {
   const { tx } = useI18n();
   const bottomGoalRef = useRef<HTMLDivElement>(null);
@@ -167,15 +171,37 @@ export function NearHorizonRoadmapView({
     };
   }, [goalText, onBottomGoalVisibilityChange]);
 
-  const showFogAfterNear = nearSteps.length > 0 || waypoints.length > 0 || Boolean(goalText);
-  const fogBlocks = useMemo(() => {
+  const showTrailAfterNear = nearSteps.length > 0 || waypoints.length > 0 || Boolean(goalText);
+  const mainTrail = (key: string) => (
+    <RoadmapTrailSegment
+      key={key}
+      variant="main"
+      slotsLeft={nextStepSlotsLeft}
+      /** ステップが空のときは上の「最初の到達状態を追加」に任せる */
+      onAddNext={nearSteps.length > 0 ? onAddNextStep : undefined}
+      addDisabled={addNextStepDisabled}
+    />
+  );
+
+  const trailBlocks = useMemo(() => {
     const blocks: ReactNode[] = [];
-    if (waypoints.length === 0 && goalText) {
-      blocks.push(<RoadmapFogSegment key="gap-to-goal" />);
+    if (waypoints.length === 0) {
+      blocks.push(mainTrail("trail-to-goal"));
       return blocks;
     }
+    /** 最初の未完了の中間地点の手前が「いま歩いている道」 */
+    const activeIndex = Math.max(
+      0,
+      waypoints.findIndex((wp) => wp.status !== "completed"),
+    );
     waypoints.forEach((wp, index) => {
-      blocks.push(<RoadmapFogSegment key={`gap-before-${wp.id}-${index}`} />);
+      blocks.push(
+        index === activeIndex ? (
+          mainTrail(`trail-before-${wp.id}-${index}`)
+        ) : (
+          <RoadmapTrailSegment key={`trail-before-${wp.id}-${index}`} variant="compact" />
+        ),
+      );
       blocks.push(
         <WaypointBeacon
           key={wp.id}
@@ -187,10 +213,21 @@ export function NearHorizonRoadmapView({
       );
     });
     if (goalText) {
-      blocks.push(<RoadmapFogSegment key="gap-before-goal" />);
+      blocks.push(<RoadmapTrailSegment key="trail-before-goal" variant="compact" />);
     }
     return blocks;
-  }, [activeWaypointId, goalText, onSelectWaypoint, waypoints]);
+    // mainTrail は下の依存値だけで決まる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeWaypointId,
+    addNextStepDisabled,
+    goalText,
+    nearSteps.length,
+    nextStepSlotsLeft,
+    onAddNextStep,
+    onSelectWaypoint,
+    waypoints,
+  ]);
 
   return (
     <div className="space-y-3">
@@ -211,13 +248,13 @@ export function NearHorizonRoadmapView({
         />
       </div>
 
-      {showFogAfterNear && (waypoints.length > 0 || goalText) ? (
+      {showTrailAfterNear && (waypoints.length > 0 || goalText || onAddNextStep) ? (
         <div className="space-y-3 pt-1">
-          {fogBlocks}
+          {trailBlocks}
           {goalText ? (
             <div ref={bottomGoalRef} className="pt-1">
               <p className="mb-2 text-[11px] font-semibold tracking-wide text-orange-500/80">
-                {tx("最終ゴール", "Final goal")}
+                {tx("叶えたいこと", "What you want to make happen")}
               </p>
               <ProjectGoalBanner
                 projectName={projectName}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Flag, MapPin, X } from "lucide-react";
+import { Flag, History, MapPin, RefreshCw, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { PhaseStatus } from "@/lib/roadmap/types";
 
@@ -12,9 +12,17 @@ type Props = {
   goal?: string;
   status: PhaseStatus;
   onClose: () => void;
+  /** いま向かっている中間地点か */
+  isActive?: boolean;
+  /** 書き直す前の文（新しい順） */
+  history?: string[];
+  /** 指定があるとき「見直す」を出す（未達成のみ） */
+  onReview?: () => void;
+  /** 指定があるとき「達成する」を出す（いま向かっている中間地点のみ） */
+  onAchieve?: () => void;
 };
 
-/** いま取り組んでいない中間地点の概要。下からスライド。 */
+/** 中間地点を開いたときのシート。概要・前の目印・見直す・達成する。 */
 export function RoadmapWaypointPeekSheet({
   open,
   index,
@@ -22,6 +30,10 @@ export function RoadmapWaypointPeekSheet({
   goal,
   status,
   onClose,
+  isActive = false,
+  history = [],
+  onReview,
+  onAchieve,
 }: Props) {
   const { tx } = useI18n();
   const [visible, setVisible] = useState(false);
@@ -78,7 +90,9 @@ export function RoadmapWaypointPeekSheet({
               {tx(`中間地点 ${index + 1}`, `Waypoint ${index + 1}`)}
             </p>
             <h2 id="roadmap-waypoint-peek-title" className="mt-0.5 text-sm font-bold text-zinc-900">
-              {tx("中間地点の概要", "Waypoint overview")}
+              {isActive && !done
+                ? tx("いま向かっている中間地点", "The waypoint you’re heading to")
+                : tx("中間地点の概要", "Waypoint overview")}
             </h2>
           </div>
           <button
@@ -105,7 +119,9 @@ export function RoadmapWaypointPeekSheet({
               <p className="mt-1 text-[12px] font-medium text-zinc-500">
                 {done
                   ? tx("達成済み", "Completed")
-                  : tx("まだ先の到達状態", "A later arrival state")}
+                  : isActive
+                    ? tx("いま向かっている到達状態", "Where you’re heading now")
+                    : tx("まだ先の到達状態", "A later arrival state")}
               </p>
             </div>
           </div>
@@ -123,21 +139,61 @@ export function RoadmapWaypointPeekSheet({
             )}
           </div>
 
+          {history.length > 0 ? (
+            <div>
+              <p className="inline-flex items-center gap-1 text-[11px] font-bold text-zinc-400">
+                <History className="h-3.5 w-3.5" aria-hidden />
+                {tx("前の目印", "Earlier waypoints")}
+              </p>
+              <ul className="mt-1">
+                {history.map((h, i) => (
+                  <li key={`${h}-${i}`} className="border-b border-zinc-100 py-2 text-[13px] leading-relaxed text-zinc-500 last:border-b-0">
+                    {h}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           <p className="text-[13px] leading-relaxed text-zinc-500">
             {done
               ? tx("この中間地点はすでに通過しています。", "You’ve already passed this waypoint.")
-              : tx(
-                  "いまは手前の到達状態に集中。ここへ来たときにもう一度開けます。",
-                  "Focus on the nearer state for now. You can open this again when you get here.",
-                )}
+              : isActive
+                ? tx(
+                    "進めてみて違うと感じたら、いつでも見直せます。",
+                    "If it stops feeling right as you go, you can review it anytime.",
+                  )
+                : tx(
+                    "いまは手前の到達状態に集中。ここへ来たときにもう一度開けます。",
+                    "Focus on the nearer state for now. You can open this again when you get here.",
+                  )}
           </p>
         </div>
 
-        <div className="border-t border-zinc-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="space-y-2 border-t border-zinc-100 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {!done && isActive && onAchieve ? (
+            <button
+              type="button"
+              onClick={onAchieve}
+              className="min-h-[44px] w-full rounded-xl bg-orange-500 text-sm font-semibold text-white transition hover:bg-orange-600 active:scale-[0.98] active:brightness-[0.85]"
+            >
+              {tx("この中間地点を達成する", "Mark this waypoint achieved")}
+            </button>
+          ) : null}
+          {!done && onReview ? (
+            <button
+              type="button"
+              onClick={onReview}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 text-sm font-semibold text-orange-700 transition hover:bg-orange-50 active:scale-[0.98] active:brightness-[0.85]"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden />
+              {tx("見直す", "Review")}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] w-full rounded-xl bg-zinc-900 text-sm font-semibold text-white"
+            className="min-h-[44px] w-full rounded-xl bg-zinc-100 text-sm font-semibold text-zinc-700"
           >
             {tx("とじる", "Close")}
           </button>
