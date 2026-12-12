@@ -124,7 +124,7 @@ function WaypointBeacon({
 }
 
 /**
- * 近視野2ステップ + 歩いた跡の道 + 中間地点 + 道 + 叶えたいこと。
+ * 近視野2ステップ + 歩いた跡の道 + 中間地点 + 道 + ゴール。
  * 上ゴールの表示制御は親が onBottomGoalVisibilityChange で行う。
  */
 export function NearHorizonRoadmapView({
@@ -254,7 +254,7 @@ export function NearHorizonRoadmapView({
           {goalText ? (
             <div ref={bottomGoalRef} className="pt-1">
               <p className="mb-2 text-[11px] font-semibold tracking-wide text-orange-500/80">
-                {tx("叶えたいこと", "What you want to make happen")}
+                {tx("ゴール", "Goal")}
               </p>
               <ProjectGoalBanner
                 projectName={projectName}

@@ -50,7 +50,7 @@ export function ProjectBriefComposer({
   const [exiting, setExiting] = useState(false);
 
   const name = projectName.trim() || tx("プロジェクト", "Project");
-  const title = tx(`「${name}」のゴール`, `Goal of “${name}”`);
+  const title = tx(`「${name}」の影響とゴール`, `Impact and goal of “${name}”`);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -109,24 +109,24 @@ export function ProjectBriefComposer({
         <div className="mx-auto flex w-full min-w-0 max-w-lg flex-col gap-5">
           <p className="text-[13px] leading-relaxed text-zinc-600">
             {tx(
-              "なぜ始めたかと、目指すゴールを書いておきましょう。ロードマップの土台になります。",
-              "Write why you started and the goal you’re aiming for. It becomes the base for your roadmap.",
+              "社会にどのような影響を与えたいかと、目指すゴールを書いておきましょう。ロードマップの土台になります。",
+              "Write the impact you want to have on society and the goal you’re aiming for. It becomes the base for your roadmap.",
             )}
           </p>
 
           <label className="block">
             <span className="text-[12px] font-semibold text-zinc-700">
               {tx(
-                "どのようなことを解決したくてこのプロジェクトを思いついたか",
-                "What problem made you think of this project?",
+                "社会にどのような影響を与えたいですか？",
+                "What impact do you want to have on society?",
               )}
             </span>
             <textarea
               className="mt-1.5 min-h-[7rem] w-full resize-y rounded-2xl border border-orange-200/80 bg-white px-3.5 py-3 text-base text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-300 focus:ring-2 focus:ring-orange-100"
               rows={4}
               placeholder={tx(
-                "例: 学校の行事告知がバラバラで、みんな見逃しがちだった",
-                "e.g. Event notices were scattered and people kept missing them",
+                "例: 学校の行事を、だれも見逃さずに参加できる学校にしたい",
+                "e.g. Make school events something nobody misses",
               )}
               value={problemMotivation}
               onChange={(e) =>
@@ -191,8 +191,8 @@ export function ProjectBriefComposer({
             </h3>
             <p className="mt-2 text-sm text-[#5f6368]">
               {tx(
-                "戻ると、ゴールときっかけの下書きは捨てられます。この操作は取り消せません。",
-                "Going back discards your goal and motivation draft. This can’t be undone.",
+                "戻ると、社会に与えたい影響とゴールの下書きは捨てられます。この操作は取り消せません。",
+                "Going back discards your impact and goal draft. This can’t be undone.",
               )}
             </p>
             <div className="mx-auto mt-6 flex w-full max-w-[220px] flex-col items-stretch gap-3">

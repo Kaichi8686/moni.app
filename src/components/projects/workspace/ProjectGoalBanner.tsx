@@ -10,6 +10,10 @@ type Props = {
   emptyHint?: string;
   className?: string;
   onClick?: () => void;
+  /** goal: ゴール（既定）/ why: 社会に与えたい影響（Why）。表示する文章は goal に渡す */
+  variant?: "goal" | "why";
+  /** 上の小さな見出しを上書き（初期設定の入口など） */
+  eyebrow?: string;
 };
 
 /**
@@ -22,18 +26,29 @@ export function ProjectGoalBanner({
   emptyHint,
   className = "",
   onClick,
+  variant = "goal",
+  eyebrow: eyebrowOverride,
 }: Props) {
   const { tx } = useI18n();
   const name = projectName.trim() || tx("プロジェクト", "Project");
   const goalText = goal.trim();
   const isEmpty = !goalText;
-  const eyebrow = tx(`「${name}」で叶えたいこと`, `What “${name}” wants to make happen`);
+  const isWhy = variant === "why";
+  const eyebrow =
+    eyebrowOverride?.trim() ||
+    (isWhy
+      ? tx(`「${name}」で社会に与えたい影響`, `The impact “${name}” aims to have on society`)
+      : tx(`「${name}」のゴール`, `Goal of “${name}”`));
   const placeholder =
     emptyHint?.trim() ||
-    tx("タップして叶えたいことを書く", "Tap to write what you want to make happen");
+    (isWhy
+      ? tx("タップして、社会に与えたい影響を書く", "Tap to write the impact you want to have")
+      : tx("タップしてゴールを書く", "Tap to write your goal"));
   const openLabel = isEmpty
-    ? tx("叶えたいことを書く", "Write what you want to make happen")
-    : tx("叶えたいこととそのきっかけを開く", "Open what you want to make happen and why");
+    ? isWhy
+      ? tx("社会に与えたい影響を書く", "Write the impact you want to have")
+      : tx("ゴールを書く", "Write goal")
+    : tx("影響とゴールを開く", "Open the impact and goal");
 
   // 空バナーは CTA（onClick）専用。閲覧用の空表示は出さない。
   if (isEmpty && !onClick) return null;

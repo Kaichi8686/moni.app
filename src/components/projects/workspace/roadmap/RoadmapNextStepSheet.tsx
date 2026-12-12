@@ -10,7 +10,10 @@ type ChatTurn = { role: "user" | "ai"; text: string };
 
 export type NextStepContext = {
   projectName: string;
-  dreamStatement: string;
+  /** ゴール */
+  goal: string;
+  /** 社会にどのような影響を与えたいか（Why） */
+  impact: string;
   doneSteps: string[];
   openSteps: string[];
   userSituation?: string;
@@ -54,7 +57,8 @@ export function RoadmapNextStepSheet({
   const payloadBase = useCallback(
     () => ({
       projectName: context.projectName,
-      dreamStatement: context.dreamStatement,
+      goal: context.goal,
+      impact: context.impact,
       waypoint: waypointTitle ?? "",
       doneSteps: context.doneSteps,
       openSteps: context.openSteps,

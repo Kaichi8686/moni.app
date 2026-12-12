@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PenLine, Plus } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
@@ -65,7 +65,6 @@ export default function WorkspaceOverview() {
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [createSheetMode, setCreateSheetMode] = useState<"default" | "next">("default");
   const [createBusy, setCreateBusy] = useState(false);
-  const [bottomGoalVisible, setBottomGoalVisible] = useState(false);
   const [peekWaypoint, setPeekWaypoint] = useState<{
     id: string;
     title: string;
@@ -86,9 +85,8 @@ export default function WorkspaceOverview() {
   } | null>(null);
   const selfMember = project?.members.find((m) => m.id === uid);
   const selfName = selfMember?.name?.trim() || tx("あなた", "You");
-  const onBottomGoalVisibilityChange = useCallback((visible: boolean) => {
-    setBottomGoalVisible(visible);
-  }, []);
+  /** 社会に与えたい影響（Why）とゴールの両方が入るまで、ステップは決めない */
+  const briefReady = Boolean(problemMotivation && projectGoal);
 
   /**
    * 「すべて見る」地図ページと同じ project_phases を使う。
@@ -161,7 +159,8 @@ export default function WorkspaceOverview() {
   const nextStepContext = useMemo(
     () => ({
       projectName: project?.name ?? "",
-      dreamStatement: projectGoal,
+      goal: projectGoal,
+      impact: problemMotivation,
       doneSteps: sortedPhases
         .filter((p) => !p.sideOf && !waypointIdSet.has(p.id) && isPhaseCompleted(p.status))
         .slice(-5)
@@ -169,7 +168,15 @@ export default function WorkspaceOverview() {
       openSteps: nearPhases.filter((p) => !isPhaseCompleted(p.status)).map((p) => p.title),
       userSituation: resolveUserSituation(coachingContext),
     }),
-    [coachingContext, nearPhases, project?.name, projectGoal, sortedPhases, waypointIdSet],
+    [
+      coachingContext,
+      nearPhases,
+      problemMotivation,
+      project?.name,
+      projectGoal,
+      sortedPhases,
+      waypointIdSet,
+    ],
   );
 
   const openNearSlots = useMemo(
@@ -277,11 +284,12 @@ export default function WorkspaceOverview() {
           <div className="mb-4">
             <ProjectBriefSection />
           </div>
-          {project && projectGoal && !bottomGoalVisible ? (
+          {project && problemMotivation ? (
             <StickyBelowWorkspaceHeader>
               <ProjectGoalBanner
+                variant="why"
                 projectName={project.name}
-                goal={projectGoal}
+                goal={problemMotivation}
                 onClick={() => setGoalDetailOpen(true)}
               />
             </StickyBelowWorkspaceHeader>
@@ -303,10 +311,9 @@ export default function WorkspaceOverview() {
             projectName={project.name}
             projectGoal={projectGoal}
             onGoalClick={() => setGoalDetailOpen(true)}
-            onBottomGoalVisibilityChange={onBottomGoalVisibilityChange}
             activeWaypointId={activeWaypointId}
             onAddNextStep={
-              canEdit && roadmap.canEdit ? () => setNextStepOpen(true) : undefined
+              canEdit && roadmap.canEdit && briefReady ? () => setNextStepOpen(true) : undefined
             }
             nextStepSlotsLeft={openNearSlots}
             addNextStepDisabled={createBusy}
@@ -347,6 +354,11 @@ export default function WorkspaceOverview() {
                 disabled={!canEdit || !roadmap.canEdit || createBusy}
                 onClick={() => {
                   if (!canEdit || !roadmap.canEdit) return;
+                  if (!briefReady) {
+                    /** まず社会に与えたい影響とゴールを決める（概要の入力画面を開く） */
+                    window.dispatchEvent(new Event("moni:edit-project-brief"));
+                    return;
+                  }
                   setCreateSheetMode("default");
                   setCreateSheetOpen(true);
                 }}
@@ -356,13 +368,20 @@ export default function WorkspaceOverview() {
                   <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
                 </span>
                 <span className="text-sm font-semibold text-zinc-800">
-                  {tx("最初の到達状態を追加", "Add the first arrival state")}
+                  {briefReady
+                    ? tx("最初の到達状態を追加", "Add the first arrival state")
+                    : tx("まず、影響とゴールを決めよう", "First, set your impact and goal")}
                 </span>
                 <span className="max-w-xs text-[13px] text-zinc-500">
-                  {tx(
-                    "まずは最初の1〜2個だけ。「〜な状態」で書きましょう。",
-                    "Start with just 1–2. Write them as arrival states.",
-                  )}
+                  {briefReady
+                    ? tx(
+                        "まずは最初の1〜2個だけ。「〜な状態」で書きましょう。",
+                        "Start with just 1–2. Write them as arrival states.",
+                      )
+                    : tx(
+                        "社会にどのような影響を与えたいかと、ゴールを決めると、最初の一歩を考えられます。",
+                        "Once you set the impact you want to have and your goal, you can plan your first step.",
+                      )}
                 </span>
               </button>
             }
@@ -490,7 +509,7 @@ export default function WorkspaceOverview() {
         <RoadmapWaypointReviewSheet
           open={Boolean(reviewWaypoint)}
           waypointTitle={reviewWaypoint?.title ?? ""}
-          dreamStatement={projectGoal}
+          goal={projectGoal}
           onClose={() => setReviewWaypointId(null)}
           onEditSteps={() => {
             setReviewWaypointId(null);

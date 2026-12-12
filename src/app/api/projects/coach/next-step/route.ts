@@ -15,8 +15,10 @@ type ChatTurn = { role: "user" | "ai"; text: string };
 type Body = {
   mode?: "candidates" | "reply";
   projectName?: string;
-  /** 叶えたいこと */
-  dreamStatement?: string;
+  /** ゴール */
+  goal?: string;
+  /** 社会にどのような影響を与えたいか（Why） */
+  impact?: string;
   /** いま向かっている中間地点 */
   waypoint?: string;
   doneSteps?: string[];
@@ -104,14 +106,16 @@ export async function POST(req: Request) {
     const body = (await req.json()) as Body;
     const mode = body.mode === "reply" ? "reply" : "candidates";
     const name = clean(body.projectName, 120);
-    const dream = clean(body.dreamStatement, 400);
+    const goal = clean(body.goal, 400);
+    const impact = clean(body.impact, 400);
     const waypoint = clean(body.waypoint, 300);
     const doneSteps = cleanList(body.doneSteps, 8, 200);
     const openSteps = cleanList(body.openSteps, 4, 200);
     const userSituation = parseUserSituation(body.userSituation);
 
     const context = `プロジェクト: ${name || "（なし）"}
-叶えたいこと: ${dream || "（なし）"}
+社会に与えたい影響（なぜやるのか）: ${impact || "（なし）"}
+ゴール: ${goal || "（なし）"}
 いま向かっている中間地点: ${waypoint || "（まだない）"}
 終わったステップ: ${doneSteps.length ? doneSteps.map((s) => `・${s}`).join("\n") : "（なし）"}
 いまのステップ: ${openSteps.length ? openSteps.map((s) => `・${s}`).join("\n") : "（なし）"}`;

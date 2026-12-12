@@ -7,8 +7,8 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 type Props = {
   open: boolean;
   waypointTitle: string;
-  /** 叶えたいこと（中間地点がそこから外れないよう上に出す） */
-  dreamStatement?: string;
+  /** ゴール（中間地点がそこから外れないよう上に出す） */
+  goal?: string;
   onClose: () => void;
   /** 書き直す（前の文は親が履歴に残す） */
   onRewrite: (title: string) => Promise<void>;
@@ -24,7 +24,7 @@ type Mode = "rewrite" | "before";
 export function RoadmapWaypointReviewSheet({
   open,
   waypointTitle,
-  dreamStatement,
+  goal,
   onClose,
   onRewrite,
   onInsertBefore,
@@ -92,7 +92,7 @@ export function RoadmapWaypointReviewSheet({
 
   if (!visible) return null;
 
-  const dream = (dreamStatement ?? "").trim();
+  const goalText = (goal ?? "").trim();
 
   return (
     <div
@@ -136,15 +136,15 @@ export function RoadmapWaypointReviewSheet({
         {stage === "edit" ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3">
-              {dream ? (
+              {goalText ? (
                 <div className="border-b border-zinc-100 pb-3">
-                  <p className="text-[11px] font-semibold text-orange-600">{tx("叶えたいこと", "What you want to make happen")}</p>
-                  <p className="mt-0.5 text-[14px] leading-relaxed text-zinc-800">{dream}</p>
+                  <p className="text-[11px] font-semibold text-orange-600">{tx("ゴール", "Goal")}</p>
+                  <p className="mt-0.5 text-[14px] leading-relaxed text-zinc-800">{goalText}</p>
                 </div>
               ) : null}
 
               <p className="mt-3 text-[16px] font-semibold leading-snug text-zinc-950">
-                {tx("進めてみて、どうなっていたら近づいたと言えそう？", "Having tried it, what would show you’re getting closer?")}
+                {tx("ゴールに近づいたと言えるのは、どうなっている時？", "What would show you’re getting closer to the goal?")}
               </p>
 
               <div className="mt-3 flex rounded-full bg-zinc-100 p-[3px]" role="tablist">

@@ -723,8 +723,8 @@ export function RoadmapMapEditor() {
                     if (e instanceof Error && e.message === "BRIEF_INCOMPLETE") {
                       throw new Error(
                         tx(
-                          "きっかけとゴールの両方を入力してください。",
-                          "Please fill in both the motivation and the goal.",
+                          "社会に与えたい影響とゴールの両方を入力してください。",
+                          "Please fill in both the impact you want to have and the goal.",
                         ),
                       );
                     }

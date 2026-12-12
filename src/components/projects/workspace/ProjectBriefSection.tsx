@@ -254,8 +254,8 @@ export function ProjectBriefSection() {
     if (!trimmedMotivation || !trimmedGoal) {
       setError(
         tx(
-          "きっかけとゴールの両方を入力してください。",
-          "Please fill in both the motivation and the goal.",
+          "社会に与えたい影響とゴールの両方を入力してください。",
+          "Please fill in both the impact you want to have and the goal.",
         ),
       );
       return;
@@ -280,8 +280,8 @@ export function ProjectBriefSection() {
       if (e instanceof Error && e.message === "BRIEF_INCOMPLETE") {
         setError(
           tx(
-            "きっかけとゴールの両方を入力してください。",
-            "Please fill in both the motivation and the goal.",
+            "社会に与えたい影響とゴールの両方を入力してください。",
+            "Please fill in both the impact you want to have and the goal.",
           ),
         );
       } else {
@@ -303,7 +303,11 @@ export function ProjectBriefSection() {
           <ProjectGoalBanner
             projectName={project.name}
             goal=""
-            emptyHint={tx("タップしてゴールを書く", "Tap to write your goal")}
+            eyebrow={tx(`「${project.name}」を始めよう`, `Let’s start “${project.name}”`)}
+            emptyHint={tx(
+              "社会に与えたい影響と、ゴールを決める",
+              "Set the impact you want to have, and your goal",
+            )}
             onClick={openComposerWithVeil}
           />
         </section>
