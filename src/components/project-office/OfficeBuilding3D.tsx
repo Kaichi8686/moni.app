@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
+import { Warehouse3D } from "@/components/project-office/Warehouse3D";
 import { projectHashIndex } from "@/lib/projects/projectCardVisual";
 
 /** Animal Crossing 風のやわらかい外壁パレット */
@@ -13,14 +14,6 @@ const WALL_PALETTES = [
   { wall: "#f6e2c2", trim: "#b08968", roof: "#8d6e4c", accent: "#89c5a0" },
   { wall: "#e8d5f2", trim: "#8e6aa8", roof: "#5e4472", accent: "#f0a878" },
 ] as const;
-
-const WAREHOUSE = {
-  wall: "#c4b39a",
-  trim: "#7a6a55",
-  roof: "#8a7b68",
-  accent: "#9aa7b2",
-  door: "#6b5b4a",
-};
 
 type Props = {
   expansionLevel: number;
@@ -44,10 +37,9 @@ export function OfficeBuilding3D({
 }: Props) {
   const palette = useMemo(() => {
     if (createPlot) return WALL_PALETTES[0]!;
-    if (expansionLevel <= 0) return WAREHOUSE;
     const idx = projectHashIndex(projectId, WALL_PALETTES.length);
     return WALL_PALETTES[idx] ?? WALL_PALETTES[0]!;
-  }, [createPlot, expansionLevel, projectId]);
+  }, [createPlot, projectId]);
 
   const handlers = {
     onPointerDown,
@@ -78,11 +70,11 @@ export function OfficeBuilding3D({
         </mesh>
         <mesh position={[0, 1.15, 0.25]}>
           <boxGeometry args={[0.55, 0.12, 0.04]} />
-          <meshStandardMaterial color="#ff5c35" />
+          <meshStandardMaterial color="#8A3FFC" />
         </mesh>
         <mesh position={[0, 1.15, 0.25]}>
           <boxGeometry args={[0.12, 0.55, 0.04]} />
-          <meshStandardMaterial color="#ff5c35" />
+          <meshStandardMaterial color="#8A3FFC" />
         </mesh>
       </group>
     );
@@ -91,51 +83,7 @@ export function OfficeBuilding3D({
   if (expansionLevel <= 0) {
     return (
       <group {...handlers}>
-        <GroundPad />
-        {/* 倉庫本体 */}
-        <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
-          <boxGeometry args={[1.8, 1.1, 1.35]} />
-          <meshStandardMaterial color={palette.wall} roughness={0.88} />
-        </mesh>
-        {/* 屋根 */}
-        <mesh position={[0, 1.25, 0]} castShadow rotation={[0, 0, 0]}>
-          <boxGeometry args={[1.95, 0.18, 1.5]} />
-          <meshStandardMaterial color={palette.roof} roughness={0.85} />
-        </mesh>
-        <mesh position={[0, 1.42, 0]} castShadow>
-          <boxGeometry args={[0.2, 0.22, 1.5]} />
-          <meshStandardMaterial color={palette.trim} />
-        </mesh>
-        {/* シャッター */}
-        <mesh position={[0, 0.42, 0.69]} castShadow>
-          <boxGeometry args={[0.85, 0.75, 0.06]} />
-          <meshStandardMaterial color={WAREHOUSE.door} roughness={0.7} metalness={0.15} />
-        </mesh>
-        {[0.15, 0, -0.15, -0.3].map((y, i) => (
-          <mesh key={i} position={[0, 0.55 + y, 0.73]}>
-            <boxGeometry args={[0.82, 0.03, 0.02]} />
-            <meshStandardMaterial color="#5a4b3c" />
-          </mesh>
-        ))}
-        {/* 小さな窓 */}
-        <mesh position={[-0.55, 0.75, 0.69]}>
-          <boxGeometry args={[0.28, 0.28, 0.04]} />
-          <meshStandardMaterial color="#9ec9e8" emissive="#7eb8da" emissiveIntensity={0.15} />
-        </mesh>
-        <mesh position={[0.55, 0.75, 0.69]}>
-          <boxGeometry args={[0.28, 0.28, 0.04]} />
-          <meshStandardMaterial color="#9ec9e8" emissive="#7eb8da" emissiveIntensity={0.15} />
-        </mesh>
-        {/* 木箱 */}
-        <mesh position={[-0.95, 0.18, 0.55]} castShadow>
-          <boxGeometry args={[0.28, 0.28, 0.28]} />
-          <meshStandardMaterial color="#b08968" />
-        </mesh>
-        <mesh position={[0.95, 0.14, 0.4]} castShadow>
-          <boxGeometry args={[0.22, 0.22, 0.22]} />
-          <meshStandardMaterial color="#9a7b55" />
-        </mesh>
-        <Chimney x={0.55} z={-0.2} />
+        <Warehouse3D />
       </group>
     );
   }

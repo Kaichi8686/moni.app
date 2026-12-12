@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { ContactShadows, Html } from "@react-three/drei";
 import { useDrag } from "@use-gesture/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -19,8 +19,11 @@ import { EXPANSION_STAGES } from "@/lib/project-office/constants";
 import { loadLocalOffice, loadProjectOffice } from "@/lib/project-office/store";
 import { supabase } from "@/lib/supabase";
 
-/** Slow yaw so the building façade stays readable. */
-const ACTIVE_SPIN_PER_FRAME = 0.004;
+/** 正面（中の様子）が常に見えるよう、一回転せず左右にゆっくり首を振る */
+const ACTIVE_SWING_RAD = 0.5;
+const ACTIVE_SWING_SPEED = 0.35;
+/** 建物の底と地面の高さ（浮いて見えないよう一致させる） */
+const GROUND_Y = -0.66;
 const CUBE_SPACING = 2.55;
 const ACTIVE_Z = 0.2;
 const INACTIVE_Z = -1.05;
@@ -63,39 +66,36 @@ function ProjectBuildingMesh({
   const tapScale = useRef(1);
   const pressed = useRef(false);
   const openingRef = useRef(false);
+  /** 縦長のスマホ画面でも建物の両端が切れないように縮める */
+  const fit = useThree((s) => Math.min(1, s.size.width / s.size.height / 0.68));
 
   useFrame((state) => {
     const t = state.clock.elapsedTime;
     const g = group.current;
     if (!g) return;
 
-    const bob =
-      0.045 * Math.sin(0.55 * t + phase) +
-      0.02 * Math.sin(0.91 * t + 1.7 * phase);
-    const sway =
-      0.02 * Math.sin(0.37 * t + 2.1 * phase) + 0.01 * Math.sin(0.73 * t + phase);
-
     g.position.x = THREE.MathUtils.lerp(
       g.position.x,
-      CUBE_SPACING * side + (active ? sway : 0.35 * sway),
+      CUBE_SPACING * side,
       0.08,
     );
-    g.position.y = THREE.MathUtils.lerp(g.position.y, bob - 0.55, 0.1);
+    g.position.y = GROUND_Y;
     g.position.z = THREE.MathUtils.lerp(g.position.z, active ? ACTIVE_Z : INACTIVE_Z, 0.08);
 
     if (active) {
-      g.rotation.y += ACTIVE_SPIN_PER_FRAME;
-      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.08, 0.06);
+      const yaw = ACTIVE_SWING_RAD * Math.sin(ACTIVE_SWING_SPEED * t + phase);
+      g.rotation.y = THREE.MathUtils.lerp(g.rotation.y, yaw, 0.05);
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, 0.06);
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, 0.08);
     } else {
       g.rotation.y = THREE.MathUtils.lerp(g.rotation.y, 0.35 * side, 0.08);
-      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, -0.05, 0.06);
+      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, 0, 0.06);
       g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, 0, 0.08);
     }
 
     const pressTarget = pressed.current ? 0.88 : 1;
     tapScale.current += (pressTarget - tapScale.current) * 0.28;
-    const targetScale = (active ? 1 : INACTIVE_SCALE) * tapScale.current;
+    const targetScale = (active ? 1 : INACTIVE_SCALE) * fit * tapScale.current;
     g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, targetScale, 0.18));
   });
 
@@ -126,7 +126,7 @@ function ProjectBuildingMesh({
   }
 
   return (
-    <group ref={group} position={[CUBE_SPACING * side, -0.55, active ? ACTIVE_Z : INACTIVE_Z]}>
+    <group ref={group} position={[CUBE_SPACING * side, GROUND_Y, active ? ACTIVE_Z : INACTIVE_Z]}>
       <OfficeBuilding3D
         expansionLevel={expansionLevel}
         projectId={item.kind === "project" ? item.project.id : "create"}
@@ -139,6 +139,75 @@ function ProjectBuildingMesh({
         onClick={handleClick}
       />
     </group>
+  );
+}
+
+/** 三角模様の芝（どうぶつの森風） */
+function useGrassTexture() {
+  return useMemo(() => {
+    const size = 128;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#8ccb62";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#81c157";
+    for (const [x, y] of [[8, 10], [72, 10], [40, 74], [104, 74]]) {
+      ctx.beginPath();
+      ctx.moveTo(x!, y! + 34);
+      ctx.lineTo(x! + 18, y!);
+      ctx.lineTo(x! + 36, y! + 34);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(11, 11);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }, []);
+}
+
+function Puff({ p, r, c }: { p: [number, number, number]; r: number; c: string }) {
+  return (
+    <mesh position={p}>
+      <sphereGeometry args={[r, 16, 12]} />
+      <meshStandardMaterial color={c} roughness={1} />
+    </mesh>
+  );
+}
+
+function Scenery() {
+  const grass = useGrassTexture();
+  return (
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, GROUND_Y - 0.01, 0]} receiveShadow>
+        <circleGeometry args={[7.5, 64]} />
+        <meshStandardMaterial map={grass} roughness={1} />
+      </mesh>
+      {/* まるい木 */}
+      {[-4.3, -2.2, 1.9, 4.2].map((x, i) => (
+        <group key={x} position={[x, GROUND_Y, -3.4 - (i % 2) * 0.7]}>
+          <mesh position={[0, 0.3, 0]}>
+            <cylinderGeometry args={[0.1, 0.14, 0.6, 10]} />
+            <meshStandardMaterial color="#9a6a3c" />
+          </mesh>
+          <Puff p={[0, 0.9, 0]} r={0.5} c="#5fa84a" />
+          <Puff p={[-0.3, 0.72, 0.12]} r={0.32} c="#6cb553" />
+          <Puff p={[0.3, 0.75, 0.1]} r={0.34} c="#56a044" />
+        </group>
+      ))}
+      {/* 雲 */}
+      {[
+        [-3, 1.9],
+        [2.6, 2.3],
+      ].map(([x, y]) => (
+        <group key={x} position={[x!, y!, -4.5]} scale={[1, 0.6, 0.6]}>
+          <Puff p={[0, 0, 0]} r={0.36} c="#ffffff" />
+          <Puff p={[-0.38, -0.08, 0]} r={0.25} c="#ffffff" />
+          <Puff p={[0.4, -0.07, 0]} r={0.27} c="#ffffff" />
+        </group>
+      ))}
+    </>
   );
 }
 
@@ -183,15 +252,7 @@ function SceneBuildings({
       />
       <directionalLight position={[-4, 3, -2]} intensity={0.35} color="#a8d4ff" />
 
-      {/* 草原の地面 */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.15, 0]} receiveShadow>
-        <circleGeometry args={[7.5, 48]} />
-        <meshStandardMaterial color="#8fbf6a" roughness={1} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.14, 0]} receiveShadow>
-        <ringGeometry args={[2.2, 4.2, 48]} />
-        <meshStandardMaterial color="#7eae5c" roughness={1} />
-      </mesh>
+      <Scenery />
 
       {visible.map(({ item, index, side }) => {
         const level =
@@ -210,8 +271,8 @@ function SceneBuildings({
       })}
 
       <ContactShadows
-        position={[0, -1.14, 0]}
-        opacity={0.28}
+        position={[0, GROUND_Y + 0.005, 0]}
+        opacity={0.3}
         scale={14}
         blur={2.4}
         far={4}

@@ -3,11 +3,14 @@
 import { useMemo } from "react";
 import { Html } from "@react-three/drei";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
+import { WarehouseRoom3D, useWarehouseFloorTexture } from "@/components/project-office/WarehouseRoom3D";
 import { OfficeFurniture3D } from "@/components/project-office/OfficeFurniture3D";
 import { EXPANSION_STAGES } from "@/lib/project-office/constants";
 import { stageForPoints } from "@/lib/project-office/expansion";
+import { furnitureSlot } from "@/lib/project-office/furnitureSlots";
 import type {
   AvatarLook,
+  ExpansionStage,
   OfficePresenceMeta,
   PlacedOfficeItem,
   ProjectOfficeState,
@@ -52,6 +55,7 @@ export function OfficeInteriorScene({
   const wallColor = isWarehouse ? "#cbb89a" : "#f3e3c8";
   const floorColor = isWarehouse ? "#a89070" : "#e7c99a";
   const trimColor = isWarehouse ? "#7a6a55" : "#b08968";
+  const planks = useWarehouseFloorTexture(floorW, floorD);
 
   return (
     <group>
@@ -76,7 +80,12 @@ export function OfficeInteriorScene({
         }}
       >
         <planeGeometry args={[floorW, floorD]} />
-        <meshStandardMaterial color={floorColor} roughness={0.92} />
+        <meshStandardMaterial
+          key={isWarehouse ? "planks" : "plain"}
+          color={isWarehouse && planks ? "#ffffff" : floorColor}
+          map={isWarehouse ? planks : null}
+          roughness={0.92}
+        />
       </mesh>
 
       {/* tile grid hint */}
@@ -99,44 +108,30 @@ export function OfficeInteriorScene({
           })
         : null}
 
-      {/* walls */}
-      <mesh position={[0, 1.1, -floorD / 2]} castShadow receiveShadow>
-        <boxGeometry args={[floorW + 0.2, 2.2, 0.12]} />
-        <meshStandardMaterial color={wallColor} roughness={0.9} />
-      </mesh>
-      <mesh position={[-floorW / 2, 1.1, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.12, 2.2, floorD]} />
-        <meshStandardMaterial color={wallColor} roughness={0.9} />
-      </mesh>
-      <mesh position={[floorW / 2, 1.1, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.12, 2.2, floorD]} />
-        <meshStandardMaterial color={wallColor} roughness={0.9} />
-      </mesh>
-
-      {/* baseboards */}
-      <mesh position={[0, 0.08, -floorD / 2 + 0.08]}>
-        <boxGeometry args={[floorW, 0.16, 0.08]} />
-        <meshStandardMaterial color={trimColor} />
-      </mesh>
-
-      {/* starter desks for warehouse feel */}
       {isWarehouse ? (
-        <>
-          <mesh position={[-1.4, 0.35, -0.8]} castShadow>
-            <boxGeometry args={[1.2, 0.7, 0.6]} />
-            <meshStandardMaterial color="#9a7b55" />
-          </mesh>
-          <mesh position={[1.5, 0.25, 0.6]} castShadow>
-            <boxGeometry args={[0.7, 0.5, 0.7]} />
-            <meshStandardMaterial color="#8b7355" />
-          </mesh>
-          <mesh position={[0.2, 0.18, -1.4]} castShadow>
-            <boxGeometry args={[0.5, 0.35, 0.5]} />
-            <meshStandardMaterial color="#a89070" />
-          </mesh>
-        </>
+        <WarehouseRoom3D stage={stage} />
       ) : (
         <>
+          {/* walls */}
+          <mesh position={[0, 1.1, -floorD / 2]} castShadow receiveShadow>
+            <boxGeometry args={[floorW + 0.2, 2.2, 0.12]} />
+            <meshStandardMaterial color={wallColor} roughness={0.9} />
+          </mesh>
+          <mesh position={[-floorW / 2, 1.1, 0]} castShadow receiveShadow>
+            <boxGeometry args={[0.12, 2.2, floorD]} />
+            <meshStandardMaterial color={wallColor} roughness={0.9} />
+          </mesh>
+          <mesh position={[floorW / 2, 1.1, 0]} castShadow receiveShadow>
+            <boxGeometry args={[0.12, 2.2, floorD]} />
+            <meshStandardMaterial color={wallColor} roughness={0.9} />
+          </mesh>
+
+          {/* baseboards */}
+          <mesh position={[0, 0.08, -floorD / 2 + 0.08]}>
+            <boxGeometry args={[floorW, 0.16, 0.08]} />
+            <meshStandardMaterial color={trimColor} />
+          </mesh>
+
           {/* cute built-in desk row */}
           <mesh position={[-floorW / 2 + 1.2, 0.35, -floorD / 2 + 0.9]} castShadow>
             <boxGeometry args={[1.4, 0.55, 0.65]} />
@@ -146,19 +141,19 @@ export function OfficeInteriorScene({
             <boxGeometry args={[1.4, 0.55, 0.65]} />
             <meshStandardMaterial color="#d7b48a" />
           </mesh>
+
+          {/* windows on back wall */}
+          {[-floorW * 0.28, floorW * 0.28].map((x) => (
+            <mesh key={x} position={[x, 1.35, -floorD / 2 + 0.08]}>
+              <boxGeometry args={[0.7, 0.55, 0.06]} />
+              <meshStandardMaterial color="#9ec9e8" emissive="#7eb8da" emissiveIntensity={0.25} />
+            </mesh>
+          ))}
         </>
       )}
 
-      {/* windows on back wall */}
-      {[-floorW * 0.28, floorW * 0.28].map((x) => (
-        <mesh key={x} position={[x, 1.35, -floorD / 2 + 0.08]}>
-          <boxGeometry args={[0.7, 0.55, 0.06]} />
-          <meshStandardMaterial color="#9ec9e8" emissive="#7eb8da" emissiveIntensity={0.25} />
-        </mesh>
-      ))}
-
       {office.placedItems.map((item) => (
-        <FurnitureAt key={item.id} item={item} width={width} depth={depth} />
+        <FurnitureAt key={item.id} item={item} stage={stage} />
       ))}
 
       {peers
@@ -229,17 +224,10 @@ function tileToWorld(
   return [tx * TILE - floorW / 2 + TILE / 2, 0, ty * TILE - floorD / 2 + TILE / 2];
 }
 
-function FurnitureAt({
-  item,
-  width,
-  depth,
-}: {
-  item: PlacedOfficeItem;
-  width: number;
-  depth: number;
-}) {
-  const pos = tileToWorld(item.x, item.y, width, depth);
-  return <OfficeFurniture3D itemId={item.itemId} position={pos} />;
+/** 家具は種類ごとに決めた場所に置く（保存されている x, y は使わない） */
+function FurnitureAt({ item, stage }: { item: PlacedOfficeItem; stage: ExpansionStage }) {
+  const slot = furnitureSlot(item.itemId, stage);
+  return <OfficeFurniture3D itemId={item.itemId} position={slot.position} rotationY={slot.rotationY} />;
 }
 
 export function officeCameraForStage(totalEarned: number, interactive: boolean) {
