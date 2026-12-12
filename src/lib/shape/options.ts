@@ -94,6 +94,7 @@ export const SHAPE_PROMPTS = {
   seed_save: "種を保存する",
   seed_defer: "まだ書けない",
   seed_done_title: "あなたの種",
+  seed_restart: "最初からやり直す",
   paused_title: "ここまで保存しました",
   paused_note: "続きから、いつでも戻れます。",
 } as const;

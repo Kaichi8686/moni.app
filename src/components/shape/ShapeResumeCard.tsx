@@ -15,7 +15,7 @@ type Props = {
   variant?: "card" | "banner";
 };
 
-type Mode = "none" | "resume" | "seed" | "start";
+type Mode = "none" | "resume" | "seed" | "start" | "review";
 
 export function ShapeResumeCard({ className = "", variant = "banner" }: Props) {
   const [mode, setMode] = useState<Mode>("none");
@@ -35,7 +35,8 @@ export function ShapeResumeCard({ className = "", variant = "banner" }: Props) {
         return;
       }
       if (hasSavedSeed(shape)) {
-        setMode("none");
+        // 確定後も何度でも見直す・やり直せる
+        setMode("review");
         return;
       }
       setMode("start");
@@ -58,13 +59,17 @@ export function ShapeResumeCard({ className = "", variant = "banner" }: Props) {
       ? "かたちの続きから"
       : mode === "seed"
         ? "種を書く"
-        : "かたちを考える";
+        : mode === "review"
+          ? "種を見る・やり直す"
+          : "かたちを考える";
   const sub =
     mode === "resume"
       ? "保存したところから再開できます"
       : mode === "seed"
         ? "作りたいものの種を、一行で書けます"
-        : "Whyの次に、作りたいものの種を考えます";
+        : mode === "review"
+          ? "保存した種の確認や、最初からのやり直しができます"
+          : "Whyの次に、作りたいものの種を考えます";
 
   if (variant === "banner") {
     return (
