@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { IdeaGardenApp } from "@/components/idea-garden/IdeaGardenApp";
+import { ShapeApp } from "@/components/shape/ShapeApp";
+import { ShapeResumeCard } from "@/components/shape/ShapeResumeCard";
 import { WhyApp } from "@/components/why/WhyApp";
 import { WhyResumeCard } from "@/components/why/WhyResumeCard";
 import { IdeaInterviewApp } from "@/components/idea-interview/IdeaInterviewApp";
@@ -15,9 +17,11 @@ import { INTERVIEW_ARTICLE_MOCKS } from "@/lib/idea-hub/interviewMocks";
 import { parseIdeaHubTab, type IdeaHubTab } from "@/lib/idea-hub/types";
 import type { IdeaPersonalAiMode } from "@/lib/idea-interview/personalAi";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { loadWhyState } from "@/lib/why/storage";
+import type { WhyPersistedState } from "@/lib/why/types";
 
 type HubView = "mine" | "chat" | "board" | "interviews";
-type SparkMode = "grow" | "why" | "ai";
+type SparkMode = "grow" | "why" | "shape" | "ai";
 
 function viewFromTab(tab: IdeaHubTab, board: boolean): HubView {
   if (board) return "board";
@@ -30,6 +34,7 @@ function parseSparkMode(raw: string | null, tab: IdeaHubTab): SparkMode {
   if (tab === "excavate" || tab === "qna") return "ai";
   // 旧 office / league / contest リンクは Why 設定へ寄せる
   if (raw === "why" || raw === "office" || raw === "league" || raw === "contest") return "why";
+  if (raw === "shape") return "shape";
   return "grow";
 }
 
@@ -50,10 +55,20 @@ function IdeaHubInner() {
   const [startFreshOnChat, setStartFreshOnChat] = useState(false);
   const [chatKey, setChatKey] = useState(0);
   const [gardenImmersive, setGardenImmersive] = useState(false);
+  const [whySnapshot, setWhySnapshot] = useState<WhyPersistedState | null>(() => {
+    if (typeof window === "undefined") return null;
+    if (urlSpark !== "shape") return null;
+    return loadWhyState(null);
+  });
 
   useEffect(() => {
     setSparkModeState(urlSpark);
   }, [urlSpark]);
+
+  useEffect(() => {
+    if (sparkMode !== "shape") return;
+    setWhySnapshot(loadWhyState(null));
+  }, [sparkMode]);
 
   const replaceParams = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
@@ -112,6 +127,7 @@ function IdeaHubInner() {
         params.delete("tab");
         params.delete("view");
         if (mode === "why") params.set("spark", "why");
+        else if (mode === "shape") params.set("spark", "shape");
         else params.delete("spark");
       });
     },
@@ -120,6 +136,11 @@ function IdeaHubInner() {
 
   const goHome = useCallback(() => {
     setSparkMode("grow");
+  }, [setSparkMode]);
+
+  const goShape = useCallback(() => {
+    setWhySnapshot(loadWhyState(null));
+    setSparkMode("shape");
   }, [setSparkMode]);
 
   const setAiMode = useCallback(
@@ -135,8 +156,11 @@ function IdeaHubInner() {
 
   const inAiChat = view === "chat";
   const inWhy = view === "mine" && sparkMode === "why";
-  const hideBottomNav = inAiChat || inWhy || (view === "mine" && gardenImmersive);
-  const showSparkToggle = (view === "mine" && !gardenImmersive && !inWhy) || inAiChat;
+  const inShape = view === "mine" && sparkMode === "shape";
+  const hideBottomNav =
+    inAiChat || inWhy || inShape || (view === "mine" && gardenImmersive);
+  const showSparkToggle =
+    (view === "mine" && !gardenImmersive && !inWhy && !inShape) || inAiChat;
 
   const sparkToggle = showSparkToggle ? (
     <div className="grid grid-cols-3 gap-1 rounded-2xl bg-zinc-100/95 p-1 shadow-sm ring-1 ring-zinc-200/80 backdrop-blur">
@@ -173,7 +197,7 @@ function IdeaHubInner() {
   return (
     <div
       className={`relative bg-white ${
-        inAiChat || inWhy
+        inAiChat || inWhy || inShape
           ? "flex h-[100dvh] flex-col overflow-hidden"
           : `min-h-[100dvh] ${hideBottomNav ? "" : "pb-bottom-nav"}`
       }`}
@@ -204,12 +228,35 @@ function IdeaHubInner() {
         <div className={showSparkToggle ? "pt-14" : undefined}>
           <div className="mx-auto max-w-lg px-4 pt-2">
             <WhyResumeCard variant="banner" />
+            <ShapeResumeCard variant="banner" />
           </div>
           <IdeaGardenApp key={gardenKey} onImmersiveChange={setGardenImmersive} />
         </div>
       ) : null}
 
-      {inWhy ? <WhyApp onExit={goHome} /> : null}
+      {inWhy ? <WhyApp onExit={goHome} onContinueToShape={goShape} /> : null}
+
+      {inShape && whySnapshot?.statement?.confirmedAt ? (
+        <ShapeApp why={whySnapshot} onExit={goHome} />
+      ) : null}
+
+      {inShape && whySnapshot && !whySnapshot.statement?.confirmedAt ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6">
+          <p className="text-center text-sm text-zinc-600">
+            先にWhyを確定してから、かたちを考えます。
+          </p>
+          <button
+            type="button"
+            onClick={() => setSparkMode("why")}
+            className="min-h-12 rounded-full bg-[var(--startup-accent)] px-6 text-sm font-semibold text-white"
+          >
+            Why設定へ
+          </button>
+          <button type="button" onClick={goHome} className="min-h-12 text-sm text-zinc-500">
+            閉じる
+          </button>
+        </div>
+      ) : null}
 
       {inAiChat ? (
         <div className="min-h-0 flex-1">
