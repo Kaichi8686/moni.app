@@ -63,6 +63,8 @@ import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type Props = {
   onExit: () => void;
+  /** Why確定後に「かたちを考える」へ進む */
+  onContinueToShape?: () => void;
 };
 
 const fade = {
@@ -196,7 +198,7 @@ function SelectionChips({ parts }: { parts: string[] }) {
   );
 }
 
-export function WhyApp({ onExit }: Props) {
+export function WhyApp({ onExit, onContinueToShape }: Props) {
   const reduceMotion = useReducedMotion();
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [state, setState] = useState<WhyPersistedState>(initialWhyState);
@@ -785,6 +787,9 @@ export function WhyApp({ onExit }: Props) {
     );
     footer = (
       <div className="flex w-full flex-col gap-2">
+        {onContinueToShape ? (
+          <WhyPrimaryButton label="かたちを考える" onClick={onContinueToShape} />
+        ) : null}
         <WhyPrimaryButton label="編集する" onClick={() => go("review")} />
         <button
           type="button"

@@ -11,7 +11,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "check:why-facts": "tsx src/lib/why/checkFacts.ts",
-    "check": "npm run check:why-facts && npm run lint && npm run typecheck && npm run build",
+    "check:shape-examples": "tsx src/lib/shape/checkExamples.ts",
+    "check": "npm run check:why-facts && npm run check:shape-examples && npm run lint && npm run typecheck && npm run build",
     "deploy:prod": "npx vercel --prod --yes",
     "db:messages": "node scripts/apply-conversations-messages.mjs",
     "vapid:generate": "web-push generate-vapid-keys"

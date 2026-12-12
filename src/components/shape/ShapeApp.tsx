@@ -1,0 +1,738 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { WhyOptionList } from "@/components/why/WhyOptionList";
+import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
+import { exampleById } from "@/lib/shape/examples";
+import {
+  SHAPE_DISLIKE_REASONS,
+  SHAPE_FORM_LABEL,
+  SHAPE_FORM_OPTIONS,
+  SHAPE_FORM_REAL_EXAMPLE,
+  SHAPE_LIKE_REASONS,
+  SHAPE_PROMPTS,
+} from "@/lib/shape/options";
+import { selectExamples } from "@/lib/shape/selectExamples";
+import {
+  deferSeed,
+  emptyShapeState,
+  hasIncompleteShape,
+  loadShapeState,
+  saveSeed,
+  saveShapeState,
+  upsertReaction,
+} from "@/lib/shape/storage";
+import {
+  findResumeStepId,
+  nextStepId,
+  prevStepId,
+  progressRatio,
+  stepById,
+} from "@/lib/shape/steps";
+import { strengthLabels, strengthOptionsFromWhy } from "@/lib/shape/strengthsFromWhy";
+import type { ShapeForm, ShapePersistedState, ShapeReactionKind } from "@/lib/shape/types";
+import type { WhyPersistedState } from "@/lib/why/types";
+import { supabase, supabaseEnabled } from "@/lib/supabase";
+
+type Props = {
+  why: WhyPersistedState;
+  onExit: () => void;
+};
+
+function formLabelJa(form: Exclude<ShapeForm, "unknown">): string {
+  if (form === "app") return "アプリ";
+  if (form === "object") return "モノ";
+  if (form === "place") return "場";
+  return "仕組み";
+}
+
+function SeedReference({
+  why,
+  shape,
+  compact,
+}: {
+  why: WhyPersistedState;
+  shape: ShapePersistedState;
+  compact?: boolean;
+}) {
+  const likes = Object.values(shape.reactions).filter((r) => r.reaction === "like");
+  const strengthText = strengthLabels(shape.strengths, why).join("・");
+  return (
+    <div className={compact ? "space-y-3 text-[13px]" : "space-y-4 text-[13px]"}>
+      <div>
+        <p className="text-[11px] font-medium text-[var(--why-muted)]">Why（誰の）</p>
+        <p className="mt-0.5 whitespace-pre-wrap text-[var(--why-text)]">{why.statement?.who || "—"}</p>
+      </div>
+      <div>
+        <p className="text-[11px] font-medium text-[var(--why-muted)]">Why（何を変えたい）</p>
+        <p className="mt-0.5 whitespace-pre-wrap text-[var(--why-text)]">
+          {why.statement?.change || "—"}
+        </p>
+      </div>
+      {likes.length ? (
+        <div>
+          <p className="text-[11px] font-medium text-[var(--why-muted)]">好きと選んだ事例</p>
+          <ul className="mt-0.5 space-y-1 text-[var(--why-text)]">
+            {likes.map((r) => {
+              const name = exampleById(r.exampleId)?.name ?? r.exampleId;
+              const reasonOpts = SHAPE_LIKE_REASONS;
+              const reasons = r.reasons
+                .map((id) => reasonOpts.find((o) => o.id === id)?.label ?? id)
+                .join("・");
+              return (
+                <li key={r.exampleId}>
+                  {name}
+                  {reasons ? `（${reasons}）` : ""}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {strengthText ? (
+        <div>
+          <p className="text-[11px] font-medium text-[var(--why-muted)]">得意なこと</p>
+          <p className="mt-0.5 text-[var(--why-text)]">{strengthText}</p>
+        </div>
+      ) : null}
+      {shape.form ? (
+        <div>
+          <p className="text-[11px] font-medium text-[var(--why-muted)]">形</p>
+          <p className="mt-0.5 text-[var(--why-text)]">{SHAPE_FORM_LABEL[shape.form]}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function SelectionStrip({ parts }: { parts: string[] }) {
+  if (!parts.length) return null;
+  return (
+    <p className="mb-2 text-[11px] leading-snug text-[var(--why-muted)]">
+      これまでの選択: {parts.join(" / ")}
+    </p>
+  );
+}
+
+export function ShapeApp({ why, onExit }: Props) {
+  const reduceMotion = useReducedMotion();
+  const [ownerId, setOwnerId] = useState<string | null>(null);
+  const [state, setState] = useState<ShapePersistedState>(() => {
+    if (typeof window === "undefined") return emptyShapeState();
+    const loaded = loadShapeState(null);
+    if (loaded && (hasIncompleteShape(loaded) || loaded.seed)) {
+      if (loaded.phase === "paused") return { ...loaded, currentStepId: "paused" };
+      return loaded;
+    }
+    const ids = selectExamples({
+      audienceIds: why.beneficiaries.optionIds,
+      domainIds: why.answers.q7_field?.selectedOptionIds ?? [],
+    }).map((e) => e.id);
+    return emptyShapeState(ids);
+  });
+  const [draftStrengths, setDraftStrengths] = useState<string[]>([]);
+  const [draftNote, setDraftNote] = useState("");
+  const [draftSeed, setDraftSeed] = useState("");
+  const [reaction, setReaction] = useState<ShapeReactionKind | null>(null);
+  const [reasonIds, setReasonIds] = useState<string[]>([]);
+  const [draftSynced, setDraftSynced] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [flyName, setFlyName] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabaseEnabled || !supabase) return;
+    let cancelled = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      const uid = data.session?.user?.id ?? null;
+      setOwnerId(uid);
+      if (!uid) return;
+      const loaded = loadShapeState(uid);
+      if (loaded && (hasIncompleteShape(loaded) || loaded.seed)) {
+        setState(loaded.phase === "paused" ? { ...loaded, currentStepId: "paused" } : loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    saveShapeState(state, ownerId);
+  }, [state, ownerId]);
+
+  // 事例が空のままなら選び直す（本番0件なら空のまま intro→combine）
+  if (
+    !state.exampleIds.length &&
+    state.phase === "in_progress" &&
+    !Object.keys(state.reactions).length
+  ) {
+    const ids = selectExamples({
+      audienceIds: why.beneficiaries.optionIds,
+      domainIds: why.answers.q7_field?.selectedOptionIds ?? [],
+    }).map((e) => e.id);
+    if (ids.length) {
+      setState((s) => ({ ...s, exampleIds: ids }));
+    }
+  }
+
+  const step = stepById(state.exampleIds, state.currentStepId) ?? {
+    id: "intro",
+    kind: "intro" as const,
+  };
+  const progress = progressRatio(state);
+
+  if (draftSynced !== step.id) {
+    setDraftSynced(step.id);
+    setDraftStrengths(state.strengths);
+    setDraftNote(state.strengthNote);
+    setDraftSeed(state.seed?.text ?? "");
+    setReaction(null);
+    setReasonIds([]);
+    setHistoryOpen(false);
+    if (step.kind === "example" && step.exampleIndex != null) {
+      const eid = state.exampleIds[step.exampleIndex];
+      const prev = eid ? state.reactions[eid] : undefined;
+      setReaction(prev?.reaction ?? null);
+      setReasonIds(prev?.reasons ?? []);
+    }
+  }
+
+  const go = useCallback((stepId: string) => {
+    setState((s) => ({
+      ...s,
+      currentStepId: stepId,
+      phase: s.phase === "paused" ? "in_progress" : s.phase,
+    }));
+  }, []);
+
+  const goNext = useCallback(() => {
+    setState((s) => {
+      const nid = nextStepId(s);
+      if (!nid) return s;
+      return { ...s, currentStepId: nid, phase: "in_progress" };
+    });
+  }, []);
+
+  const goBack = useCallback(() => {
+    if (step.kind === "intro" || step.kind === "paused") {
+      onExit();
+      return;
+    }
+    const pid = prevStepId(state);
+    if (pid) go(pid);
+    else onExit();
+  }, [go, onExit, state, step.kind]);
+
+  const pauseSession = useCallback(() => {
+    setState((s) => ({
+      ...s,
+      resumeStepId: s.currentStepId === "paused" ? s.resumeStepId : s.currentStepId,
+      currentStepId: "paused",
+      phase: "paused",
+    }));
+  }, []);
+
+  const resumeSession = useCallback(() => {
+    setState((s) => ({
+      ...s,
+      currentStepId: findResumeStepId(s),
+      phase: "in_progress",
+      resumeStepId: null,
+    }));
+  }, []);
+
+  const chipParts = useMemo(() => {
+    const parts: string[] = [];
+    for (const id of state.exampleIds) {
+      const r = state.reactions[id];
+      if (!r) continue;
+      const name = exampleById(id)?.name ?? id;
+      if (r.reaction === "like") parts.push(`好き:${name}`);
+      else if (r.reaction === "dislike") parts.push(`違う:${name}`);
+    }
+    const strengths = strengthLabels(state.strengths, why);
+    if (strengths.length) parts.push(strengths.join("・"));
+    if (state.form) parts.push(SHAPE_FORM_LABEL[state.form]);
+    return parts;
+  }, [state, why]);
+
+  const strengthSets = useMemo(() => strengthOptionsFromWhy(why), [why]);
+  const whoText = why.statement?.who?.trim() || "（まだ書かれていません）";
+
+  const hideChrome = step.kind === "intro" || step.kind === "paused";
+  const canPause = !hideChrome && step.kind !== "seed_done";
+
+  let body: ReactNode = null;
+  let footer: ReactNode = null;
+  let footerNote: ReactNode =
+    chipParts.length && step.kind !== "intro" && step.kind !== "paused" && step.kind !== "seed_done" ? (
+      <SelectionStrip parts={chipParts} />
+    ) : null;
+
+  if (step.kind === "intro") {
+    body = (
+      <div className="flex flex-1 flex-col justify-center overflow-y-auto pb-8 pt-[max(2rem,env(safe-area-inset-top))]">
+        <WhyQuestionTitle>{SHAPE_PROMPTS.intro_title}</WhyQuestionTitle>
+        <p className="mt-6 text-center text-[13px] text-[var(--why-muted)]">
+          {SHAPE_PROMPTS.intro_who_prefix}
+        </p>
+        <p className="mt-3 whitespace-pre-wrap text-center font-[family-name:var(--font-noto-serif-jp),serif] text-[18px] font-medium leading-relaxed text-[var(--why-text)]">
+          {whoText}
+        </p>
+        <p className="mt-6 text-center text-[13px] leading-relaxed text-[var(--why-muted)]">
+          {SHAPE_PROMPTS.intro_note}
+        </p>
+        {!state.exampleIds.length ? (
+          <p className="mt-4 text-center text-[12px] text-[var(--why-muted)]">
+            確認済みの事例がまだありません。得意なこと選びから進めます。
+          </p>
+        ) : null}
+      </div>
+    );
+    footer = (
+      <WhyPrimaryButton
+        label={SHAPE_PROMPTS.intro_cta}
+        onClick={() => go(state.exampleIds.length ? `example:${state.exampleIds[0]}` : "combine")}
+      />
+    );
+    footerNote = null;
+  } else if (step.kind === "paused") {
+    body = (
+      <div className="flex flex-1 flex-col justify-center pb-8 pt-[max(2rem,env(safe-area-inset-top))]">
+        <WhyQuestionTitle>{SHAPE_PROMPTS.paused_title}</WhyQuestionTitle>
+        <p className="mt-4 text-center text-[14px] text-[var(--why-muted)]">{SHAPE_PROMPTS.paused_note}</p>
+      </div>
+    );
+    footer = (
+      <div className="flex flex-col gap-2">
+        <WhyPrimaryButton label="続きから始める" onClick={resumeSession} />
+        <button
+          type="button"
+          onClick={onExit}
+          className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
+        >
+          閉じる
+        </button>
+      </div>
+    );
+    footerNote = null;
+  } else if (step.kind === "example" && step.exampleIndex != null) {
+    const eid = state.exampleIds[step.exampleIndex]!;
+    const ex = exampleById(eid);
+    if (!ex) {
+      body = <p className="pt-8 text-center text-[var(--why-muted)]">事例が見つかりません</p>;
+      footer = <WhyPrimaryButton label="次へ" onClick={goNext} />;
+    } else {
+      const reasonOpts = reaction === "like" ? SHAPE_LIKE_REASONS : SHAPE_DISLIKE_REASONS;
+      const advanceWith = (nextReaction: ShapeReactionKind, reasons: string[]) => {
+        const commit = () => {
+          setState((s) => {
+            const patched = upsertReaction(s, eid, nextReaction, reasons);
+            const nid = nextStepId(patched);
+            return nid
+              ? { ...patched, currentStepId: nid, phase: "in_progress" }
+              : patched;
+          });
+        };
+        if (nextReaction === "like" && !reduceMotion) {
+          setFlyName(ex.name);
+          window.setTimeout(() => {
+            setFlyName(null);
+            commit();
+          }, 400);
+        } else {
+          commit();
+        }
+      };
+
+      body = (
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+          <h1 className="font-[family-name:var(--font-noto-serif-jp),serif] text-[clamp(22px,5.5vw,28px)] font-medium leading-snug text-[var(--why-text)]">
+            {flyName === ex.name ? (
+              <motion.span layoutId={`shape-like-${ex.id}`}>{ex.name}</motion.span>
+            ) : (
+              ex.name
+            )}
+          </h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-[var(--why-text)]">{ex.summary}</p>
+          <p className="mt-3 text-[14px] leading-relaxed text-[var(--why-muted)]">{ex.problem}</p>
+          <p className="mt-4 text-[13px] font-medium text-[var(--why-text)]">
+            作る形: {formLabelJa(ex.form)}
+          </p>
+          <a
+            href={ex.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-2 text-[12px] text-[var(--why-muted)] underline underline-offset-2"
+          >
+            出典: {ex.sourceTitle}
+          </a>
+
+          <div className="mt-8 grid grid-cols-2 gap-3">
+            {(["like", "dislike"] as const).map((kind) => {
+              const selected = reaction === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  onClick={() => {
+                    setReaction(kind);
+                    setReasonIds([]);
+                  }}
+                  className={`flex min-h-14 items-center justify-center rounded-xl border text-[17px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--why-accent)] ${
+                    selected
+                      ? "border-[var(--why-accent)] bg-[var(--why-surface)] text-[var(--why-text)]"
+                      : "border-[var(--why-line)] text-[var(--why-text)]"
+                  }`}
+                >
+                  {kind === "like" ? "好き" : "違う"}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setReaction("neutral");
+              setReasonIds([]);
+              advanceWith("neutral", []);
+            }}
+            className="mt-3 min-h-12 text-[13px] text-[var(--why-muted)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--why-accent)]"
+          >
+            どちらでもない
+          </button>
+
+          {reaction === "like" || reaction === "dislike" ? (
+            <div className="mt-6">
+              <p className="text-[12px] font-medium text-[var(--why-muted)]">
+                理由（任意・2つまで）
+              </p>
+              <div className="mt-2">
+                <WhyOptionList
+                  options={reasonOpts}
+                  selectedIds={reasonIds}
+                  multi
+                  maxSelect={2}
+                  onToggle={(id) => {
+                    setReasonIds((prev) => {
+                      if (prev.includes(id)) return prev.filter((x) => x !== id);
+                      if (prev.length >= 2) return prev;
+                      return [...prev, id];
+                    });
+                  }}
+                />
+              </div>
+              <div className="mt-4 flex flex-col gap-2">
+                <WhyPrimaryButton
+                  label="次へ"
+                  onClick={() => advanceWith(reaction, reasonIds)}
+                />
+                <button
+                  type="button"
+                  onClick={() => advanceWith(reaction, [])}
+                  className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
+                >
+                  スキップ
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+  } else if (step.kind === "combine") {
+    const strengthText = strengthLabels(draftStrengths, why).join("・") || "…";
+    const template = SHAPE_PROMPTS.combine_template
+      .replace("{strengths}", strengthText)
+      .replace("{who}", whoText);
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{SHAPE_PROMPTS.combine_title}</WhyQuestionTitle>
+        {strengthSets.prior.length ? (
+          <>
+            <p className="mt-6 text-[12px] font-medium text-[var(--why-muted)]">
+              {SHAPE_PROMPTS.combine_prior_label}
+            </p>
+            <div className="mt-2">
+              <WhyOptionList
+                options={strengthSets.prior}
+                selectedIds={draftStrengths}
+                multi
+                maxSelect={3}
+                onToggle={(id) => {
+                  setDraftStrengths((prev) => {
+                    if (prev.includes(id)) return prev.filter((x) => x !== id);
+                    if (prev.length >= 3) return prev;
+                    return [...prev, id];
+                  });
+                }}
+              />
+            </div>
+          </>
+        ) : null}
+        <p className="mt-6 text-[12px] font-medium text-[var(--why-muted)]">
+          {SHAPE_PROMPTS.combine_more_label}
+        </p>
+        <div className="mt-2">
+          <WhyOptionList
+            options={strengthSets.extra}
+            selectedIds={draftStrengths}
+            multi
+            maxSelect={3}
+            onToggle={(id) => {
+              setDraftStrengths((prev) => {
+                if (prev.includes(id)) return prev.filter((x) => x !== id);
+                if (prev.length >= 3) return prev;
+                return [...prev, id];
+              });
+            }}
+          />
+        </div>
+        <p className="mt-8 font-[family-name:var(--font-noto-serif-jp),serif] text-[17px] font-medium leading-relaxed text-[var(--why-text)]">
+          {template}
+        </p>
+        <label className="mt-4 block">
+          <span className="text-[12px] font-medium text-[var(--why-muted)]">
+            {SHAPE_PROMPTS.combine_note_label}
+          </span>
+          <input
+            value={draftNote}
+            onChange={(e) => setDraftNote(e.target.value.slice(0, 200))}
+            className="mt-1.5 min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 text-[15px] text-[var(--why-text)] outline-none focus:border-[var(--why-accent)]"
+          />
+        </label>
+      </div>
+    );
+    footer = (
+      <WhyPrimaryButton
+        label="次へ"
+        disabled={!draftStrengths.length}
+        onClick={() => {
+          setState((s) => ({
+            ...s,
+            strengths: draftStrengths,
+            strengthNote: draftNote.trim(),
+            currentStepId: "form",
+            phase: "in_progress",
+          }));
+        }}
+      />
+    );
+  } else if (step.kind === "form") {
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{SHAPE_PROMPTS.form_title}</WhyQuestionTitle>
+        <ul className="mt-8 w-full">
+          {SHAPE_FORM_OPTIONS.map((opt, index) => {
+            const selected = state.form === opt.form;
+            const isLast = index === SHAPE_FORM_OPTIONS.length - 1;
+            const real = SHAPE_FORM_REAL_EXAMPLE[opt.form];
+            return (
+              <li key={opt.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const form = opt.form;
+                    window.setTimeout(
+                      () => {
+                        setState((s) => ({
+                          ...s,
+                          form,
+                          currentStepId: "seed",
+                          phase: "in_progress",
+                        }));
+                      },
+                      reduceMotion ? 0 : 350,
+                    );
+                  }}
+                  className={`flex min-h-12 w-full items-start gap-3 border-t border-[var(--why-line)] px-1 py-3.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--why-accent)] ${
+                    isLast ? "border-b" : ""
+                  } ${selected ? "bg-[var(--why-surface)]/60" : ""}`}
+                >
+                  <span
+                    aria-hidden
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
+                      selected
+                        ? "border-[var(--why-accent)] bg-[var(--why-accent)]"
+                        : "border-[var(--why-line)]"
+                    }`}
+                  >
+                    {selected ? (
+                      <span className="h-2.5 w-2.5 rounded-full bg-[var(--why-bg)]" />
+                    ) : null}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] font-medium text-[var(--why-text)]">
+                      {opt.label}
+                    </span>
+                    {opt.scene ? (
+                      <span className="mt-1 block text-[13px] text-[var(--why-muted)]">{opt.scene}</span>
+                    ) : null}
+                    {real ? (
+                      <span className="mt-1 block text-[12px] text-[var(--why-muted)]">{real}</span>
+                    ) : null}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  } else if (step.kind === "seed") {
+    body = (
+      <div className="relative flex min-h-0 flex-1 flex-col pt-2 md:pr-[260px]">
+        <WhyQuestionTitle>{SHAPE_PROMPTS.seed_title}</WhyQuestionTitle>
+        <p className="mt-2 text-center text-[13px] text-[var(--why-muted)]">{SHAPE_PROMPTS.seed_note}</p>
+        <label className="mt-4 flex min-h-0 flex-1 flex-col">
+          <span className="sr-only">種</span>
+          <textarea
+            value={draftSeed}
+            onChange={(e) => setDraftSeed(e.target.value.slice(0, 500))}
+            rows={4}
+            className="relative z-20 min-h-[8.5rem] w-full flex-1 resize-none rounded-xl border border-[var(--why-line)] bg-[var(--why-surface)] px-4 py-3 text-[16px] leading-relaxed text-[var(--why-text)] outline-none focus:border-[var(--why-accent)]"
+            aria-label={SHAPE_PROMPTS.seed_title}
+          />
+        </label>
+        <button
+          type="button"
+          className="mt-3 min-h-12 text-left text-[13px] font-medium text-[var(--why-muted)] md:hidden"
+          onClick={() => setHistoryOpen(true)}
+        >
+          これまでの回答を見る
+        </button>
+        <aside className="pointer-events-none absolute bottom-0 right-0 top-2 hidden w-[240px] overflow-y-auto md:pointer-events-auto md:block">
+          <p className="text-[11px] font-medium text-[var(--why-muted)]">これまでの回答</p>
+          <div className="mt-2">
+            <SeedReference why={why} shape={{ ...state, strengths: draftStrengths }} />
+          </div>
+        </aside>
+        {historyOpen ? (
+          <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/30 md:hidden">
+            <button
+              type="button"
+              className="min-h-12 flex-1"
+              aria-label="閉じる"
+              onClick={() => setHistoryOpen(false)}
+            />
+            <div className="max-h-[70vh] overflow-y-auto rounded-t-2xl bg-[var(--why-bg)] px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+              <p className="text-[13px] font-medium text-[var(--why-text)]">これまでの回答</p>
+              <div className="mt-3">
+                <SeedReference why={why} shape={{ ...state, strengths: draftStrengths }} compact />
+              </div>
+              <button
+                type="button"
+                className="mt-4 min-h-12 w-full text-[14px] text-[var(--why-muted)]"
+                onClick={() => setHistoryOpen(false)}
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+    footer = (
+      <div className="flex flex-col gap-2">
+        <WhyPrimaryButton
+          label={SHAPE_PROMPTS.seed_save}
+          disabled={!draftSeed.trim()}
+          onClick={() => {
+            setState((s) => saveSeed(s, draftSeed));
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => {
+            setState((s) => deferSeed(s));
+            onExit();
+          }}
+          className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
+        >
+          {SHAPE_PROMPTS.seed_defer}
+        </button>
+      </div>
+    );
+  } else if (step.kind === "seed_done") {
+    body = (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4 pb-2">
+        <WhyQuestionTitle>{SHAPE_PROMPTS.seed_done_title}</WhyQuestionTitle>
+        <label className="mt-6 block">
+          <span className="text-[12px] font-medium text-[var(--why-muted)]">種（編集できます）</span>
+          <textarea
+            value={draftSeed}
+            onChange={(e) => setDraftSeed(e.target.value.slice(0, 500))}
+            rows={4}
+            className="mt-2 min-h-[8rem] w-full resize-none rounded-xl border border-[var(--why-line)] bg-[var(--why-surface)] px-4 py-3 text-[16px] leading-relaxed text-[var(--why-text)] outline-none focus:border-[var(--why-accent)]"
+          />
+        </label>
+        {state.seed?.history.length ? (
+          <ul className="mt-6 space-y-2 border-t border-[var(--why-line)] pt-4">
+            <li className="text-[11px] font-medium text-[var(--why-muted)]">変更履歴</li>
+            {[...state.seed.history].reverse().map((h) => (
+              <li key={h.id} className="text-[12px] text-[var(--why-muted)]">
+                {new Date(h.changedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}
+                : 「{h.before}」→「{h.after}」
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    );
+    footer = (
+      <div className="flex flex-col gap-2">
+        <WhyPrimaryButton
+          label="変更を保存"
+          disabled={!draftSeed.trim() || draftSeed.trim() === state.seed?.text}
+          onClick={() => setState((s) => saveSeed(s, draftSeed))}
+        />
+        <button
+          type="button"
+          onClick={onExit}
+          className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
+        >
+          閉じる
+        </button>
+      </div>
+    );
+    footerNote = null;
+  }
+
+  return (
+    <WhyShell
+      progress={progress}
+      hideChrome={hideChrome}
+      onBack={hideChrome ? undefined : goBack}
+      onPause={canPause ? pauseSession : undefined}
+      footer={footer}
+      footerNote={footerNote}
+    >
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={step.id}
+          className="flex min-h-0 flex-1 flex-col"
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reduceMotion ? undefined : { opacity: 0 }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.25 }}
+        >
+          {body}
+        </motion.div>
+      </AnimatePresence>
+      {flyName ? (
+        <motion.div
+          className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center"
+          initial={{ opacity: 1, y: 0 }}
+          animate={{ opacity: 0.85, y: 40 }}
+          transition={{ duration: 0.4 }}
+        >
+          <span className="rounded-full bg-[var(--why-surface)] px-3 py-1 text-[12px] text-[var(--why-text)] shadow-sm">
+            好き: {flyName}
+          </span>
+        </motion.div>
+      ) : null}
+    </WhyShell>
+  );
+}
