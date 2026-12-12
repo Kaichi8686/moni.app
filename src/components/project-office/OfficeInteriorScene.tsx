@@ -7,8 +7,10 @@ import { WarehouseRoom3D, useWarehouseFloorTexture } from "@/components/project-
 import { OfficeFurniture3D } from "@/components/project-office/OfficeFurniture3D";
 import { EXPANSION_STAGES } from "@/lib/project-office/constants";
 import { stageForPoints } from "@/lib/project-office/expansion";
+import { furnitureSlot } from "@/lib/project-office/furnitureSlots";
 import type {
   AvatarLook,
+  ExpansionStage,
   OfficePresenceMeta,
   PlacedOfficeItem,
   ProjectOfficeState,
@@ -107,7 +109,7 @@ export function OfficeInteriorScene({
         : null}
 
       {isWarehouse ? (
-        <WarehouseRoom3D floorW={floorW} floorD={floorD} />
+        <WarehouseRoom3D stage={stage} />
       ) : (
         <>
           {/* walls */}
@@ -151,7 +153,7 @@ export function OfficeInteriorScene({
       )}
 
       {office.placedItems.map((item) => (
-        <FurnitureAt key={item.id} item={item} width={width} depth={depth} />
+        <FurnitureAt key={item.id} item={item} stage={stage} />
       ))}
 
       {peers
@@ -222,17 +224,10 @@ function tileToWorld(
   return [tx * TILE - floorW / 2 + TILE / 2, 0, ty * TILE - floorD / 2 + TILE / 2];
 }
 
-function FurnitureAt({
-  item,
-  width,
-  depth,
-}: {
-  item: PlacedOfficeItem;
-  width: number;
-  depth: number;
-}) {
-  const pos = tileToWorld(item.x, item.y, width, depth);
-  return <OfficeFurniture3D itemId={item.itemId} position={pos} />;
+/** 家具は種類ごとに決めた場所に置く（保存されている x, y は使わない） */
+function FurnitureAt({ item, stage }: { item: PlacedOfficeItem; stage: ExpansionStage }) {
+  const slot = furnitureSlot(item.itemId, stage);
+  return <OfficeFurniture3D itemId={item.itemId} position={slot.position} rotationY={slot.rotationY} />;
 }
 
 export function officeCameraForStage(totalEarned: number, interactive: boolean) {

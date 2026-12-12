@@ -50,7 +50,11 @@ export function ProjectOfficeFullscreen({
   const [office, setOffice] = useState<ProjectOfficeState | null>(null);
   const [look, setLook] = useState<AvatarLook>(DEFAULT_AVATAR_LOOK);
   const [peers, setPeers] = useState<OfficePresenceMeta[]>([]);
-  const [pos, setPos] = useState({ x: 3, y: 3, facing: "down" as OfficePresenceMeta["facing"] });
+  const [pos, setPos] = useState({
+    x: 3,
+    y: 3,
+    facing: "down" as OfficePresenceMeta["facing"],
+  });
   const [walking, setWalking] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -154,7 +158,13 @@ export function ProjectOfficeFullscreen({
       setWalking(true);
       setPos((prev) => {
         const facing: OfficePresenceMeta["facing"] =
-          Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "up" : "down";
+          Math.abs(dx) > Math.abs(dy)
+            ? dx < 0
+              ? "left"
+              : "right"
+            : dy < 0
+              ? "up"
+              : "down";
         const next = {
           x: Math.max(0, Math.min(maxX, prev.x + dx)),
           y: Math.max(0, Math.min(maxY, prev.y + dy)),
@@ -249,18 +259,25 @@ export function ProjectOfficeFullscreen({
         {office ? `${office.points} pt` : "—"}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setShopOpen((v) => !v)}
-        className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-50 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg"
-      >
-        <ShoppingBag className="h-4 w-4" aria-hidden />
-        {tx("ショップ", "Shop")}
-      </button>
+      {shopOpen ? null : (
+        <button
+          type="button"
+          onClick={() => setShopOpen(true)}
+          className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-50 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-lg"
+        >
+          <ShoppingBag className="h-4 w-4" aria-hidden />
+          {tx("ショップ", "Shop")}
+        </button>
+      )}
 
-      <p className="pointer-events-none absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-40 rounded-full bg-black/40 px-3 py-1.5 text-[11px] text-white">
-        {tx("WASD / 矢印 / 床タップで移動", "Move with WASD / arrows / tap floor")}
-      </p>
+      {shopOpen ? null : (
+        <p className="pointer-events-none absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-40 rounded-full bg-black/40 px-3 py-1.5 text-[11px] text-white">
+          {tx(
+            "WASD / 矢印 / 床タップで移動",
+            "Move with WASD / arrows / tap floor",
+          )}
+        </p>
+      )}
 
       {shopOpen && office ? (
         <ProjectOfficeShop
