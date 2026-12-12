@@ -43,7 +43,44 @@ const DEFAULT_DOC_FONT_SIZE_PX = 15;
 const MIN_DOC_FONT_SIZE_PX = 8;
 const MAX_DOC_FONT_SIZE_PX = 96;
 
-const TEXT_COLORS = ["#000000", "#434343", "#666666", "#d93025", "#e37400", "#188038", "#1a73e8", "#a142f4"] as const;
+/** 作業スペースの書式バーと同じ色パレット（見た目の統一。作業スペース側は触らない） */
+const TEXT_COLORS = ["#1A1A1A", "#DC2626", "#2563EB", "#16A34A", "#9333EA", "#FFFFFF"] as const;
+
+type DocTextAlign = "left" | "center" | "right";
+
+/** キーボード上の書式バー用（作業スペースの SlidesTextFormatBar と同じボタン感） */
+function FormatBarBtn({
+  children,
+  title,
+  onClick,
+  disabled,
+  active,
+  className = "",
+}: {
+  children: ReactNode;
+  title: string;
+  onClick: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onPointerDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={`inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded disabled:pointer-events-none disabled:opacity-25 ${
+        active ? "bg-[#E8F0FE] text-[#1A73E8]" : "text-zinc-700"
+      } ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
 
 function escapeHtml(s: string): string {
   return s
@@ -225,11 +262,11 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [imageBusy, setImageBusy] = useState(false);
   const [imageErr, setImageErr] = useState("");
   const [colorOpen, setColorOpen] = useState(false);
-  const [alignOpen, setAlignOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
   const [formatState, setFormatState] = useState({ bold: false, italic: false, underline: false });
-  const [activeTextColor, setActiveTextColor] = useState<string>("#000000");
+  const [activeAlign, setActiveAlign] = useState<DocTextAlign>("left");
+  const [activeTextColor, setActiveTextColor] = useState<string>("#1A1A1A");
   const [activeFontSize, setActiveFontSize] = useState(DEFAULT_DOC_FONT_SIZE_PX);
   const activeFontSizeRef = useRef(DEFAULT_DOC_FONT_SIZE_PX);
   activeFontSizeRef.current = activeFontSize;
@@ -297,6 +334,13 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       });
     } catch {
       setFormatState({ bold: false, italic: false, underline: false });
+    }
+    try {
+      if (document.queryCommandState("justifyCenter")) setActiveAlign("center");
+      else if (document.queryCommandState("justifyRight")) setActiveAlign("right");
+      else setActiveAlign("left");
+    } catch {
+      setActiveAlign("left");
     }
     try {
       const value = document.queryCommandValue("foreColor");
@@ -722,7 +766,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       setTypingActive(false);
       setZoomUnlocked(true);
       setColorOpen(false);
-      setAlignOpen(false);
       setStyleOpen(false);
       setInsertOpen(false);
       editorRef.current?.blur();
@@ -952,7 +995,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     keyboardWasOpenRef.current = false;
     setTypingActive(false);
     setColorOpen(false);
-    setAlignOpen(false);
     setStyleOpen(false);
     editorRef.current?.blur();
   }, [fullscreen, keyboardOpen, typingActive]);
@@ -1052,7 +1094,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       // キーボード下降＝入力終了。書式バーも一緒に消す
       setTypingActive(false);
       setColorOpen(false);
-      setAlignOpen(false);
       setStyleOpen(false);
     }, 80);
   }, [flushToParent, refreshHistoryState, rememberSelection]);
@@ -1237,7 +1278,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     rememberSelection();
                     setInsertOpen((v) => !v);
                     setColorOpen(false);
-                    setAlignOpen(false);
                     setStyleOpen(false);
                   }}
                   disabled={imageBusy}
@@ -1403,10 +1443,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         </div>
 
         {/* キーボード表示中だけ文字設定バーを出す（閉じたら消える）。
-            色などは上方向 absolute だとドキュメント面の下に回るので、バー内の行で開く */}
+            作業スペースの書式バーと同じ横並び感。色・見出しはバー内の行で開く */}
         {showFormatBar ? (
           <div
-            className={`relative z-50 shrink-0 border-t border-[#dadce0] bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.08)] ${
+            className={`relative z-50 shrink-0 border-t border-zinc-200 bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.06)] ${
               fullscreen && keyboardInset < 8
                 ? "pb-[max(0.25rem,env(safe-area-inset-bottom))]"
                 : "pb-1"
@@ -1420,16 +1460,18 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             }}
           >
             {colorOpen ? (
-              <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[#e8eaed] px-2 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex items-center gap-2 overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {TEXT_COLORS.map((c) => (
                   <button
                     key={c}
                     type="button"
                     aria-label={`文字色 ${c}`}
-                    className={`h-8 w-8 shrink-0 rounded-full border ${
-                      activeTextColor.toLowerCase() === c ? "border-[#1a73e8] ring-2 ring-[#1a73e8]/40" : "border-[#dadce0]"
+                    className={`h-7 w-7 shrink-0 rounded-full border-2 ${
+                      activeTextColor.toLowerCase() === c.toLowerCase()
+                        ? "border-zinc-900"
+                        : "border-zinc-200"
                     }`}
-                    style={{ background: c }}
+                    style={{ backgroundColor: c }}
                     onMouseDown={(e) => e.preventDefault()}
                     onPointerDown={(e) => e.preventDefault()}
                     onClick={() => {
@@ -1441,49 +1483,15 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 ))}
               </div>
             ) : null}
-            {alignOpen ? (
-              <div className="flex items-center gap-0.5 border-b border-[#e8eaed] px-1.5 py-1">
-                <ToolBtn
-                  title="左揃え"
-                  onClick={() => {
-                    exec("justifyLeft");
-                    setAlignOpen(false);
-                    scheduleAutoSave();
-                  }}
-                >
-                  <AlignLeft className="h-4 w-4" />
-                </ToolBtn>
-                <ToolBtn
-                  title="中央揃え"
-                  onClick={() => {
-                    exec("justifyCenter");
-                    setAlignOpen(false);
-                    scheduleAutoSave();
-                  }}
-                >
-                  <AlignCenter className="h-4 w-4" />
-                </ToolBtn>
-                <ToolBtn
-                  title="右揃え"
-                  onClick={() => {
-                    exec("justifyRight");
-                    setAlignOpen(false);
-                    scheduleAutoSave();
-                  }}
-                >
-                  <AlignRight className="h-4 w-4" />
-                </ToolBtn>
-              </div>
-            ) : null}
             {styleOpen ? (
-              <div className="border-b border-[#e8eaed] px-2 py-1.5">
-                <p className="pb-1 text-[11px] font-semibold text-[#80868b]">文字サイズ</p>
+              <div className="border-b border-zinc-200 px-2 py-1.5">
+                <p className="pb-1 text-[11px] font-semibold text-zinc-500">文字サイズ</p>
                 <div className="flex flex-wrap gap-1 pb-2">
                   {[12, 14, 16, 18, 24, 32].map((size) => (
                     <button
                       key={size}
                       type="button"
-                      className="min-w-[2.25rem] rounded-md border border-[#dadce0] px-2 py-1.5 text-[12px] font-semibold text-[#202124] hover:bg-[#f1f3f4]"
+                      className="min-w-[2.25rem] rounded border border-zinc-200 px-2 py-1.5 text-[12px] font-semibold text-zinc-800 active:bg-zinc-100"
                       onMouseDown={(e) => e.preventDefault()}
                       onPointerDown={(e) => e.preventDefault()}
                       onClick={() => {
@@ -1496,7 +1504,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     </button>
                   ))}
                 </div>
-                <p className="pb-1 text-[11px] font-semibold text-[#80868b]">スタイル</p>
+                <p className="pb-1 text-[11px] font-semibold text-zinc-500">スタイル</p>
                 <div className="flex flex-wrap gap-1">
                   {(
                     [
@@ -1509,7 +1517,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     <button
                       key={v}
                       type="button"
-                      className="rounded-md border border-[#dadce0] px-3 py-1.5 text-[13px] text-[#202124] hover:bg-[#f1f3f4]"
+                      className="rounded border border-zinc-200 px-3 py-1.5 text-[13px] text-zinc-800 active:bg-zinc-100"
                       onMouseDown={(e) => e.preventDefault()}
                       onPointerDown={(e) => e.preventDefault()}
                       onClick={() => applyBlockStyle(v)}
@@ -1521,8 +1529,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               </div>
             ) : null}
 
-            <div className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <ToolBtn
+            <div className="flex items-center gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <FormatBarBtn
                 title="太字"
                 active={formatState.bold}
                 onClick={() => {
@@ -1531,9 +1539,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 }}
                 disabled={!editing}
               >
-                <Bold className="h-4 w-4" strokeWidth={2.75} />
-              </ToolBtn>
-              <ToolBtn
+                <Bold className="h-4 w-4" strokeWidth={2.5} />
+              </FormatBarBtn>
+              <FormatBarBtn
                 title="斜体"
                 active={formatState.italic}
                 onClick={() => {
@@ -1542,9 +1550,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 }}
                 disabled={!editing}
               >
-                <Italic className="h-4 w-4" />
-              </ToolBtn>
-              <ToolBtn
+                <Italic className="h-4 w-4" strokeWidth={2.25} />
+              </FormatBarBtn>
+              <FormatBarBtn
                 title="下線"
                 active={formatState.underline}
                 onClick={() => {
@@ -1553,37 +1561,38 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 }}
                 disabled={!editing}
               >
-                <Underline className="h-4 w-4" />
-              </ToolBtn>
+                <Underline className="h-4 w-4" strokeWidth={2.25} />
+              </FormatBarBtn>
 
-              <span className="mx-0.5 h-5 w-px shrink-0 bg-[#dadce0]" aria-hidden />
-
-              <ToolBtn
+              <FormatBarBtn
                 title="文字色"
-                active={colorOpen}
                 disabled={!editing}
                 onClick={() => {
                   rememberSelection();
                   setColorOpen((v) => !v);
-                  setAlignOpen(false);
                   setStyleOpen(false);
                 }}
               >
                 <span className="flex flex-col items-center leading-none">
-                  <span className="text-[15px] font-semibold">A</span>
                   <span
-                    className="mt-0.5 h-[3px] w-4 rounded-sm"
-                    style={{ background: activeTextColor || "#d93025" }}
+                    className="text-[13px] font-bold leading-none"
+                    style={{ color: activeTextColor || "#1A1A1A" }}
+                  >
+                    A
+                  </span>
+                  <span
+                    className="mt-0.5 h-1 w-4 rounded-sm"
+                    style={{ backgroundColor: activeTextColor || "#1A1A1A" }}
                     aria-hidden
                   />
                 </span>
-              </ToolBtn>
+              </FormatBarBtn>
 
               {/* 作業スペースと同じ：− 数値 ＋ */}
               <div className="mx-0.5 flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-zinc-300 text-zinc-700 active:bg-zinc-100 disabled:opacity-25"
                   aria-label="小さく"
                   disabled={!editing}
                   onMouseDown={(e) => e.preventDefault()}
@@ -1604,14 +1613,14 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </button>
                 <span
-                  className="inline-flex h-8 min-w-[1.75rem] items-center justify-center px-0.5 text-[14px] font-semibold tabular-nums text-[#202124]"
+                  className="inline-flex h-8 min-w-[1.75rem] items-center justify-center px-0.5 text-[14px] font-semibold tabular-nums text-zinc-800"
                   aria-label={`文字サイズ ${activeFontSize}`}
                 >
                   {activeFontSize}
                 </span>
                 <button
                   type="button"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-zinc-300 text-zinc-700 active:bg-zinc-100 disabled:opacity-25"
                   aria-label="大きく"
                   disabled={!editing}
                   onMouseDown={(e) => e.preventDefault()}
@@ -1633,21 +1642,29 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 </button>
               </div>
 
-              <ToolBtn
-                title="配置"
-                active={alignOpen}
-                disabled={!editing}
-                onClick={() => {
-                  rememberSelection();
-                  setAlignOpen((v) => !v);
-                  setColorOpen(false);
-                  setStyleOpen(false);
-                }}
-              >
-                <AlignLeft className="h-4 w-4" />
-              </ToolBtn>
+              {(
+                [
+                  ["left", "justifyLeft", AlignLeft, "左揃え"],
+                  ["center", "justifyCenter", AlignCenter, "中央揃え"],
+                  ["right", "justifyRight", AlignRight, "右揃え"],
+                ] as const
+              ).map(([value, command, Icon, label]) => (
+                <FormatBarBtn
+                  key={value}
+                  title={label}
+                  active={activeAlign === value}
+                  disabled={!editing}
+                  onClick={() => {
+                    setActiveAlign(value);
+                    exec(command);
+                    scheduleAutoSave();
+                  }}
+                >
+                  <Icon className="h-4 w-4" />
+                </FormatBarBtn>
+              ))}
 
-              <ToolBtn
+              <FormatBarBtn
                 title="箇条書き"
                 onClick={() => {
                   exec("insertUnorderedList");
@@ -1656,8 +1673,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 disabled={!editing}
               >
                 <List className="h-4 w-4" />
-              </ToolBtn>
-              <ToolBtn
+              </FormatBarBtn>
+              <FormatBarBtn
                 title="番号付き"
                 onClick={() => {
                   exec("insertOrderedList");
@@ -1666,9 +1683,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 disabled={!editing}
               >
                 <ListOrdered className="h-4 w-4" />
-              </ToolBtn>
+              </FormatBarBtn>
 
-              <ToolBtn
+              <FormatBarBtn
                 title="スタイル"
                 active={styleOpen}
                 disabled={!editing}
@@ -1676,8 +1693,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   rememberSelection();
                   setStyleOpen((v) => !v);
                   setColorOpen(false);
-                  setAlignOpen(false);
                 }}
+                className="min-w-9 px-1.5"
               >
                 <span className="flex items-center gap-0.5 text-[13px] font-semibold">
                   A
@@ -1687,7 +1704,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     <span className="block h-[1.5px] w-2.5 bg-current" />
                   </span>
                 </span>
-              </ToolBtn>
+              </FormatBarBtn>
             </div>
           </div>
         ) : null}
