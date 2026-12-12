@@ -121,6 +121,20 @@ export function loadWhyState(ownerId?: string | null): WhyPersistedState {
   return emptyWhyState();
 }
 
+/**
+ * guest / ログインユーザーどちらに確定Whyがあっても拾う。
+ * （Why保存キーと shape 入口の読み込みずれ対策）
+ */
+export function loadBestWhyState(ownerId?: string | null): WhyPersistedState {
+  if (typeof window === "undefined") return emptyWhyState();
+  const candidates: WhyPersistedState[] = [];
+  if (ownerId) candidates.push(loadWhyState(ownerId));
+  candidates.push(loadWhyState(null));
+  const confirmed = candidates.find((s) => s.statement?.confirmedAt);
+  if (confirmed) return confirmed;
+  return candidates[0] ?? emptyWhyState();
+}
+
 export function saveWhyState(state: WhyPersistedState, ownerId?: string | null): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(whyStorageKey(ownerId), JSON.stringify(state));

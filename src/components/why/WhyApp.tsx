@@ -37,7 +37,7 @@ import {
   confirmStatement,
   emptyWhyState,
   ensureStatement,
-  loadWhyState,
+  loadBestWhyState,
   patchStatementField,
   saveWhyState,
   statementFieldsOf,
@@ -63,8 +63,8 @@ import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type Props = {
   onExit: () => void;
-  /** Why確定後に「かたちを考える」へ進む */
-  onContinueToShape?: () => void;
+  /** Why確定後に「かたちを考える」へ進む（確定済み state を渡す） */
+  onContinueToShape?: (why: WhyPersistedState) => void;
 };
 
 const fade = {
@@ -75,7 +75,7 @@ const fade = {
 
 function initialWhyState(): WhyPersistedState {
   if (typeof window === "undefined") return emptyWhyState();
-  const loaded = loadWhyState(null);
+  const loaded = loadBestWhyState(null);
   if (loaded.phase === "paused") {
     return { ...loaded, currentStepId: "paused" };
   }
@@ -220,14 +220,23 @@ export function WhyApp({ onExit, onContinueToShape }: Props) {
       const uid = data.session?.user?.id ?? null;
       setOwnerId(uid);
       if (!uid) return;
-      const loaded = loadWhyState(uid);
-      let next = loaded;
-      if (loaded.phase === "paused") {
-        next = { ...loaded, currentStepId: "paused" };
-      } else if (shouldOfferReread(loaded)) {
-        next = { ...loaded, currentStepId: "reread" };
-      }
-      setState(next);
+      const loaded = loadBestWhyState(uid);
+      setState((current) => {
+        // 画面上ですでに確定・進行中なら、空の uid ストレージで上書きしない
+        if (current.statement?.confirmedAt) return current;
+        if (current.beneficiaries.optionIds.length || Object.keys(current.answers).length) {
+          if (!loaded.statement?.confirmedAt && !loaded.beneficiaries.optionIds.length) {
+            return current;
+          }
+        }
+        let next = loaded;
+        if (loaded.phase === "paused") {
+          next = { ...loaded, currentStepId: "paused" };
+        } else if (shouldOfferReread(loaded)) {
+          next = { ...loaded, currentStepId: "reread" };
+        }
+        return next;
+      });
     });
     return () => {
       cancelled = true;
@@ -236,6 +245,8 @@ export function WhyApp({ onExit, onContinueToShape }: Props) {
 
   useEffect(() => {
     saveWhyState(state, ownerId);
+    // guest にもミラーして、入口側の読み込みずれを防ぐ
+    if (ownerId) saveWhyState(state, null);
   }, [state, ownerId]);
 
   useEffect(() => {
@@ -788,7 +799,10 @@ export function WhyApp({ onExit, onContinueToShape }: Props) {
     footer = (
       <div className="flex w-full flex-col gap-2">
         {onContinueToShape ? (
-          <WhyPrimaryButton label="かたちを考える" onClick={onContinueToShape} />
+          <WhyPrimaryButton
+            label="かたちを考える"
+            onClick={() => onContinueToShape(state)}
+          />
         ) : null}
         <WhyPrimaryButton label="編集する" onClick={() => go("review")} />
         <button
