@@ -3,7 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft } from "lucide-react";
-import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Props = {
@@ -92,10 +91,10 @@ export function ProjectBriefComposer({
           type="button"
           disabled={saving || exiting}
           onClick={requestBack}
-          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-zinc-300 bg-white text-zinc-800 shadow-[0_2px_0_#D4D4D8] transition-[transform,box-shadow] duration-75 enabled:active:translate-y-[2px] enabled:active:shadow-none disabled:opacity-50"
+          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-800 transition hover:bg-zinc-100 active:scale-95 disabled:opacity-50"
           aria-label={tx("戻る", "Back")}
         >
-          <ArrowLeft className="h-6 w-6" strokeWidth={2.5} aria-hidden />
+          <ArrowLeft className="h-5 w-5" strokeWidth={2.25} aria-hidden />
         </button>
         <h1
           id="project-brief-composer-title"
@@ -165,16 +164,14 @@ export function ProjectBriefComposer({
 
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-orange-100/80 bg-[#FFFCF8]/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-sm">
         <div className="mx-auto max-w-lg">
-          <DuoButton
+          <button
             type="button"
-            tone="orange"
-            size="lg"
-            fullWidth
             disabled={saving || exiting}
             onClick={onSubmit}
+            className="inline-flex min-h-[50px] w-full select-none items-center justify-center rounded-full bg-[#FF9600] px-6 text-[17px] font-semibold tracking-[-0.022em] text-white transition-[opacity,transform] duration-100 ease-out hover:bg-[#F08900] active:scale-[0.99] active:opacity-70 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 disabled:active:opacity-40"
           >
             {saving ? tx("保存中…", "Saving…") : tx("一歩を踏み出す", "Take the first step")}
-          </DuoButton>
+          </button>
         </div>
       </div>
 
