@@ -31,6 +31,7 @@ import {
   progressRatio,
   stepById,
 } from "@/lib/shape/steps";
+import { buildSeedLineFromSelections } from "@/lib/shape/seedLine";
 import { strengthLabels, strengthOptionsFromWhy } from "@/lib/shape/strengthsFromWhy";
 import type { ShapeForm, ShapePersistedState, ShapeReactionKind } from "@/lib/shape/types";
 import type { WhyPersistedState } from "@/lib/why/types";
@@ -300,9 +301,13 @@ export function ShapeApp({ why, onExit }: Props) {
         </p>
         {!state.exampleIds.length ? (
           <p className="mt-4 text-center text-[12px] text-[var(--why-muted)]">
-            確認済みの事例がまだありません。得意なこと選びから進めます。
+            実例データを読み込めませんでした。得意なこと選びから進めます。
           </p>
-        ) : null}
+        ) : (
+          <p className="mt-4 text-center text-[12px] text-[var(--why-muted)]">
+            これから {state.exampleIds.length} 件の実例を見ます。
+          </p>
+        )}
       </div>
     );
     footer = (
@@ -607,10 +612,29 @@ export function ShapeApp({ why, onExit }: Props) {
       </div>
     );
   } else if (step.kind === "seed") {
+    const assembled = buildSeedLineFromSelections(why, {
+      ...state,
+      strengths: draftStrengths.length ? draftStrengths : state.strengths,
+    });
     body = (
       <div className="relative flex min-h-0 flex-1 flex-col pt-2 md:pr-[260px]">
         <WhyQuestionTitle>{SHAPE_PROMPTS.seed_title}</WhyQuestionTitle>
         <p className="mt-2 text-center text-[13px] text-[var(--why-muted)]">{SHAPE_PROMPTS.seed_note}</p>
+        <button
+          type="button"
+          onClick={() => setDraftSeed(assembled.slice(0, 500))}
+          className="mt-4 min-h-12 w-full rounded-xl border border-[var(--why-line)] px-3 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--why-accent)]"
+        >
+          <span className="block text-[13px] font-medium text-[var(--why-text)]">
+            {SHAPE_PROMPTS.seed_assemble}
+          </span>
+          <span className="mt-1 block text-[12px] leading-snug text-[var(--why-muted)]">
+            {SHAPE_PROMPTS.seed_assemble_hint}
+          </span>
+          <span className="mt-2 block font-[family-name:var(--font-noto-serif-jp),serif] text-[14px] leading-relaxed text-[var(--why-text)]">
+            {assembled}
+          </span>
+        </button>
         <label className="mt-4 flex min-h-0 flex-1 flex-col">
           <span className="sr-only">種</span>
           <textarea

@@ -13,8 +13,8 @@ describe("shape selectExamples", () => {
     assert.ok(selectableExamples(true).every((e) => !e.dummy));
   });
 
-  it("includes dummy outside production", () => {
-    assert.ok(selectableExamples(false).some((e) => e.dummy));
+  it("keeps a production pool of at least 3 real examples", () => {
+    assert.ok(selectableExamples(true).length >= 3);
     assert.equal(selectableExamples(false).length, SHAPE_EXAMPLES.length);
   });
 
