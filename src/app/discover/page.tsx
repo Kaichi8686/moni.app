@@ -22,6 +22,7 @@ import {
   requestMentorSession,
   type MentorListing,
 } from "@/lib/discover/mentors";
+import { WhyResumeCard } from "@/components/why/WhyResumeCard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
@@ -150,18 +151,7 @@ export default function DiscoverPage() {
       ) : null}
 
       <main className="mobile-content-inset mx-auto w-full max-w-none space-y-4 py-4 sm:max-w-lg">
-        <Link
-          href="/idea?spark=why"
-          className="block overflow-hidden rounded-2xl border border-zinc-200 bg-gradient-to-br from-[#fafaf8] via-white to-[#fff4ef] p-4 shadow-sm transition active:scale-[0.99]"
-        >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--startup-accent)]">
-            Why
-          </p>
-          <p className="mt-1 text-sm font-semibold text-zinc-900">
-            誰のためにつくるのかを、体験と問いを通して自分の言葉で固める。
-          </p>
-          <p className="mt-2 text-sm font-semibold text-[var(--startup-accent)]">Why設定へ →</p>
-        </Link>
+        <WhyResumeCard showStartFallback className="mb-0 p-4" />
 
         {msg ? <p className="text-sm text-violet-700">{msg}</p> : null}
         {err ? <p className="text-sm text-rose-600">{err}</p> : null}

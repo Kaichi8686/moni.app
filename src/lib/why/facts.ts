@@ -11,6 +11,7 @@ export const WHY_FACT: WhyFact = {
   source: "総務省「国勢調査」・内閣府「高齢社会白書」",
   retrievedAt: null,
   valueTodo: true,
+  dummy: true,
 };
 
 /** 互換: 配列としても扱える */

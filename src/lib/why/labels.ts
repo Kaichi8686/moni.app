@@ -158,3 +158,99 @@ export function beneficiariesLabel(state: WhyPersistedState): string {
   const other = state.beneficiaries.otherText.trim();
   return [people, other].filter(Boolean).join(" / ") || "まだ分からない";
 }
+
+function chip(ids: string[] | undefined, options: Array<{ id: string; label: string }>): string {
+  if (!ids?.length) return "";
+  return ids
+    .map((id) => options.find((o) => o.id === id)?.label ?? id)
+    .join("・");
+}
+
+/** フッター「これまでの選択」用。本人が選んだラベルをそのまま並べる */
+export function selectionChipParts(state: WhyPersistedState): string[] {
+  const parts: string[] = [];
+  const q0 = chip(state.beneficiaries.optionIds, Q0_OPTIONS);
+  if (q0) parts.push(q0);
+  else if (state.beneficiaries.otherText.trim()) parts.push(state.beneficiaries.otherText.trim());
+
+  const q1 = chip(state.answers.q1?.selectedOptionIds, Q1_OPTIONS);
+  if (q1) parts.push(q1);
+
+  const place = chip(state.answers.q2_place?.selectedOptionIds, Q2_PLACE_OPTIONS);
+  const role = chip(state.answers.q2_role?.selectedOptionIds, Q2_ROLE_OPTIONS);
+  if (place || role) parts.push([place, role].filter(Boolean).join("・"));
+
+  const q3 = chip(state.answers.q3?.selectedOptionIds, Q3_OPTIONS);
+  if (q3) parts.push(q3);
+
+  const q4 = chip(state.answers.q4?.selectedOptionIds, Q4_OPTIONS);
+  if (q4) parts.push(q4);
+
+  const q5 = chip(state.answers.q5?.selectedOptionIds, Q5_OPTIONS);
+  if (q5) parts.push(q5);
+
+  const q6 = chip(state.answers.q6?.selectedOptionIds, Q6_OPTIONS);
+  if (q6) parts.push(q6);
+
+  const q7f = chip(state.answers.q7_field?.selectedOptionIds, Q7_FIELD_OPTIONS);
+  if (q7f) parts.push(q7f);
+
+  const q7r = chip(state.answers.q7_reason?.selectedOptionIds, Q7_REASON_OPTIONS);
+  if (q7r) parts.push(q7r);
+
+  return parts;
+}
+
+/** 「あなたが選んだ言葉」画面用（短い見出し + 選んだ言葉） */
+export function selectedWordsRows(
+  state: WhyPersistedState,
+): Array<{ label: string; text: string }> {
+  const rows: Array<{ label: string; text: string }> = [];
+  const push = (label: string, text: string) => {
+    if (text.trim()) rows.push({ label, text: text.trim() });
+  };
+
+  push("誰のために", beneficiariesLabel(state));
+
+  const q1 = state.answers.q1;
+  push(
+    "最初の1年",
+    [chip(q1?.selectedOptionIds, Q1_OPTIONS), q1?.freeText ?? ""].filter(Boolean).join(" / "),
+  );
+
+  const place = chip(state.answers.q2_place?.selectedOptionIds, Q2_PLACE_OPTIONS);
+  const role = chip(state.answers.q2_role?.selectedOptionIds, Q2_ROLE_OPTIONS);
+  push("生きたい場所と立場", [place, role].filter(Boolean).join(" / "));
+
+  const q3 = state.answers.q3;
+  push("うれしい一言", chip(q3?.selectedOptionIds, Q3_OPTIONS));
+
+  const q4 = state.answers.q4;
+  push(
+    "子どもの頃",
+    [chip(q4?.selectedOptionIds, Q4_OPTIONS), q4?.freeText ?? ""].filter(Boolean).join(" / "),
+  );
+
+  const q5 = state.answers.q5;
+  push(
+    "苦にならないこと",
+    [chip(q5?.selectedOptionIds, Q5_OPTIONS), q5?.freeText ?? ""].filter(Boolean).join(" / "),
+  );
+
+  const q6 = state.answers.q6;
+  push("やりたくないこと", chip(q6?.selectedOptionIds, Q6_OPTIONS));
+
+  const q7f = state.answers.q7_field;
+  push("変えたい分野", chip(q7f?.selectedOptionIds, Q7_FIELD_OPTIONS));
+
+  const q7r = state.answers.q7_reason;
+  push(
+    "関わりたい理由",
+    [chip(q7r?.selectedOptionIds, Q7_REASON_OPTIONS), q7r?.freeText ?? ""].filter(Boolean).join(" / "),
+  );
+
+  const q8 = state.answers.q8;
+  push("最初の選択", chip(q8?.selectedOptionIds, Q8_OPTIONS));
+
+  return rows;
+}

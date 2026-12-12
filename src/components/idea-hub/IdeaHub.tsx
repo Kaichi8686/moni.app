@@ -6,6 +6,7 @@ import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { IdeaGardenApp } from "@/components/idea-garden/IdeaGardenApp";
 import { WhyApp } from "@/components/why/WhyApp";
+import { WhyResumeCard } from "@/components/why/WhyResumeCard";
 import { IdeaInterviewApp } from "@/components/idea-interview/IdeaInterviewApp";
 import { IdeaQnAPanel } from "@/components/idea-hub/IdeaQnAPanel";
 import { InterviewsComingSoon } from "@/components/idea-hub/InterviewsComingSoon";
@@ -201,6 +202,9 @@ function IdeaHubInner() {
 
       {view === "mine" && sparkMode === "grow" ? (
         <div className={showSparkToggle ? "pt-14" : undefined}>
+          <div className="mx-auto max-w-lg px-4 pt-2">
+            <WhyResumeCard variant="banner" />
+          </div>
           <IdeaGardenApp key={gardenKey} onImmersiveChange={setGardenImmersive} />
         </div>
       ) : null}
