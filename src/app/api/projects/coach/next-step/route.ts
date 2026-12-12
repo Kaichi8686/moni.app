@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { anthropicTextMessage } from "@/lib/ai/claudeMessages";
+import { geminiChat } from "@/lib/ai/geminiMessages";
 import { buildCoachSystemPrompt, sanitizeCoachText } from "@/lib/ai/studentCoachPrompt";
 import { parseUserSituation } from "@/lib/projects/userSituation";
 
 /**
- * 「次の一歩を決める」用。
+ * 「次の一歩を決める」用（Gemini）。
  * - candidates: 中間地点に向かう次の到達状態の候補を3つ
  * - reply: ユーザーの考えに、答えではなく問いで返す（必要なら候補を1つ添える）
  * 候補はすべて「〜している／〜できている状態」の到達状態。やり方（方法）は出さない。
@@ -33,13 +33,30 @@ const STATE_RULES = `【大事なルール】
 - 中間地点より手前で、2〜4週間で届く大きさにする。
 - 中学生にも分かる短い言葉（15〜40字）。カタカナ語や専門用語は使わない。`;
 
-const CANDIDATES_JSON = `出力は厳密にJSONのみ（説明文・コードフェンス禁止）。スキーマ:
-{ "candidates": ["到達状態1", "到達状態2", "到達状態3"] }`;
+const CANDIDATES_RULES = `出力はJSONのみ。candidates に、違う方向の到達状態を3つ入れる。`;
 
-const REPLY_JSON = `出力は厳密にJSONのみ（説明文・コードフェンス禁止）。スキーマ:
-{ "question": "ユーザーの考えを深める問いを1つ（60字以内）", "candidate": "ユーザーの考えを到達状態に言い換えた文。まだ言い換えられなければ空文字" }
+const REPLY_RULES = `出力はJSONのみ。
+- question: ユーザーの考えを深める問いを1つ（60字以内）
+- candidate: ユーザーの考えを到達状態に言い換えた文。まだ言い換えられなければ空文字
 - 答えや正解を教えない。決めるのはユーザー。あなたは問いを返す役。
 - ユーザーがやり方（〜する）を書いたら「それをやったら、どうなっていたらいい？」の方向で問う。`;
+
+const CANDIDATES_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    candidates: { type: "ARRAY", items: { type: "STRING" } },
+  },
+  required: ["candidates"],
+};
+
+const REPLY_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    question: { type: "STRING" },
+    candidate: { type: "STRING" },
+  },
+  required: ["question"],
+};
 
 function clean(s: unknown, max: number): string {
   return typeof s === "string" ? s.trim().slice(0, max) : "";
@@ -100,23 +117,26 @@ export async function POST(req: Request) {
 いまのステップ: ${openSteps.length ? openSteps.map((s) => `・${s}`).join("\n") : "（なし）"}`;
 
     if (mode === "candidates") {
-      const system = buildCoachSystemPrompt({ userSituation, extraRules: `${STATE_RULES}\n\n${CANDIDATES_JSON}` });
+      const system = buildCoachSystemPrompt({ userSituation, extraRules: `${STATE_RULES}\n\n${CANDIDATES_RULES}` });
       const user = `${context}
 
 いまのステップの次に来る「到達状態」の候補を、違う方向から3つ出してください。`;
-      const ai = await anthropicTextMessage({ system, user, maxTokens: 400 });
+      const ai = await geminiChat({
+        system,
+        messages: [{ role: "user", content: user }],
+        responseSchema: CANDIDATES_SCHEMA,
+        temperature: 0.8,
+      });
+      /** キー未設定・無料枠の上限・応答エラーのどれでも、止まらず用意した候補を出す */
       if (!ai.ok) {
-        if (ai.code === "no_key") {
-          return NextResponse.json({ candidates: offlineCandidates(waypoint), offline: true });
-        }
-        return NextResponse.json({ error: ai.message }, { status: 502 });
+        return NextResponse.json({ candidates: offlineCandidates(waypoint), offline: true, reason: ai.code });
       }
       const parsed = parseJson(ai.text);
       const candidates = cleanList(parsed.candidates, 3, 80).map(sanitizeCoachText).filter(Boolean);
       if (candidates.length === 0) {
         return NextResponse.json({ candidates: offlineCandidates(waypoint), offline: true });
       }
-      return NextResponse.json({ candidates, source: "anthropic" });
+      return NextResponse.json({ candidates, source: "gemini" });
     }
 
     const message = clean(body.message, 400);
@@ -129,7 +149,7 @@ export async function POST(req: Request) {
       .map((t) => `${t.role === "user" ? "ユーザー" : "あなた"}: ${clean(t.text, 300)}`)
       .join("\n");
 
-    const system = buildCoachSystemPrompt({ userSituation, extraRules: `${STATE_RULES}\n\n${REPLY_JSON}` });
+    const system = buildCoachSystemPrompt({ userSituation, extraRules: `${STATE_RULES}\n\n${REPLY_RULES}` });
     const user = `${context}
 
 これまでの会話:
@@ -137,22 +157,25 @@ ${history || "（なし）"}
 
 ユーザー: ${message}`;
 
-    const ai = await anthropicTextMessage({ system, user, maxTokens: 300 });
+    const ai = await geminiChat({
+      system,
+      messages: [{ role: "user", content: user }],
+      responseSchema: REPLY_SCHEMA,
+      temperature: 0.6,
+    });
     if (!ai.ok) {
-      if (ai.code === "no_key") {
-        const turns = (body.history ?? []).filter((t) => t?.role === "user").length;
-        return NextResponse.json({
-          question: OFFLINE_QUESTIONS[Math.min(turns, OFFLINE_QUESTIONS.length - 1)],
-          candidate: "",
-          offline: true,
-        });
-      }
-      return NextResponse.json({ error: ai.message }, { status: 502 });
+      const turns = (body.history ?? []).filter((t) => t?.role === "user").length;
+      return NextResponse.json({
+        question: OFFLINE_QUESTIONS[Math.min(turns, OFFLINE_QUESTIONS.length - 1)],
+        candidate: "",
+        offline: true,
+        reason: ai.code,
+      });
     }
     const parsed = parseJson(ai.text);
     const question = sanitizeCoachText(clean(parsed.question, 120)) || OFFLINE_QUESTIONS[0];
     const candidate = sanitizeCoachText(clean(parsed.candidate, 80));
-    return NextResponse.json({ question, candidate, source: "anthropic" });
+    return NextResponse.json({ question, candidate, source: "gemini" });
   } catch {
     return NextResponse.json({ error: "next-step API error" }, { status: 500 });
   }
