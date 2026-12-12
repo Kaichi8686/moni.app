@@ -17,8 +17,9 @@ import { INTERVIEW_ARTICLE_MOCKS } from "@/lib/idea-hub/interviewMocks";
 import { parseIdeaHubTab, type IdeaHubTab } from "@/lib/idea-hub/types";
 import type { IdeaPersonalAiMode } from "@/lib/idea-interview/personalAi";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { loadWhyState } from "@/lib/why/storage";
+import { loadBestWhyState } from "@/lib/why/storage";
 import type { WhyPersistedState } from "@/lib/why/types";
+import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type HubView = "mine" | "chat" | "board" | "interviews";
 type SparkMode = "grow" | "why" | "shape" | "ai";
@@ -55,10 +56,11 @@ function IdeaHubInner() {
   const [startFreshOnChat, setStartFreshOnChat] = useState(false);
   const [chatKey, setChatKey] = useState(0);
   const [gardenImmersive, setGardenImmersive] = useState(false);
+  const [whyOwnerId, setWhyOwnerId] = useState<string | null>(null);
   const [whySnapshot, setWhySnapshot] = useState<WhyPersistedState | null>(() => {
     if (typeof window === "undefined") return null;
     if (urlSpark !== "shape") return null;
-    return loadWhyState(null);
+    return loadBestWhyState(null);
   });
 
   useEffect(() => {
@@ -66,9 +68,29 @@ function IdeaHubInner() {
   }, [urlSpark]);
 
   useEffect(() => {
+    if (!supabaseEnabled || !supabase) return;
+    let cancelled = false;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      const uid = data.session?.user?.id ?? null;
+      setWhyOwnerId(uid);
+      if (sparkMode === "shape" || urlSpark === "shape") {
+        setWhySnapshot(loadBestWhyState(uid));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sparkMode, urlSpark]);
+
+  useEffect(() => {
     if (sparkMode !== "shape") return;
-    setWhySnapshot(loadWhyState(null));
-  }, [sparkMode]);
+    // メモリ上で渡された確定Whyがあればそれを優先（上書きしない）
+    setWhySnapshot((prev) => {
+      if (prev?.statement?.confirmedAt) return prev;
+      return loadBestWhyState(whyOwnerId);
+    });
+  }, [sparkMode, whyOwnerId]);
 
   const replaceParams = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
@@ -138,10 +160,14 @@ function IdeaHubInner() {
     setSparkMode("grow");
   }, [setSparkMode]);
 
-  const goShape = useCallback(() => {
-    setWhySnapshot(loadWhyState(null));
-    setSparkMode("shape");
-  }, [setSparkMode]);
+  const goShape = useCallback(
+    (why?: WhyPersistedState) => {
+      const next = why?.statement?.confirmedAt ? why : loadBestWhyState(whyOwnerId);
+      setWhySnapshot(next);
+      setSparkMode("shape");
+    },
+    [setSparkMode, whyOwnerId],
+  );
 
   const setAiMode = useCallback(
     (mode: IdeaPersonalAiMode) => {
@@ -240,7 +266,7 @@ function IdeaHubInner() {
         <ShapeApp why={whySnapshot} onExit={goHome} />
       ) : null}
 
-      {inShape && whySnapshot && !whySnapshot.statement?.confirmedAt ? (
+      {inShape && (!whySnapshot || !whySnapshot.statement?.confirmedAt) ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6">
           <p className="text-center text-sm text-zinc-600">
             先にWhyを確定してから、かたちを考えます。

@@ -7,7 +7,7 @@ import {
   hasSavedSeed,
   loadShapeState,
 } from "@/lib/shape/storage";
-import { loadWhyState } from "@/lib/why/storage";
+import { loadBestWhyState } from "@/lib/why/storage";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type Props = {
@@ -24,7 +24,7 @@ export function ShapeResumeCard({ className = "", variant = "banner" }: Props) {
     let cancelled = false;
     const check = (ownerId: string | null) => {
       if (cancelled) return;
-      const why = loadWhyState(ownerId);
+      const why = loadBestWhyState(ownerId);
       const shape = loadShapeState(ownerId);
       if (!why.statement?.confirmedAt) {
         setMode("none");
