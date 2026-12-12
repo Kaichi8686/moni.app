@@ -1,3 +1,4 @@
+import { selectExamples } from "@/lib/shape/selectExamples";
 import type {
   ShapeExampleReaction,
   ShapeForm,
@@ -5,6 +6,7 @@ import type {
   ShapeSeed,
   ShapeSessionPhase,
 } from "@/lib/shape/types";
+import type { WhyPersistedState } from "@/lib/why/types";
 
 export function shapeStorageKey(ownerId: string | null | undefined): string {
   const id = (ownerId ?? "").trim() || "guest";
@@ -171,4 +173,13 @@ export function hasIncompleteShape(state: ShapePersistedState | null): boolean {
 
 export function hasSavedSeed(state: ShapePersistedState | null): boolean {
   return Boolean(state?.seed?.text.trim());
+}
+
+/** 確認用: 反応・種を捨てて入口からやり直す（何回でも可） */
+export function freshShapeState(why: WhyPersistedState): ShapePersistedState {
+  const ids = selectExamples({
+    audienceIds: why.beneficiaries.optionIds,
+    domainIds: why.answers.q7_field?.selectedOptionIds ?? [],
+  }).map((e) => e.id);
+  return emptyShapeState(ids);
 }

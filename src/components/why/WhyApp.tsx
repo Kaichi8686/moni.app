@@ -793,6 +793,18 @@ export function WhyApp({ onExit, onContinueToShape }: Props) {
         <WhyPrimaryButton label="編集する" onClick={() => go("review")} />
         <button
           type="button"
+          onClick={() => {
+            // 確認用: 指示があるまで何度でも最初からやり直せる
+            setState(emptyWhyState());
+            setOpeningRevealed(false);
+            setDraftStepId(null);
+          }}
+          className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
+        >
+          Whyを最初からやり直す
+        </button>
+        <button
+          type="button"
           onClick={onExit}
           className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
         >

@@ -17,6 +17,7 @@ import { selectExamples } from "@/lib/shape/selectExamples";
 import {
   deferSeed,
   emptyShapeState,
+  freshShapeState,
   hasIncompleteShape,
   loadShapeState,
   saveSeed,
@@ -123,6 +124,9 @@ export function ShapeApp({ why, onExit }: Props) {
     const loaded = loadShapeState(null);
     if (loaded && (hasIncompleteShape(loaded) || loaded.seed)) {
       if (loaded.phase === "paused") return { ...loaded, currentStepId: "paused" };
+      if (loaded.phase === "complete" && loaded.seed?.text.trim()) {
+        return { ...loaded, currentStepId: "seed_done" };
+      }
       return loaded;
     }
     const ids = selectExamples({
@@ -243,6 +247,16 @@ export function ShapeApp({ why, onExit }: Props) {
     }));
   }, []);
 
+  const restartFromIntro = useCallback(() => {
+    const next = freshShapeState(why);
+    setDraftSynced(null);
+    setReaction(null);
+    setReasonIds([]);
+    setFlyName(null);
+    setHistoryOpen(false);
+    setState(next);
+  }, [why]);
+
   const chipParts = useMemo(() => {
     const parts: string[] = [];
     for (const id of state.exampleIds) {
@@ -292,10 +306,21 @@ export function ShapeApp({ why, onExit }: Props) {
       </div>
     );
     footer = (
-      <WhyPrimaryButton
-        label={SHAPE_PROMPTS.intro_cta}
-        onClick={() => go(state.exampleIds.length ? `example:${state.exampleIds[0]}` : "combine")}
-      />
+      <div className="flex flex-col gap-2">
+        <WhyPrimaryButton
+          label={SHAPE_PROMPTS.intro_cta}
+          onClick={() => go(state.exampleIds.length ? `example:${state.exampleIds[0]}` : "combine")}
+        />
+        {state.seed?.text.trim() || Object.keys(state.reactions).length ? (
+          <button
+            type="button"
+            onClick={restartFromIntro}
+            className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
+          >
+            回答を消して最初から
+          </button>
+        ) : null}
+      </div>
     );
     footerNote = null;
   } else if (step.kind === "paused") {
@@ -688,6 +713,13 @@ export function ShapeApp({ why, onExit }: Props) {
           disabled={!draftSeed.trim() || draftSeed.trim() === state.seed?.text}
           onClick={() => setState((s) => saveSeed(s, draftSeed))}
         />
+        <button
+          type="button"
+          onClick={restartFromIntro}
+          className="min-h-12 text-[14px] font-medium text-[var(--why-muted)]"
+        >
+          最初からやり直す
+        </button>
         <button
           type="button"
           onClick={onExit}
