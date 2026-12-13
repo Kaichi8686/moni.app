@@ -294,11 +294,14 @@ function Hedge({ x }: { x: number }) {
 }
 
 /** 通り：芝・歩道・れんがの道・向かいの歩道、奥の丘と木 */
-function Town({ count, centerIndex, spacing }: { count: number; centerIndex: number; spacing: number }) {
-  const start = -6;
-  const end = (count + 5) * spacing;
-  const len = end - start;
-  const mid = (start + end) / 2;
+/** 芝（1.3）とれんが（0.9）の模様がどちらも切れ目なくつながる長さ */
+const TILE_PERIOD = 11.7;
+const GROUND_LEN = TILE_PERIOD * 6;
+
+function Town({ centerIndex, spacing }: { centerIndex: number; spacing: number }) {
+  // 通りはループするので、地面は今いる場所のまわりだけに敷き、模様の周期ごとに付け替える
+  const mid = Math.round((centerIndex * spacing) / TILE_PERIOD) * TILE_PERIOD;
+  const len = GROUND_LEN;
   const grass = useTileTexture(paintGrass, [len / 1.3, 30 / 1.3]);
   const bricks = useTileTexture(paintBricks, [len / 0.9, (ROAD_Z1 - ROAD_Z0) / 0.9]);
 
@@ -335,7 +338,6 @@ function Town({ count, centerIndex, spacing }: { count: number; centerIndex: num
 
       {slots.map((i) => {
         const x = i * spacing;
-        const outside = i < 0 || i >= count;
         return (
           <group key={i}>
             <StreetLamp x={x + spacing / 2} />
@@ -351,24 +353,17 @@ function Town({ count, centerIndex, spacing }: { count: number; centerIndex: num
             <RoundTree x={x + spacing / 2} z={-1.35} s={1.1} />
             <RoundTree x={x - 0.6} z={-2.6} s={0.9} />
             <RoundTree x={x + 0.9} z={-3.1} s={1.2} />
-            {/* 通りの端の先は空き地の木立 */}
-            {outside ? (
-              <>
-                <RoundTree x={x - 0.5} z={0} s={1.15} />
-                <RoundTree x={x + 0.7} z={-0.5} s={0.95} />
-              </>
-            ) : null}
           </group>
         );
       })}
 
       {/* 遠くの丘 */}
       {slots
-        .filter((i) => i % 2 === 0)
+        .filter((i) => ((i % 2) + 2) % 2 === 0)
         .map((i) => (
           <mesh key={`h${i}`} position={[i * spacing + 1, GROUND_Y - 0.6, -7.5]} scale={[1, 0.55, 0.6]}>
             <sphereGeometry args={[3.4, 24, 16]} />
-            <meshStandardMaterial color={i % 4 === 0 ? "#7fbf55" : "#8fca63"} roughness={1} />
+            <meshStandardMaterial color={((i % 4) + 4) % 4 === 0 ? "#7fbf55" : "#8fca63"} roughness={1} />
           </mesh>
         ))}
     </group>
@@ -397,15 +392,21 @@ function Clouds() {
   );
 }
 
+/** 負の数でも 0〜n-1 に収める余り */
+function wrapIndex(i: number, n: number) {
+  return n === 0 ? 0 : ((i % n) + n) % n;
+}
+
 function SceneBuildings({
   items,
-  safeIndex,
+  activeIndex,
   expansionByProject,
   onOpenIndex,
   onSelectIndex,
 }: {
   items: CubeItem[];
-  safeIndex: number;
+  /** 通りの上の位置（ループするので範囲外の数もとる） */
+  activeIndex: number;
   expansionByProject: Record<string, number>;
   onOpenIndex: (index: number) => void;
   onSelectIndex: (index: number) => void;
@@ -414,11 +415,12 @@ function SceneBuildings({
   const { dist, spacing } = streetLayout(size.width, size.height);
   const visible = useMemo(() => {
     const out: { item: CubeItem; index: number }[] = [];
-    for (let i = Math.max(0, safeIndex - RENDER_RANGE); i <= Math.min(items.length - 1, safeIndex + RENDER_RANGE); i += 1) {
-      out.push({ item: items[i]!, index: i });
+    if (items.length === 0) return out;
+    for (let i = activeIndex - RENDER_RANGE; i <= activeIndex + RENDER_RANGE; i += 1) {
+      out.push({ item: items[wrapIndex(i, items.length)]!, index: i });
     }
     return out;
-  }, [items, safeIndex]);
+  }, [items, activeIndex]);
 
   return (
     <>
@@ -429,21 +431,21 @@ function SceneBuildings({
       <directionalLight position={[5, 8, 6]} intensity={1.15} color="#fff1d6" />
       <directionalLight position={[-4, 3, -2]} intensity={0.35} color="#a8d4ff" />
 
-      <CameraRig targetX={safeIndex * spacing} dist={dist} />
+      <CameraRig targetX={activeIndex * spacing} dist={dist} />
       <Clouds />
-      <Town count={items.length} centerIndex={safeIndex} spacing={spacing} />
+      <Town centerIndex={activeIndex} spacing={spacing} />
 
       {visible.map(({ item, index }) => {
         const level = item.kind === "project" ? (expansionByProject[item.project.id] ?? 0) : 0;
         return (
           <StreetBuilding
-            key={item.kind === "project" ? item.project.id : item.id}
+            key={index}
             item={item}
             index={index}
-            active={index === safeIndex}
+            active={index === activeIndex}
             expansionLevel={level}
             spacing={spacing}
-            onOpen={() => onOpenIndex(index)}
+            onOpen={() => onOpenIndex(wrapIndex(index, items.length))}
             onSelect={() => onSelectIndex(index)}
           />
         );
@@ -536,18 +538,25 @@ export function ProjectCubeCarousel({
     setActiveIndex(0);
   }, [leadProjectId]);
   const count = items.length;
-  const safeIndex = count === 0 ? 0 : Math.max(0, Math.min(activeIndex, count - 1));
+  const safeIndex = wrapIndex(activeIndex, count);
   const activeItem = items[safeIndex] ?? null;
   const meta = activeItem?.kind === "project" ? activeItem.project : null;
   const activeLevel = meta ? (expansionByProject[meta.id] ?? 0) : 0;
   const activeStage =
     EXPANSION_STAGES.find((s) => s.level === activeLevel) ?? EXPANSION_STAGES[0]!;
 
-  // 通りなので端で止まる（ループしない）
-  const prev = () => setActiveIndex((i) => Math.max(0, Math.min(i, count - 1) - 1));
-  const next = () => setActiveIndex((i) => Math.min(count - 1, i + 1));
-  const atStart = safeIndex <= 0;
-  const atEnd = safeIndex >= count - 1;
+  // 通りはループしていて、端まで行くと反対の端の建物につながる
+  const prev = () => setActiveIndex((i) => i - 1);
+  const next = () => setActiveIndex((i) => i + 1);
+  const canMove = count > 1;
+  /** 点を押したら、その建物まで近いほうの向きにすべる */
+  const goTo = (idx: number) =>
+    setActiveIndex((i) => {
+      let d = idx - wrapIndex(i, count);
+      if (d > count / 2) d -= count;
+      if (d < -count / 2) d += count;
+      return i + d;
+    });
 
   function openIndex(index: number) {
     if (pressLockRef.current) return;
@@ -612,7 +621,7 @@ export function ProjectCubeCarousel({
           <Suspense fallback={<SceneFallback />}>
             <SceneBuildings
               items={items}
-              safeIndex={safeIndex}
+              activeIndex={activeIndex}
               expansionByProject={expansionByProject}
               onOpenIndex={openIndex}
               onSelectIndex={setActiveIndex}
@@ -620,12 +629,12 @@ export function ProjectCubeCarousel({
           </Suspense>
         </Canvas>
 
-        {atStart ? null : (
+        {!canMove ? null : (
           <button type="button" className={`${NAV_BTN} left-2 sm:left-5`} aria-label="前のプロジェクト" onClick={prev}>
             <ChevronLeft className="h-6 w-6" aria-hidden />
           </button>
         )}
-        {atEnd ? null : (
+        {!canMove ? null : (
           <button type="button" className={`${NAV_BTN} right-2 sm:right-5`} aria-label="次のプロジェクト" onClick={next}>
             <ChevronRight className="h-6 w-6" aria-hidden />
           </button>
@@ -645,7 +654,7 @@ export function ProjectCubeCarousel({
               <button
                 key={`${item.kind}-${idx}`}
                 type="button"
-                onClick={() => setActiveIndex(idx)}
+                onClick={() => goTo(idx)}
                 aria-label={`スライド ${idx + 1}`}
                 className={`h-1.5 rounded-full transition ${idx === safeIndex ? "w-4 bg-zinc-900" : "w-1.5 bg-zinc-300"}`}
               />

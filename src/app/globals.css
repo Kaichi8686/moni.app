@@ -85,6 +85,8 @@
 }
 
 html {
+  /* ダブルタップでの拡大を止める（スクロールとピンチ以外の操作はそのまま） */
+  touch-action: manipulation;
   overflow-x: clip;
   -webkit-text-size-adjust: 100%;
   padding-left: env(safe-area-inset-left, 0px);

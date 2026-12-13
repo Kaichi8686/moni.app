@@ -74,6 +74,9 @@ const siteUrl =
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  /** ダブルタップや入力欄のフォーカスで画面が拡大されないようにする */
+  maximumScale: 1,
+  userScalable: false,
   viewportFit: "cover",
   themeColor: "#fafaf8",
   /**
