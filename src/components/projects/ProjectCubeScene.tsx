@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { ContactShadows, Html } from "@react-three/drei";
 import { useDrag } from "@use-gesture/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -21,8 +21,14 @@ import { supabase } from "@/lib/supabase";
 
 /** 建物の底と地面の高さ */
 const GROUND_Y = -0.66;
-/** 通りに並ぶ区画の間隔（建物の横幅は約2.5まで） */
-const LOT_SPACING = 3.1;
+/** 通りに並ぶ区画の最小の間隔（建物の横幅は約2.5まで） */
+const MIN_LOT_SPACING = 3.1;
+/** 選んだ建物の左右に見せる幅（この外側に、となりの建物が少しだけのぞく） */
+const VIEW_HALF_WIDTH = 2.2;
+/** となりの建物が画面の端からのぞく幅 */
+const NEIGHBOR_PEEK = 0.5;
+/** 建物の横幅の半分（目安） */
+const BUILDING_HALF = 1.2;
 /** 通り（建物の前）の位置 */
 const SIDEWALK_Z = 1.2;
 const ROAD_Z0 = 1.5;
@@ -49,8 +55,18 @@ function hexForProject(id: string) {
   return PROJECT_CUBE_FACE_HEX[projectHashIndex(id, PROJECT_CUBE_FACE_HEX.length)] ?? "#52525b";
 }
 
-function lotX(index: number) {
-  return index * LOT_SPACING;
+/**
+ * 画面の形からカメラの距離と区画の間隔を決める。
+ * 選んだ建物が大きく中央に映り、となりは端に少しだけ見えるよう、横長の画面では区画の間を広げる。
+ */
+function streetLayout(width: number, height: number) {
+  const aspect = width / Math.max(1, height);
+  const tanV = Math.tan(THREE.MathUtils.degToRad(CAM_FOV / 2));
+  const tanH = tanV * aspect;
+  const dist = THREE.MathUtils.clamp(VIEW_HALF_WIDTH / tanH, 7.8, 14.5);
+  const halfW = dist * tanH;
+  const spacing = Math.max(MIN_LOT_SPACING, halfW + BUILDING_HALF - NEIGHBOR_PEEK);
+  return { dist, spacing };
 }
 
 /** 通りに建つ1軒。真ん中の建物だけ、押すと中に入れる */
@@ -59,11 +75,13 @@ function StreetBuilding({
   index,
   active,
   expansionLevel,
+  spacing,
   onOpen,
   onSelect,
 }: {
   item: CubeItem;
   index: number;
+  spacing: number;
   active: boolean;
   expansionLevel: number;
   onOpen: () => void;
@@ -111,7 +129,7 @@ function StreetBuilding({
   }
 
   return (
-    <group position={[lotX(index), GROUND_Y, 0]}>
+    <group position={[index * spacing, GROUND_Y, 0]}>
       <group ref={group}>
         <OfficeBuilding3D
           expansionLevel={expansionLevel}
@@ -137,18 +155,14 @@ function StreetBuilding({
 }
 
 /** 選んだ区画の正面へカメラをすべらせる。縦長の画面では少し引いて両どなりも見せる */
-function CameraRig({ targetX }: { targetX: number }) {
-  useFrame(({ camera, size }, dt) => {
-    const aspect = size.width / Math.max(1, size.height);
-    const vHalf = THREE.MathUtils.degToRad(CAM_FOV / 2);
-    const hHalf = Math.atan(Math.tan(vHalf) * aspect);
-    const dist = THREE.MathUtils.clamp(1.75 / Math.tan(hHalf), 8.6, 12.5);
+function CameraRig({ targetX, dist }: { targetX: number; dist: number }) {
+  useFrame(({ camera }, dt) => {
     const step = Math.min(dt, 0.1);
     const pos = camera.position;
     pos.x = THREE.MathUtils.damp(pos.x, targetX, 5, step);
     pos.y = THREE.MathUtils.damp(pos.y, 1.5 + dist * 0.17, 5, step);
     pos.z = THREE.MathUtils.damp(pos.z, dist, 5, step);
-    camera.lookAt(pos.x, 0.25, 0.6);
+    camera.lookAt(pos.x, 0.45, 0.6);
   });
   return null;
 }
@@ -280,9 +294,9 @@ function Hedge({ x }: { x: number }) {
 }
 
 /** 通り：芝・歩道・れんがの道・向かいの歩道、奥の丘と木 */
-function Town({ count, centerIndex }: { count: number; centerIndex: number }) {
+function Town({ count, centerIndex, spacing }: { count: number; centerIndex: number; spacing: number }) {
   const start = -6;
-  const end = (count + 5) * LOT_SPACING;
+  const end = (count + 5) * spacing;
   const len = end - start;
   const mid = (start + end) / 2;
   const grass = useTileTexture(paintGrass, [len / 1.3, 30 / 1.3]);
@@ -320,14 +334,21 @@ function Town({ count, centerIndex }: { count: number; centerIndex: number }) {
       </mesh>
 
       {slots.map((i) => {
-        const x = lotX(i);
+        const x = i * spacing;
         const outside = i < 0 || i >= count;
         return (
           <group key={i}>
-            <StreetLamp x={x + LOT_SPACING / 2} />
-            <Hedge x={x + LOT_SPACING / 2} />
+            <StreetLamp x={x + spacing / 2} />
+            {/* 区画の間が広いときは木を足して、すき間を埋める */}
+            {spacing > 3.7 ? (
+              <>
+                <RoundTree x={x + spacing / 2 - 0.55} z={0.15} s={0.85} />
+                <RoundTree x={x + spacing / 2 + 0.6} z={-0.35} s={1.0} />
+              </>
+            ) : null}
+            <Hedge x={x + spacing / 2} />
             {/* 建物の裏の木 */}
-            <RoundTree x={x + LOT_SPACING / 2} z={-1.35} s={1.1} />
+            <RoundTree x={x + spacing / 2} z={-1.35} s={1.1} />
             <RoundTree x={x - 0.6} z={-2.6} s={0.9} />
             <RoundTree x={x + 0.9} z={-3.1} s={1.2} />
             {/* 通りの端の先は空き地の木立 */}
@@ -345,7 +366,7 @@ function Town({ count, centerIndex }: { count: number; centerIndex: number }) {
       {slots
         .filter((i) => i % 2 === 0)
         .map((i) => (
-          <mesh key={`h${i}`} position={[lotX(i) + 1, GROUND_Y - 0.6, -7.5]} scale={[1, 0.55, 0.6]}>
+          <mesh key={`h${i}`} position={[i * spacing + 1, GROUND_Y - 0.6, -7.5]} scale={[1, 0.55, 0.6]}>
             <sphereGeometry args={[3.4, 24, 16]} />
             <meshStandardMaterial color={i % 4 === 0 ? "#7fbf55" : "#8fca63"} roughness={1} />
           </mesh>
@@ -389,6 +410,8 @@ function SceneBuildings({
   onOpenIndex: (index: number) => void;
   onSelectIndex: (index: number) => void;
 }) {
+  const size = useThree((st) => st.size);
+  const { dist, spacing } = streetLayout(size.width, size.height);
   const visible = useMemo(() => {
     const out: { item: CubeItem; index: number }[] = [];
     for (let i = Math.max(0, safeIndex - RENDER_RANGE); i <= Math.min(items.length - 1, safeIndex + RENDER_RANGE); i += 1) {
@@ -406,9 +429,9 @@ function SceneBuildings({
       <directionalLight position={[5, 8, 6]} intensity={1.15} color="#fff1d6" />
       <directionalLight position={[-4, 3, -2]} intensity={0.35} color="#a8d4ff" />
 
-      <CameraRig targetX={lotX(safeIndex)} />
+      <CameraRig targetX={safeIndex * spacing} dist={dist} />
       <Clouds />
-      <Town count={items.length} centerIndex={safeIndex} />
+      <Town count={items.length} centerIndex={safeIndex} spacing={spacing} />
 
       {visible.map(({ item, index }) => {
         const level = item.kind === "project" ? (expansionByProject[item.project.id] ?? 0) : 0;
@@ -419,6 +442,7 @@ function SceneBuildings({
             index={index}
             active={index === safeIndex}
             expansionLevel={level}
+            spacing={spacing}
             onOpen={() => onOpenIndex(index)}
             onSelect={() => onSelectIndex(index)}
           />
@@ -429,7 +453,7 @@ function SceneBuildings({
         <ContactShadows
           position={[0, GROUND_Y + 0.02, 0]}
           opacity={0.32}
-          scale={[16, 6]}
+          scale={[24, 6]}
           blur={2.2}
           far={4}
           resolution={512}
