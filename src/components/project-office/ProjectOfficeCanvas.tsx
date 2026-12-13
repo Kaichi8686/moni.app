@@ -3,7 +3,8 @@
 import { Suspense, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
-import { CameraLookAt } from "@/components/project-office/CameraLookAt";
+import { RoomInteriorCamera } from "@/components/project-office/RoomInteriorCamera";
+import { stageForPoints } from "@/lib/project-office/expansion";
 import {
   OfficeInteriorScene,
   officeCameraForStage,
@@ -43,6 +44,7 @@ export function ProjectOfficeCanvas({
     () => officeCameraForStage(office.totalEarned, interactive),
     [office.totalEarned, interactive],
   );
+  const stage = useMemo(() => stageForPoints(office.totalEarned), [office.totalEarned]);
 
   return (
     <div className={className ?? "h-full w-full"}>
@@ -53,8 +55,14 @@ export function ProjectOfficeCanvas({
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         style={{ background: "transparent" }}
       >
-        <color attach="background" args={["#d9efff"]} />
-        <CameraLookAt target={cam.lookAt} />
+        {/* 部屋の外は映さない。万一の隙間も外の空色ではなく暗い室内色にする */}
+        <color attach="background" args={["#3f4a45"]} />
+        <RoomInteriorCamera
+          width={stage.width}
+          depth={stage.height}
+          fov={interactive ? 46 : 32}
+          pitchDeg={interactive ? 40 : 30}
+        />
         <Suspense fallback={null}>
           <OfficeInteriorScene
             office={office}
