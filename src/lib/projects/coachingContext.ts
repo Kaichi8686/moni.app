@@ -62,9 +62,11 @@ export type CoachingContext = {
   };
   /**
    * ロードマップの中間地点（到達状態）として扱う project_phases id。
-   * ここに無い本線フェーズが近視野ステップ（最大2）になる。
+   * ここに無い本線フェーズが、中間地点の間に並ぶステップになる。
    */
   roadmapWaypointIds?: string[];
+  /** 中間地点 id → その中間地点に着くまでに終えたステップ id（中間地点を達成したときに記録） */
+  waypointReachedSteps?: Record<string, string[]>;
   /** 中間地点を書き直す前の文（新しい順・最大30） */
   waypointHistory?: WaypointHistoryEntry[];
   /** 最後に「中間地点に向かってる？」を聞いた時点の、達成済み本線ステップ数 */
@@ -114,6 +116,19 @@ function parseProgressStage(raw: unknown): OnboardingProgressStage | undefined {
 function parseTeamSize(raw: unknown): OnboardingTeamSize | undefined {
   if (raw === "solo" || raw === "small" || raw === "large") return raw;
   return undefined;
+}
+
+function parseWaypointReachedSteps(raw: unknown): Record<string, string[]> | undefined {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    const id = key.trim();
+    if (!id || !Array.isArray(value)) continue;
+    out[id] = Array.from(
+      new Set(value.filter((v): v is string => typeof v === "string").map((v) => v.trim()).filter(Boolean)),
+    ).slice(0, 200);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 export function parseCoachingContext(raw: unknown): CoachingContext {
@@ -175,6 +190,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
   const waypointHistoryParsed = parseWaypointHistory(o.waypointHistory);
   const waypointHistory = waypointHistoryParsed.length > 0 ? waypointHistoryParsed : undefined;
   const waypointCheckAtCompleted = parseCheckCount(o.waypointCheckAtCompleted);
+  const waypointReachedSteps = parseWaypointReachedSteps(o.waypointReachedSteps);
 
   return {
     dreamStatement,
@@ -196,6 +212,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     roadmapWaypointIds,
     waypointHistory,
     waypointCheckAtCompleted,
+    waypointReachedSteps,
   };
 }
 
@@ -235,6 +252,11 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const parsed = parseWaypointHistory(patch.waypointHistory);
     if (parsed.length > 0) next.waypointHistory = parsed;
     else delete next.waypointHistory;
+  }
+  if (patch.waypointReachedSteps !== undefined) {
+    const parsed = parseWaypointReachedSteps(patch.waypointReachedSteps);
+    if (parsed) next.waypointReachedSteps = parsed;
+    else delete next.waypointReachedSteps;
   }
   if (patch.waypointCheckAtCompleted !== undefined) {
     const n = parseCheckCount(patch.waypointCheckAtCompleted);
