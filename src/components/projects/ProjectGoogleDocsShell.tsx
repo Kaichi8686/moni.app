@@ -520,7 +520,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
 
       try {
         if (collapsed) {
-          const existing = findEditableSizeSpan(sel?.anchorNode ?? null);
+          // 選択なし＝これから打つ文字だけ変える。
+          // 中身がまだ空のサイズ span（直前に作った入力位置。＋−の連打）だけは上書きし、
+          // すでに文字が入っている span は変えずに、カーソル位置へ新しい span を作る
+          const enclosing = findEditableSizeSpan(sel?.anchorNode ?? null);
+          const existing =
+            enclosing && !(enclosing.textContent || "").replace(/\u200b/g, "") ? enclosing : null;
           if (existing) {
             existing.style.fontSize = `${next}px`;
           } else {
