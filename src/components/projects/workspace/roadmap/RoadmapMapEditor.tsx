@@ -18,8 +18,6 @@ import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBr
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
-  NEAR_HORIZON_STEP_LIMIT,
-  nearHorizonSlotsLeft,
   partitionNearHorizon,
   resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
@@ -36,7 +34,7 @@ function parseProposedSteps(text: string): string[] {
     .split("\n")
     .map((line) => line.replace(/^\s*(?:[-*・]|\d+[.)])\s*/, "").trim())
     .filter((line) => line.length >= 2 && line.length <= 40)
-    .slice(0, NEAR_HORIZON_STEP_LIMIT);
+    .slice(0, 5);
 }
 
 export function RoadmapMapEditor() {
@@ -93,10 +91,10 @@ export function RoadmapMapEditor() {
   const {
     nearSteps: nearPhases,
     waypoints: waypointPhases,
-    overflowSteps,
   } = useMemo(
-    () => partitionNearHorizon(steps, coachingContext.roadmapWaypointIds),
-    [coachingContext.roadmapWaypointIds, steps],
+    () =>
+      partitionNearHorizon(steps, coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps),
+    [coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps, steps],
   );
 
   const { items: nearStepItems, currentMainIndex } = useMemo(
@@ -121,7 +119,6 @@ export function RoadmapMapEditor() {
     [waypointPhases],
   );
 
-  const nearStepSlotsLeft = nearHorizonSlotsLeft(steps, coachingContext.roadmapWaypointIds);
 
   const selectedStep = useMemo(
     () => (selectedId ? steps.find((step) => step.id === selectedId) ?? null : null),
@@ -185,13 +182,13 @@ export function RoadmapMapEditor() {
     if (!roadmap.canEdit || roadmap.loading) return;
     // ?add=1 は作成シートを直接開く（横/下の選択はしない）
     if (addFromUrl) {
-      if (nearStepSlotsLeft > 0) setCreateSheetOpen(true);
+      setCreateSheetOpen(true);
       router.replace(roadmapHref, { scroll: false });
     }
-  }, [addFromUrl, nearStepSlotsLeft, roadmap.canEdit, roadmap.loading, roadmapHref, router]);
+  }, [addFromUrl, roadmap.canEdit, roadmap.loading, roadmapHref, router]);
 
   function openCreateStep() {
-    if (!roadmap.canEdit || busy || nearStepSlotsLeft <= 0) return;
+    if (!roadmap.canEdit || busy) return;
     setSelectedId(null);
     setMode("manual");
     setCreateSheetOpen(true);
@@ -208,11 +205,6 @@ export function RoadmapMapEditor() {
     icon: string;
   }) {
     if (!roadmap.canEdit) return;
-    if (nearStepSlotsLeft <= 0) {
-      throw new Error(
-        tx("近視野ステップは最大2つまでです。先は中間地点にしましょう。", "Near-horizon steps are limited to 2. Add waypoints instead."),
-      );
-    }
     setBusy(true);
     setError("");
     try {
@@ -340,7 +332,7 @@ export function RoadmapMapEditor() {
             {
               role: "user",
               content:
-                "上の相談をもとに、最初に目指す到達状態を提案してください。方法（どうやるか）ではなく「〜な状態になっている」形で。説明は短く、最後に到達状態案だけを「・」で始まる行で1〜2個書いてください。1行は24文字以内にしてください。全行程のロードマップは作らないでください。",
+                "上の相談をもとに、最初に目指す到達状態を提案してください。方法（どうやるか）ではなく「〜な状態になっている」形で。説明は短く、最後に到達状態案だけを「・」で始まる行で1〜3個書いてください。1行は24文字以内にしてください。全行程のロードマップは作らないでください。",
             },
           ],
         }),
@@ -348,7 +340,7 @@ export function RoadmapMapEditor() {
       const result = (await response.json()) as { reply?: string; error?: string };
       if (!response.ok || !result.reply) throw new Error(result.error || tx("AIの提案を取得できませんでした", "Couldn’t get an AI suggestion"));
       setAiMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", content: result.reply! }]);
-      setProposed(parseProposedSteps(result.reply).slice(0, nearStepSlotsLeft || NEAR_HORIZON_STEP_LIMIT));
+      setProposed(parseProposedSteps(result.reply));
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("AIの提案を取得できませんでした", "Couldn’t get an AI suggestion"));
     } finally {
@@ -359,15 +351,8 @@ export function RoadmapMapEditor() {
   async function adoptProposed() {
     const titles = proposed
       .map((title) => title.trim())
-      .filter(Boolean)
-      .slice(0, Math.max(nearStepSlotsLeft, 0));
+      .filter(Boolean);
     if (!supabase || titles.length === 0 || !roadmap.canEdit) return;
-    if (nearStepSlotsLeft <= 0) {
-      setError(
-        tx("近視野ステップは最大2つまでです。中間地点を追加してください。", "Near-horizon is capped at 2. Add waypoints instead."),
-      );
-      return;
-    }
     setBusy(true);
     setError("");
     try {
@@ -414,8 +399,7 @@ export function RoadmapMapEditor() {
     roadmap.canEdit &&
     !selectedId &&
     !createSheetOpen &&
-    mode === "manual" &&
-    nearStepSlotsLeft > 0;
+    mode === "manual";
 
   return (
     <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-1 pb-28 pt-1">
@@ -439,8 +423,8 @@ export function RoadmapMapEditor() {
           </div>
           <p className="mt-1 text-[13px] text-zinc-500">
             {tx(
-              "最初の1〜2到達状態だけ決め、中間地点はゴールへ向かう状態として置きます。あいだは霧のまま。",
-              "Decide only the first 1–2 arrival states, place waypoints as states toward the goal, and leave the gaps foggy.",
+              "いまの区間の到達状態を決め、中間地点はゴールへ向かう状態として置きます。あいだは霧のまま。",
+              "Decide the arrival states for this section, place waypoints as states toward the goal, and leave the gaps foggy.",
             )}
           </p>
         </div>
@@ -481,8 +465,8 @@ export function RoadmapMapEditor() {
             {aiMessages.length === 0 ? (
               <p className="px-1 py-2 text-sm text-zinc-600">
                 {tx(
-                  "やりたいことを話すと、最初の1〜2到達状態の叩き台を提案します。",
-                  "Describe the challenge and I’ll draft the first 1–2 arrival states.",
+                  "やりたいことを話すと、到達状態の叩き台を提案します。",
+                  "Describe the challenge and I’ll draft arrival states.",
                 )}
               </p>
             ) : (
@@ -549,12 +533,12 @@ export function RoadmapMapEditor() {
       <section className="space-y-3">
         <div>
           <h2 className="text-sm font-semibold text-zinc-900">
-            {tx("最初の到達状態（最大2）", "First arrival states (max 2)")}
+            {tx("いまの区間の到達状態", "Arrival states in this section")}
           </h2>
           <p className="mt-1 text-[12px] text-zinc-500">
             {tx(
-              `${nearPhases.length}/${NEAR_HORIZON_STEP_LIMIT} · 方法ではなく「〜な状態」で書く`,
-              `${nearPhases.length}/${NEAR_HORIZON_STEP_LIMIT} · Write states, not methods`,
+              `${nearPhases.length}個 · 方法ではなく「〜な状態」で書く`,
+              `${nearPhases.length} · Write states, not methods`,
             )}
           </p>
         </div>
@@ -589,7 +573,7 @@ export function RoadmapMapEditor() {
                 {tx("まだ到達状態がありません", "No arrival states yet")}
               </p>
               <p className="mt-1 text-[13px] text-zinc-500">
-                {tx("右下から最初の1〜2個を追加できます。", "Add the first 1–2 from the button below.")}
+                {tx("右下から到達状態を追加できます。", "Add arrival states from the button below.")}
               </p>
             </div>
           }
@@ -605,14 +589,6 @@ export function RoadmapMapEditor() {
         onRemove={removeWaypoint}
       />
 
-      {overflowSteps.length > 0 ? (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-          {tx(
-            `近視野は2つまでです。あふれた ${overflowSteps.length} 件は中間地点へ移すか整理してください。`,
-            `Near-horizon is capped at 2. Move or clean up ${overflowSteps.length} extra step(s).`,
-          )}
-        </p>
-      ) : null}
 
       {error || roadmap.error ? (
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error || roadmap.error}</p>

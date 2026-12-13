@@ -1,8 +1,5 @@
 import { splitRoadmapPathLayout } from "@/lib/roadmap/pathLayout";
 
-/** 一度に計画する近視野ステップ数 */
-export const NEAR_HORIZON_STEP_LIMIT = 2;
-
 export type NearHorizonPhase = {
   id: string;
   title: string;
@@ -16,12 +13,22 @@ export type NearHorizonPhase = {
   icon?: string;
 };
 
+/** 中間地点 id → その中間地点に着くまでに終えたステップ id（中間地点を達成した時点で記録） */
+export type WaypointReachedSteps = Readonly<Record<string, readonly string[]>>;
+
 export type NearHorizonPartition<T extends NearHorizonPhase = NearHorizonPhase> = {
-  /** いま動かす近視野ステップ（未完了優先・最大2） */
+  /** いま歩いている区間のステップ（その区間で終えたもの＋未完了すべて） */
   nearSteps: T[];
   /** 中間地点（ゴール手前の到達状態） */
   waypoints: T[];
-  /** 近視野にも中間地点にも入れなかった本線（編集で整理する用） */
+  /**
+   * 区間ごとのステップ。長さは waypoints.length + 1。
+   * segments[k] は中間地点 k の手前、最後の要素は最後の中間地点からゴールまで。
+   */
+  segments: T[][];
+  /** いま歩いている区間（＝未完了の先頭の中間地点の手前。全部達成ならゴールの手前） */
+  activeSegment: number;
+  /** 互換用（ステップ数の上限をなくしたので常に空） */
   overflowSteps: T[];
 };
 
@@ -33,65 +40,96 @@ export function isPhaseCompleted(status: string): boolean {
   return status === "completed" || status === "done";
 }
 
-function buildNearWindow<T extends NearHorizonPhase>(nearPool: T[]): {
-  nearSteps: T[];
-  overflowSteps: T[];
-} {
-  const openNear = nearPool.filter((p) => !isPhaseCompleted(p.status));
-  const doneNear = nearPool.filter((p) => isPhaseCompleted(p.status));
-
-  /** 未完了を最大2。足りなければ直近の完了で埋めて文脈を残す */
-  const nearSteps: T[] = [...openNear.slice(0, NEAR_HORIZON_STEP_LIMIT)];
-  if (nearSteps.length < NEAR_HORIZON_STEP_LIMIT && doneNear.length > 0) {
-    const need = NEAR_HORIZON_STEP_LIMIT - nearSteps.length;
-    nearSteps.unshift(...doneNear.slice(-need));
-  }
-
-  const nearIdSet = new Set(nearSteps.map((p) => p.id));
-  const overflowSteps = openNear.filter((p) => !nearIdSet.has(p.id));
-  return { nearSteps, overflowSteps };
-}
-
 /**
- * 本線フェーズを「近視野2つ」と「中間地点」に分ける。
- * roadmapWaypointIds が空のときは、未完了を近視野に優先し、余りを中間地点扱い。
+ * 本線を「中間地点」と、その間の区間に並ぶステップに分ける。
+ * - 未完了のステップは、いま歩いている区間に置く
+ * - 終えたステップは、中間地点を達成したときの記録（reached）にある区間に置く
+ * - 記録のない終えたステップは、記録のない達成済みの中間地点があればその手前（この仕組みより前に
+ *   達成したプロジェクト向け）、なければいまの区間に置く
  */
 export function partitionNearHorizon<T extends NearHorizonPhase>(
   phases: T[],
   roadmapWaypointIds: readonly string[] | undefined,
+  reached?: WaypointReachedSteps,
 ): NearHorizonPartition<T> {
   const { main } = splitRoadmapPathLayout(phases.filter(isMainPhase));
-  const waypointIdList = (roadmapWaypointIds ?? []).filter((id) => main.some((p) => p.id === id));
-  const waypointSet = new Set(waypointIdList);
+  const waypoints = (roadmapWaypointIds ?? [])
+    .map((id) => main.find((p) => p.id === id))
+    .filter((p): p is T => Boolean(p));
+  const waypointSet = new Set(waypoints.map((p) => p.id));
+  const steps = main.filter((p) => !waypointSet.has(p.id));
 
-  if (waypointSet.size > 0) {
-    const nearPool = main.filter((p) => !waypointSet.has(p.id));
-    const { nearSteps, overflowSteps } = buildNearWindow(nearPool);
-    const waypoints = [
-      ...waypointIdList
-        .map((id) => main.find((p) => p.id === id))
-        .filter((p): p is T => Boolean(p)),
-      ...main.filter((p) => waypointSet.has(p.id) && !waypointIdList.includes(p.id)),
-    ];
-    return { nearSteps, waypoints, overflowSteps };
+  const firstOpen = waypoints.findIndex((wp) => !isPhaseCompleted(wp.status));
+  const activeSegment = firstOpen >= 0 ? firstOpen : waypoints.length;
+
+  const recordedAt = new Map<string, number>();
+  waypoints.forEach((wp, k) => {
+    for (const id of reached?.[wp.id] ?? []) {
+      if (!recordedAt.has(id)) recordedAt.set(id, k);
+    }
+  });
+  const legacySegment = waypoints.findIndex(
+    (wp, k) => k < activeSegment && isPhaseCompleted(wp.status) && !reached?.[wp.id],
+  );
+
+  const segments: T[][] = Array.from({ length: waypoints.length + 1 }, () => []);
+  for (const step of steps) {
+    let k = activeSegment;
+    if (isPhaseCompleted(step.status)) {
+      const rec = recordedAt.get(step.id);
+      if (rec !== undefined && rec < activeSegment) k = rec;
+      else if (rec === undefined && legacySegment >= 0) k = legacySegment;
+    }
+    segments[k]!.push(step);
   }
 
-  /** 未設定: 未完了の先頭2を近視野、それ以降の未完了を中間地点候補に */
-  const { nearSteps, overflowSteps } = buildNearWindow(main);
-  return { nearSteps, waypoints: overflowSteps, overflowSteps };
+  return {
+    nearSteps: segments[activeSegment]!,
+    waypoints,
+    segments,
+    activeSegment,
+    overflowSteps: [],
+  };
 }
 
-/** 未完了の近視野が何枠空いているか */
-export function nearHorizonSlotsLeft<T extends NearHorizonPhase>(
+/**
+ * この仕組みより前に達成した中間地点の記録を作る（未記録の達成済み中間地点がなければ null）。
+ * 記録のない終えたステップは、最初の未記録の中間地点の手前に置く。
+ */
+export function backfillWaypointReached<T extends NearHorizonPhase>(
   phases: T[],
   roadmapWaypointIds: readonly string[] | undefined,
-): number {
-  const { nearSteps } = partitionNearHorizon(phases, roadmapWaypointIds);
-  const open = nearSteps.filter((p) => !isPhaseCompleted(p.status)).length;
-  return Math.max(0, NEAR_HORIZON_STEP_LIMIT - open);
+  reached: WaypointReachedSteps | undefined,
+): Record<string, string[]> | null {
+  const { segments, waypoints, activeSegment } = partitionNearHorizon(phases, roadmapWaypointIds, reached);
+  const missing = waypoints.filter(
+    (wp, k) => k < activeSegment && isPhaseCompleted(wp.status) && !reached?.[wp.id],
+  );
+  if (missing.length === 0) return null;
+  const next: Record<string, string[]> = {};
+  for (const [id, list] of Object.entries(reached ?? {})) next[id] = [...list];
+  waypoints.forEach((wp, k) => {
+    if (!missing.includes(wp)) return;
+    next[wp.id] = segments[k]!.filter((s) => isPhaseCompleted(s.status)).map((s) => s.id);
+  });
+  return next;
 }
 
-/** 編集保存用: 現在の中間地点 id 順（ヒューリスティック適用後） */
+/** 中間地点を達成したときに記録する：いまの区間で終えたステップ */
+export function reachedStepsForWaypoint<T extends NearHorizonPhase>(
+  phases: T[],
+  roadmapWaypointIds: readonly string[] | undefined,
+  reached: WaypointReachedSteps | undefined,
+  waypointId: string,
+): Record<string, string[]> {
+  const { nearSteps } = partitionNearHorizon(phases, roadmapWaypointIds, reached);
+  const next: Record<string, string[]> = {};
+  for (const [id, list] of Object.entries(reached ?? {})) next[id] = [...list];
+  next[waypointId] = nearSteps.filter((s) => isPhaseCompleted(s.status)).map((s) => s.id);
+  return next;
+}
+
+/** 編集保存用: 現在の中間地点 id 順 */
 export function resolveWaypointIdsForPersist<T extends NearHorizonPhase>(
   phases: T[],
   roadmapWaypointIds: readonly string[] | undefined,

@@ -9,8 +9,6 @@ type Props = {
    * compact: 中間地点どうし・最終地点の手前（線だけ）
    */
   variant?: "main" | "compact";
-  /** 未完了の近視野があと何枠空いているか */
-  slotsLeft?: number;
   /** 指定があるときだけ「次の一歩を決める」を出す */
   onAddNext?: () => void;
   addDisabled?: boolean;
@@ -25,7 +23,6 @@ type Props = {
  */
 export function RoadmapTrailSegment({
   variant = "main",
-  slotsLeft = 0,
   onAddNext,
   addDisabled = false,
   onDecideWaypoint,
@@ -47,8 +44,6 @@ export function RoadmapTrailSegment({
     return <div className="flex gap-3 py-1">{rail}</div>;
   }
 
-  const canAdd = Boolean(onAddNext) && slotsLeft > 0;
-
   return (
     <div className="flex gap-3 py-2">
       {rail}
@@ -63,24 +58,15 @@ export function RoadmapTrailSegment({
           )}
         </p>
         {onAddNext ? (
-          canAdd ? (
-            <button
-              type="button"
-              onClick={onAddNext}
-              disabled={addDisabled}
-              className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[1.5px] border-orange-500 px-4 text-[14px] font-semibold text-orange-600 transition hover:bg-orange-50 active:scale-[0.98] active:brightness-[0.85] disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden />
-              {tx("次の一歩を決める", "Decide the next step")}
-            </button>
-          ) : (
-            <p className="mt-3 text-[12px] leading-relaxed text-zinc-500">
-              {tx(
-                "いまのステップが2つあります。次の一歩は、どちらかが終わったら決められます。",
-                "You have 2 open steps. You can decide the next one after finishing one.",
-              )}
-            </p>
-          )
+          <button
+            type="button"
+            onClick={onAddNext}
+            disabled={addDisabled}
+            className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[1.5px] border-orange-500 px-4 text-[14px] font-semibold text-orange-600 transition hover:bg-orange-50 active:scale-[0.98] active:brightness-[0.85] disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+            {tx("次の一歩を決める", "Decide the next step")}
+          </button>
         ) : null}
         {onDecideWaypoint ? (
           <button

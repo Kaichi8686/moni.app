@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PenLine, Plus } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
@@ -26,8 +26,9 @@ import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   firstOpenWaypoint,
   isPhaseCompleted,
-  nearHorizonSlotsLeft,
+  backfillWaypointReached,
   partitionNearHorizon,
+  reachedStepsForWaypoint,
   resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
@@ -102,21 +103,55 @@ export default function WorkspaceOverview() {
     return [...source].sort((a, b) => a.order - b.order);
   }, [roadmap.phases, workspacePhases]);
 
-  const { nearSteps: nearPhases, waypoints: waypointPhases } = useMemo(
-    () => partitionNearHorizon(sortedPhases, coachingContext.roadmapWaypointIds),
-    [coachingContext.roadmapWaypointIds, sortedPhases],
+  const {
+    nearSteps: nearPhases,
+    waypoints: waypointPhases,
+    segments: segmentPhases,
+    activeSegment,
+  } = useMemo(
+    () =>
+      partitionNearHorizon(
+        sortedPhases,
+        coachingContext.roadmapWaypointIds,
+        coachingContext.waypointReachedSteps,
+      ),
+    [coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps, sortedPhases],
   );
 
-  const { items: nearStepItems, currentMainIndex, currentStepId } = useMemo(
-    () =>
-      buildStepListItems(nearPhases, {
-        issues,
-        assigneeUserId: uid,
-        nextMoveLabel: tx("次の一手", "Next move"),
-        dueLabelPrefix: tx("期限", "Due"),
-      }),
-    [issues, nearPhases, tx, uid],
-  );
+  /**
+   * 全区間のステップを、表示する順（中間地点1の手前 → 1と2のあいだ → …）に並べて番号を振る。
+   * 「いまのステップ」は未完了の先頭で、いつも、いま歩いている区間にある。
+   */
+  const {
+    nearStepItems,
+    segmentItems,
+    currentMainIndex,
+    currentStepId,
+  } = useMemo(() => {
+    const built = buildStepListItems(segmentPhases.flat(), {
+      issues,
+      assigneeUserId: uid,
+      nextMoveLabel: tx("次の一手", "Next move"),
+      dueLabelPrefix: tx("期限", "Due"),
+    });
+    const byId = new Map(built.items.map((item) => [item.id, item]));
+    let n = 0;
+    const segs = segmentPhases.map((seg) =>
+      seg
+        .map((phase) => byId.get(phase.id))
+        .filter((item): item is NonNullable<typeof item> => Boolean(item))
+        .map((item) => ({ ...item, stepNumber: ++n })),
+    );
+    const flat = segs.flat();
+    const current = built.currentStepId ? flat.findIndex((item) => item.id === built.currentStepId) : -1;
+    const nearIds = new Set(nearPhases.map((p) => p.id));
+    return {
+      nearStepItems: flat.filter((item) => nearIds.has(item.id)),
+      segmentItems: segs,
+      currentMainIndex: Math.max(0, current),
+      currentStepId: built.currentStepId,
+    };
+  }, [issues, nearPhases, segmentPhases, tx, uid]);
 
   const waypointItems = useMemo(
     () =>
@@ -182,10 +217,31 @@ export default function WorkspaceOverview() {
     ],
   );
 
-  const openNearSlots = useMemo(
-    () => nearHorizonSlotsLeft(sortedPhases, coachingContext.roadmapWaypointIds),
-    [coachingContext.roadmapWaypointIds, sortedPhases],
-  );
+  /**
+   * この仕組みより前に達成した中間地点があれば、そこまでに終えたステップを一度だけ記録する。
+   * 以降に作るステップは、達成した中間地点と次の中間地点のあいだに並ぶ。
+   */
+  const backfillTriedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!canEdit || !roadmap.canEdit || roadmap.phases.length === 0) return;
+    if (backfillTriedRef.current === projectId) return;
+    const next = backfillWaypointReached(
+      roadmap.phases,
+      coachingContext.roadmapWaypointIds,
+      coachingContext.waypointReachedSteps,
+    );
+    if (!next) return;
+    backfillTriedRef.current = projectId;
+    void saveCoachingContext({ waypointReachedSteps: next }).catch(() => undefined);
+  }, [
+    canEdit,
+    coachingContext.roadmapWaypointIds,
+    coachingContext.waypointReachedSteps,
+    projectId,
+    roadmap.canEdit,
+    roadmap.phases,
+    saveCoachingContext,
+  ]);
 
   /** プロジェクト切替時は開き直し */
   useEffect(() => {
@@ -299,6 +355,7 @@ export default function WorkspaceOverview() {
           ) : null}
           <NearHorizonRoadmapView
             nearSteps={nearStepItems}
+            segments={segmentItems}
             waypoints={waypointItems}
             currentIndex={currentMainIndex}
             expandedIds={expandedIds}
@@ -321,7 +378,6 @@ export default function WorkspaceOverview() {
             onDecideWaypoint={
               canEdit && roadmap.canEdit && briefReady ? () => setWaypointCreateOpen(true) : undefined
             }
-            nextStepSlotsLeft={openNearSlots}
             addNextStepDisabled={createBusy}
             onSelectWaypoint={(waypoint, index) => {
               setPeekWaypoint({
@@ -381,7 +437,9 @@ export default function WorkspaceOverview() {
                   {briefReady
                     ? waypointPhases.length === 0
                       ? tx("まず、中間地点を決めよう", "First, set a waypoint")
-                      : tx("最初の到達状態を追加", "Add the first arrival state")
+                      : activeSegment > 0
+                        ? tx("次の到達状態を追加", "Add the next arrival state")
+                        : tx("最初の到達状態を追加", "Add the first arrival state")
                     : tx("まず、影響とゴールを決めよう", "First, set your impact and goal")}
                 </span>
                 <span className="max-w-xs text-[13px] text-zinc-500">
@@ -391,10 +449,20 @@ export default function WorkspaceOverview() {
                           "ゴールの手前に、目印を1つ置きます。2つの質問に答えるだけ。",
                           "Place one marker before the goal. Just two questions.",
                         )
-                      : tx(
-                        "まずは最初の1〜2個だけ。「〜な状態」で書きましょう。",
-                        "Start with just 1–2. Write them as arrival states.",
-                      )
+                      : (activeSegment > 0
+                          ? activeSegment >= waypointPhases.length
+                            ? tx(
+                                "中間地点に着きました。ゴールに向けて「〜な状態」で書きましょう。",
+                                "You reached a waypoint. Write the next arrival states toward the goal.",
+                              )
+                            : tx(
+                                "中間地点に着きました。次の中間地点に向けて「〜な状態」で書きましょう。",
+                                "You reached a waypoint. Write the next arrival states toward the next one.",
+                              )
+                          : tx(
+                              "まずは最初の1〜2個から。「〜な状態」で書きましょう。",
+                              "Start with 1–2. Write them as arrival states.",
+                            ))
                     : tx(
                         "社会にどのような影響を与えたいかと、ゴールを決めると、最初の一歩を考えられます。",
                         "Once you set the impact you want to have and your goal, you can plan your first step.",
@@ -426,11 +494,6 @@ export default function WorkspaceOverview() {
             setCreateSheetMode("default");
           }}
           onSubmit={async (values) => {
-            if (openNearSlots <= 0 && createSheetMode !== "next") {
-              throw new Error(
-                tx("近視野は最大2つまでです", "Near-horizon is limited to 2"),
-              );
-            }
             setCreateBusy(true);
             try {
               const start = new Date();
@@ -523,14 +586,6 @@ export default function WorkspaceOverview() {
               : undefined
           }
           onSubmit={async (title) => {
-            if (openNearSlots <= 0) {
-              throw new Error(
-                tx(
-                  "いまのステップが2つあります。どちらかが終わってから決めよう",
-                  "You already have 2 open steps",
-                ),
-              );
-            }
             setCreateBusy(true);
             try {
               const start = new Date();
@@ -636,7 +691,19 @@ export default function WorkspaceOverview() {
             setAchieveBusy(true);
             setAchieveError("");
             const achievedWasNear = nearPhases.some((phase) => phase.id === achievePhase.id);
+            const achievedWaypoint = waypointIdSet.has(achievePhase.id);
             try {
+              /** 中間地点に着いたら、ここまでに終えたステップを記録。次のステップは次の区間に並ぶ */
+              if (achievedWaypoint && canEdit) {
+                await saveCoachingContext({
+                  waypointReachedSteps: reachedStepsForWaypoint(
+                    sortedPhases,
+                    coachingContext.roadmapWaypointIds,
+                    coachingContext.waypointReachedSteps,
+                    achievePhase.id,
+                  ),
+                });
+              }
               await roadmap.updatePhase(achievePhase.id, { status: "completed" });
               if (!achievePhase.sideOf && achievedWasNear) {
                 const idx = nearPhases.findIndex((item) => item.id === achievePhase.id);

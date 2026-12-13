@@ -20,7 +20,13 @@ export type NearHorizonWaypointItem = {
 };
 
 type Props = {
+  /** いま歩いている区間のステップ */
   nearSteps: RoadmapStepListItem[];
+  /**
+   * 区間ごとのステップ（長さ = waypoints.length + 1）。segments[k] は中間地点 k の手前。
+   * 省略時は nearSteps を、いま歩いている区間に置く。
+   */
+  segments?: RoadmapStepListItem[][];
   waypoints: NearHorizonWaypointItem[];
   currentIndex: number;
   expandedIds: readonly string[];
@@ -41,8 +47,6 @@ type Props = {
   onSelectWaypoint?: (waypoint: NearHorizonWaypointItem, index: number) => void;
   /** 指定すると、道の下に「次の一歩を決める」を出す */
   onAddNextStep?: () => void;
-  /** 未完了の近視野があと何枠空いているか */
-  nextStepSlotsLeft?: number;
   addNextStepDisabled?: boolean;
   /** 中間地点がないときに「中間地点を決める」を出す */
   onDecideWaypoint?: () => void;
@@ -126,11 +130,13 @@ function WaypointBeacon({
 }
 
 /**
- * 近視野2ステップ + 歩いた跡の道 + 中間地点 + 道 + ゴール。
+ * 区間ごとのステップ + 歩いた跡の道 + 中間地点 + … + ゴール。
+ * 中間地点を達成すると、次のステップはその中間地点と次の中間地点のあいだに並ぶ。
  * 上ゴールの表示制御は親が onBottomGoalVisibilityChange で行う。
  */
 export function NearHorizonRoadmapView({
   nearSteps,
+  segments: segmentsProp,
   waypoints,
   currentIndex,
   expandedIds,
@@ -147,7 +153,6 @@ export function NearHorizonRoadmapView({
   activeWaypointId = null,
   onSelectWaypoint,
   onAddNextStep,
-  nextStepSlotsLeft = 0,
   addNextStepDisabled = false,
   onDecideWaypoint,
 }: Props) {
@@ -174,102 +179,86 @@ export function NearHorizonRoadmapView({
     };
   }, [goalText, onBottomGoalVisibilityChange]);
 
-  const showTrailAfterNear = nearSteps.length > 0 || waypoints.length > 0 || Boolean(goalText);
-  const mainTrail = (key: string) => (
-    <RoadmapTrailSegment
-      key={key}
-      variant="main"
-      slotsLeft={nextStepSlotsLeft}
-      /** ステップが空のときは上の「最初の到達状態を追加」に任せる */
-      onAddNext={nearSteps.length > 0 ? onAddNextStep : undefined}
-      addDisabled={addNextStepDisabled}
-      onDecideWaypoint={
-        waypoints.length === 0 && nearSteps.length > 0 ? onDecideWaypoint : undefined
-      }
+  /** 最初の未完了の中間地点の手前が「いま歩いている区間」 */
+  const firstOpenWaypoint = waypoints.findIndex((wp) => wp.status !== "completed");
+  const activeSegment = firstOpenWaypoint >= 0 ? firstOpenWaypoint : waypoints.length;
+  const segments = useMemo(() => {
+    if (segmentsProp && segmentsProp.length === waypoints.length + 1) return segmentsProp;
+    return Array.from({ length: waypoints.length + 1 }, (_, k) => (k === activeSegment ? nearSteps : []));
+  }, [activeSegment, nearSteps, segmentsProp, waypoints.length]);
+
+  const stepList = (steps: RoadmapStepListItem[], active: boolean) => (
+    <RoadmapStepList
+      steps={steps}
+      currentIndex={currentIndex}
+      expandedIds={expandedIds}
+      onToggle={onToggle}
+      onSelectTask={onSelectTask}
+      renderExpandedActions={renderExpandedActions}
+      showTasks={showTasks}
+      emphasizeCurrent={emphasizeCurrent}
+      empty={active ? emptyNearSteps : undefined}
     />
   );
 
-  const trailBlocks = useMemo(() => {
-    const blocks: ReactNode[] = [];
-    if (waypoints.length === 0) {
-      blocks.push(mainTrail("trail-to-goal"));
-      return blocks;
-    }
-    /** 最初の未完了の中間地点の手前が「いま歩いている道」 */
-    const activeIndex = Math.max(
-      0,
-      waypoints.findIndex((wp) => wp.status !== "completed"),
-    );
-    waypoints.forEach((wp, index) => {
+  const blocks: ReactNode[] = [];
+  segments.forEach((steps, k) => {
+    const active = k === activeSegment;
+    const toGoal = k === waypoints.length;
+    if (active) {
       blocks.push(
-        index === activeIndex ? (
-          mainTrail(`trail-before-${wp.id}-${index}`)
-        ) : (
-          <RoadmapTrailSegment key={`trail-before-${wp.id}-${index}`} variant="compact" />
-        ),
+        <div key={`seg-${k}`}>
+          <p className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-400">
+            {k === 0
+              ? tx("いま決める到達状態", "Arrival states to decide now")
+              : toGoal
+                ? tx("ゴールに向けた到達状態", "Arrival states toward the goal")
+                : tx(`中間地点 ${k + 1} に向けた到達状態`, `Arrival states toward waypoint ${k + 1}`)}
+          </p>
+          {stepList(steps, true)}
+        </div>,
       );
+      if (!toGoal || goalText || onAddNextStep) {
+        blocks.push(
+          <RoadmapTrailSegment
+            key={`trail-${k}`}
+            variant="main"
+            /** ステップが空のときは上の「到達状態を追加」に任せる */
+            onAddNext={steps.length > 0 ? onAddNextStep : undefined}
+            addDisabled={addNextStepDisabled}
+            onDecideWaypoint={waypoints.length === 0 && steps.length > 0 ? onDecideWaypoint : undefined}
+          />,
+        );
+      }
+    } else {
+      if (steps.length > 0) blocks.push(<div key={`seg-${k}`}>{stepList(steps, false)}</div>);
+      if (!toGoal || goalText) {
+        blocks.push(<RoadmapTrailSegment key={`trail-${k}`} variant="compact" />);
+      }
+    }
+    if (!toGoal) {
+      const wp = waypoints[k]!;
       blocks.push(
         <WaypointBeacon
           key={wp.id}
           waypoint={wp}
-          index={index}
+          index={k}
           isActive={activeWaypointId === wp.id}
           onSelect={onSelectWaypoint}
         />,
       );
-    });
-    if (goalText) {
-      blocks.push(<RoadmapTrailSegment key="trail-before-goal" variant="compact" />);
     }
-    return blocks;
-    // mainTrail は下の依存値だけで決まる
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    activeWaypointId,
-    addNextStepDisabled,
-    goalText,
-    nearSteps.length,
-    nextStepSlotsLeft,
-    onAddNextStep,
-    onDecideWaypoint,
-    onSelectWaypoint,
-    waypoints,
-  ]);
+  });
 
   return (
     <div className="space-y-3">
-      <div>
-        <p className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-400">
-          {tx("いま決める到達状態（最大2）", "Near-horizon states (up to 2)")}
-        </p>
-        <RoadmapStepList
-          steps={nearSteps}
-          currentIndex={currentIndex}
-          expandedIds={expandedIds}
-          onToggle={onToggle}
-          onSelectTask={onSelectTask}
-          renderExpandedActions={renderExpandedActions}
-          showTasks={showTasks}
-          emphasizeCurrent={emphasizeCurrent}
-          empty={emptyNearSteps}
-        />
-      </div>
-
-      {showTrailAfterNear && (waypoints.length > 0 || goalText || onAddNextStep) ? (
-        <div className="space-y-3 pt-1">
-          {trailBlocks}
-          {goalText ? (
-            <div ref={bottomGoalRef} className="pt-1">
-              <p className="mb-2 text-[11px] font-semibold tracking-wide text-orange-500/80">
-                {tx("ゴール", "Goal")}
-              </p>
-              <ProjectGoalBanner
-                projectName={projectName}
-                goal={goalText}
-                onClick={onGoalClick}
-              />
-            </div>
-          ) : null}
+      {blocks}
+      {goalText ? (
+        <div ref={bottomGoalRef} className="pt-1">
+          <p className="mb-2 text-[11px] font-semibold tracking-wide text-orange-500/80">
+            {tx("ゴール", "Goal")}
+          </p>
+          <ProjectGoalBanner projectName={projectName} goal={goalText} onClick={onGoalClick} />
         </div>
       ) : null}
     </div>
