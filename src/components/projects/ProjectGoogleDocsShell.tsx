@@ -8,12 +8,15 @@ import {
   ArrowLeft,
   Bold,
   Check,
+  CloudCheck,
+  FileText,
   ImagePlus,
   Italic,
   Link2,
   List,
   ListOrdered,
   Minus,
+  Pencil,
   Plus,
   Redo2,
   Underline,
@@ -156,6 +159,11 @@ type Props = {
   onUploadImage?: (file: File) => Promise<string>;
   /** 画面全体で編集（タブバー・余白なし）。Workspace のドキュメント編集向け */
   fullscreen?: boolean;
+  /**
+   * fullscreen 時の見た目。plain = 端まで白（従来）、paper = グレーのキャンバス上に用紙を置く
+   * Google ドキュメント／Miro 風（課題のドキュメント向け）
+   */
+  appearance?: "plain" | "paper";
 };
 
 export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, Props>(function ProjectGoogleDocsShell(
@@ -175,6 +183,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     onBack,
     onUploadImage,
     fullscreen = false,
+    appearance = "plain",
   },
   ref,
 ) {
@@ -231,6 +240,15 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [formatState, setFormatState] = useState({ bold: false, italic: false, underline: false });
   const [activeTextColor, setActiveTextColor] = useState<string>("#000000");
   const [activeFontSize, setActiveFontSize] = useState(DEFAULT_DOC_FONT_SIZE_PX);
+  /** マウス／トラックパッド環境（ソフトキーボードが出ない）。用紙モードでは書式バーを常時出す */
+  const [finePointer, setFinePointer] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const sync = () => setFinePointer(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
   const activeFontSizeRef = useRef(DEFAULT_DOC_FONT_SIZE_PX);
   activeFontSizeRef.current = activeFontSize;
   const fontSizeRepeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -1147,14 +1165,29 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const editing = canEditDoc && editMode;
   const showTypingShield = editing && !typingActive;
   /** フルスクリーンはキーボード実表示中のみ。デスクトップ埋め込みは入力中なら出す */
-  const showFormatBar = editing && typingActive && (!fullscreen || keyboardOpen);
+  const paper = fullscreen && appearance === "paper";
+  const showFormatBar = editing && typingActive && (!fullscreen || keyboardOpen || (paper && finePointer));
+  /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始（ダブルタップも従来どおり） */
+  const showEditFab = paper && canEditDoc && !typingActive;
+  const statusText =
+    activeDocId === null
+      ? ""
+      : editing
+        ? typingActive
+          ? saveHint
+          : "ダブルタップで入力"
+        : canEditDoc
+          ? zoomUnlocked
+            ? "ピンチで拡大 · ダブルタップで編集"
+            : "ダブルタップで編集"
+          : saveHint;
 
   return (
     <section
       ref={shellRef}
       className={
         fullscreen
-          ? "flex h-full min-h-0 w-full flex-col overflow-hidden bg-white"
+          ? `flex h-full min-h-0 w-full flex-col overflow-hidden ${paper ? "bg-[#eef0f3]" : "bg-white"}`
           : `flex min-h-[min(70dvh,720px)] flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-white lg:min-h-[min(75dvh,780px)] ${
               showSidebar ? "lg:flex-row" : ""
             }`
@@ -1167,12 +1200,14 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         </aside>
       ) : null}
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Google Docs 風トップバー: 完了 / 元に戻す・やり直し・＋ */}
         <div
-          className={`relative flex items-center gap-0.5 border-b border-[#e8eaed] bg-white px-1.5 py-1 ${
-            fullscreen ? "pt-[max(0.25rem,env(safe-area-inset-top))]" : ""
-          }`}
+          className={`relative flex items-center ${
+            paper
+              ? "z-20 gap-1 border-b border-[#e3e6ea] bg-white px-2 py-1.5 shadow-[0_1px_3px_rgba(60,64,67,0.08)]"
+              : "gap-0.5 border-b border-[#e8eaed] bg-white px-1.5 py-1"
+          } ${fullscreen ? "pt-[max(0.25rem,env(safe-area-inset-top))]" : ""}`}
         >
           {onBack ? (
             editing ? (
@@ -1197,32 +1232,41 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             )
           ) : null}
 
-          <div className="min-w-0 flex-1 px-1">
+          {paper ? (
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1a73e8] text-white shadow-[0_1px_2px_rgba(26,115,232,0.35)]"
+              aria-hidden
+            >
+              <FileText className="h-5 w-5" strokeWidth={2.25} />
+            </span>
+          ) : null}
+
+          <div className={`min-w-0 flex-1 ${paper ? "px-1.5" : "px-1"}`}>
             <input
-              className="w-full truncate border-0 bg-transparent text-[15px] font-medium text-[#202124] outline-none placeholder:text-[#9CA3AF]"
+              className={`w-full truncate border-0 bg-transparent font-medium text-[#202124] outline-none placeholder:text-[#9CA3AF] ${
+                paper
+                  ? "-mx-1 rounded-md px-1 text-[16px] leading-6 transition enabled:hover:bg-[#f1f3f4] enabled:focus:bg-white enabled:focus:ring-2 enabled:focus:ring-[#1a73e8]/40"
+                  : "text-[15px]"
+              }`}
               value={docTitle}
               onChange={(e) => onTitleChange(e.target.value)}
               placeholder="無題のドキュメント"
               disabled={!editing}
               aria-label="タイトル"
             />
-            <p className="truncate text-[11px] text-[#5f6368]" aria-live="polite">
-              {activeDocId === null
-                ? ""
-                : editing
-                  ? typingActive
-                    ? saveHint
-                    : "ダブルタップで入力"
-                  : canEditDoc
-                    ? zoomUnlocked
-                      ? "ピンチで拡大 · ダブルタップで編集"
-                      : "ダブルタップで編集"
-                    : saveHint}
+            <p
+              className={`flex min-w-0 items-center gap-1 truncate text-[#5f6368] ${paper ? "text-[12px]" : "text-[11px]"}`}
+              aria-live="polite"
+            >
+              {paper && statusText === saveHint && statusText ? (
+                <CloudCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              ) : null}
+              <span className="truncate">{statusText}</span>
             </p>
           </div>
 
           {editing ? (
-            <>
+            <div className={paper ? "flex shrink-0 items-center rounded-full bg-[#f1f3f4] p-0.5" : "contents"}>
               <ToolBtn title="元に戻す" onClick={() => exec("undo")} disabled={!canUndo}>
                 <Undo2 className="h-5 w-5" />
               </ToolBtn>
@@ -1279,7 +1323,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 className="hidden"
                 onChange={(e) => void onPickImages(e.target.files)}
               />
-            </>
+            </div>
           ) : null}
         </div>
 
@@ -1291,10 +1335,25 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         ) : null}
 
         <div
-          className={`relative z-0 min-h-0 flex-1 bg-white ${
+          className={`relative z-0 min-h-0 flex-1 ${
             canBrowseZoom && docZoom > 1.01 ? "overflow-auto" : "overflow-y-auto overflow-x-hidden"
-          } ${fullscreen ? "" : "bg-[#F3F4F6] px-3 py-4 sm:px-6 sm:py-6"}`}
-          style={{ touchAction: canBrowseZoom ? "none" : "pan-y" }}
+          } ${
+            paper
+              ? "bg-[#eef0f3] px-3 pb-28 pt-4 sm:px-8 sm:pt-8"
+              : fullscreen
+                ? "bg-white"
+                : "bg-[#F3F4F6] px-3 py-4 sm:px-6 sm:py-6"
+          }`}
+          style={{
+            touchAction: canBrowseZoom ? "none" : "pan-y",
+            // Miro 風のドットグリッド（用紙の外側だけに見える）
+            ...(paper
+              ? {
+                  backgroundImage: "radial-gradient(circle, #cfd4dc 1px, transparent 1.2px)",
+                  backgroundSize: "18px 18px",
+                }
+              : undefined),
+          }}
           onPointerDown={onDocPointerDown}
           onPointerMove={onDocPointerMove}
           onPointerUp={onDocPointerUp}
@@ -1306,12 +1365,16 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           ) : (
             <div
               className={
-                fullscreen
-                  ? "relative mx-auto flex min-h-full w-full flex-col bg-white"
-                  : "relative mx-auto w-full bg-white shadow-sm ring-1 ring-[#E5E7EB]"
+                paper
+                  ? "relative mx-auto flex w-full max-w-[816px] flex-col rounded-[3px] bg-white shadow-[0_1px_3px_rgba(60,64,67,0.15),0_4px_12px_rgba(60,64,67,0.10)] ring-1 ring-black/[0.04]"
+                  : fullscreen
+                    ? "relative mx-auto flex min-h-full w-full flex-col bg-white"
+                    : "relative mx-auto w-full bg-white shadow-sm ring-1 ring-[#E5E7EB]"
               }
               style={{
                 ...(fullscreen ? undefined : { maxWidth: PAGE_MAX_WIDTH }),
+                // A4 比率。本文が長ければ用紙が下へ伸びる
+                ...(paper ? { aspectRatio: "1 / 1.4142" } : undefined),
                 transform: canBrowseZoom ? `translate(${docPan.x}px, ${docPan.y}px) scale(${docZoom})` : undefined,
                 transformOrigin: "0 0",
               }}
@@ -1369,10 +1432,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 }}
                 className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"}`}
                 style={{
-                  minHeight: fullscreen ? "100%" : PAGE_MIN_HEIGHT,
-                  padding: fullscreen
-                    ? "1rem 1.25rem 1.5rem"
-                    : "clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 5vw, 4rem)",
+                  minHeight: paper ? undefined : fullscreen ? "100%" : PAGE_MIN_HEIGHT,
+                  padding: paper
+                    ? "clamp(1.75rem, 7vw, 4.5rem) clamp(1.25rem, 7.5vw, 5.5rem)"
+                    : fullscreen
+                      ? "1rem 1.25rem 1.5rem"
+                      : "clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 5vw, 4rem)",
                   boxSizing: "border-box",
                   // iOS のダブルタップズームを抑えつつ、ダブルタップ入力と両立
                   touchAction: canBrowseZoom ? "none" : "manipulation",
@@ -1402,12 +1467,42 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           )}
         </div>
 
+        {paper && canBrowseZoom && docZoom > 1.01 ? (
+          <button
+            type="button"
+            onClick={() => applyDocZoom(1, { x: 0, y: 0 })}
+            className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 z-30 inline-flex h-10 items-center gap-1.5 rounded-xl border border-[#e3e6ea] bg-white px-3 text-[13px] font-semibold tabular-nums text-[#3c4043] shadow-[0_4px_14px_rgba(60,64,67,0.18)] active:bg-[#f1f3f4]"
+            aria-label="拡大をリセット"
+          >
+            {Math.round(docZoom * 100)}%
+            <span className="text-[11px] font-medium text-[#80868b]">リセット</span>
+          </button>
+        ) : null}
+
+        {showEditFab ? (
+          <button
+            type="button"
+            onClick={beginTyping}
+            className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-2xl bg-[#1a73e8] pl-4 pr-5 text-[15px] font-semibold text-white shadow-[0_6px_18px_rgba(26,115,232,0.35),0_2px_4px_rgba(60,64,67,0.2)] transition active:scale-[0.97] active:bg-[#1765cc]"
+            aria-label="編集する"
+          >
+            <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+            編集
+          </button>
+        ) : null}
+
         {/* キーボード表示中だけ文字設定バーを出す（閉じたら消える）。
             色などは上方向 absolute だとドキュメント面の下に回るので、バー内の行で開く */}
         {showFormatBar ? (
           <div
-            className={`relative z-50 shrink-0 border-t border-[#dadce0] bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.08)] ${
-              fullscreen && keyboardInset < 8
+            className={`z-50 ${
+              paper
+                ? "absolute bottom-2 left-2 right-2 overflow-hidden rounded-2xl border border-[#e3e6ea] bg-white shadow-[0_6px_24px_rgba(60,64,67,0.18)] sm:bottom-4 sm:left-1/2 sm:right-auto sm:w-fit sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2"
+                : "relative shrink-0 border-t border-[#dadce0] bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.08)]"
+            } ${
+              paper
+                ? ""
+                : fullscreen && keyboardInset < 8
                 ? "pb-[max(0.25rem,env(safe-area-inset-bottom))]"
                 : "pb-1"
             }`}
