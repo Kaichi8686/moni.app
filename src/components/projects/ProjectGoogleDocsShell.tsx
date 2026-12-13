@@ -786,8 +786,23 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     const sel = window.getSelection();
     if (!sel) return;
     const range = document.createRange();
-    range.selectNodeContents(el);
-    range.collapse(false);
+    // 本文ルートの末尾ではなく、最後の段落の中の最後の文字の後ろに置く。
+    // ルート直下に置くと、文字サイズ用の span が段落の外（次の行）に作られ、
+    // カーソルが今の行で大きくならない
+    let node: Node = el;
+    while (node.lastChild) {
+      const last: Node = node.lastChild;
+      if (last instanceof HTMLElement && (last.tagName === "BR" || last.tagName === "IMG")) break;
+      node = last;
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      range.setStart(node, node.textContent?.length ?? 0);
+    } else if (node.lastChild instanceof HTMLElement && node.lastChild.tagName === "BR") {
+      range.setStartBefore(node.lastChild);
+    } else {
+      range.selectNodeContents(node);
+    }
+    range.collapse(true);
     sel.removeAllRanges();
     sel.addRange(range);
     savedRangeRef.current = range.cloneRange();

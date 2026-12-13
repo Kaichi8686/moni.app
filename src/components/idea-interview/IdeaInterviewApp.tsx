@@ -719,7 +719,7 @@ export function IdeaInterviewApp({
 
   const matchingHref = useMemo(() => {
     const theme = session.theme ?? "other";
-    return `/discover?from=idea-interview&theme=${encodeURIComponent(theme)}`;
+    return `/discover/opportunities?from=idea-interview&theme=${encodeURIComponent(theme)}`;
   }, [session.theme]);
 
   async function onSubmit(e: FormEvent) {
