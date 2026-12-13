@@ -1,5 +1,6 @@
 "use client";
 
+import { PreventZoom } from "@/components/PreventZoom";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import { StaleAssetReload } from "@/components/StaleAssetReload";
@@ -10,6 +11,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <I18nProvider>
       <StaleAssetReload />
+      <PreventZoom />
       <LoginGate>
         <OnboardingGate>{children}</OnboardingGate>
       </LoginGate>
