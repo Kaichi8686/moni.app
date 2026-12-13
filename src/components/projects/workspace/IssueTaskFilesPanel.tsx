@@ -872,6 +872,7 @@ export function IssueTaskFilesPanel({
               updatedByLabel={assignee}
               hideSidebar
               fullscreen
+              appearance="paper"
               onBack={closeDocEditor}
               onUploadImage={
                 canEdit && uid
