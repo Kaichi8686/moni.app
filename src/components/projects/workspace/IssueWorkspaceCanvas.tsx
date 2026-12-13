@@ -3225,21 +3225,19 @@ function SheetFullscreenEditor({
   const selectedOverlay = overlays.find((o) => o.id === selectedOverlayId) ?? null;
 
   /**
-   * 書式バー／完了バーは live の VV 覆いだけで切り替える。
-   * hold / open debounce を見ない → 閉じボタンで covered が落ちた瞬間にバー消えて完了が戻る。
+   * 書式バーは編集開始と同時に出す（ドキュメント／作業スペースと同じ）。
+   * 完了判定（閉じ）だけ、実機キーボードの VV 覆いを見て行う。
    */
   const overlayKeyboardOpenRef = useRef(keyboard.open);
   overlayKeyboardOpenRef.current = keyboard.open;
-  const [viewportCovered, setViewportCovered] = useState(0);
+  const [, setViewportCovered] = useState(0);
   const editingOverlayText = (() => {
     if (!editingOverlayId) return null;
     const ov = overlays.find((o) => o.id === editingOverlayId);
     return ov && ov.kind === "text" ? ov : null;
   })();
-  const showOverlayFormatBar = Boolean(
-    canEdit && editingOverlayText && viewportCovered > 48,
-  );
-  /** 書式バーと排他。covered 低下で同時に切り替わる */
+  const showOverlayFormatBar = Boolean(canEdit && editingOverlayText);
+  /** 書式バーと排他。編集開始で即切り替わる */
   const showSheetChrome = !showOverlayFormatBar;
 
   const editingOverlayIdRef = useRef<string | null>(null);
@@ -3871,10 +3869,12 @@ function SheetFullscreenEditor({
     clearOverlayLongPress();
     overlayLongPressFiredRef.current = false;
 
-    if (editTool === "text") {
+    // 「文字」ツール選択中はもちろん、何もツールを選んでいないとき（素の状態）も
+    // ダブルタップでそこにテキストを置ける（図形／ペン選択中はそれぞれの描画を優先）
+    if (editTool === "text" || !editTool) {
       const now = Date.now();
       const prev = lastTap.current;
-      if (placeTextDblTapAllowed() && prev && now - prev.t < 420 && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 8) {
+      if (placeTextDblTapAllowed() && prev && now - prev.t < 450 && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 12) {
         placeTextAt(pt.x, pt.y);
         lastTap.current = null;
         return;
@@ -4613,7 +4613,7 @@ function SheetFullscreenEditor({
             </div>
           ) : null}
 
-          {canEdit && editTool === "text" && showSheetChrome ? (
+          {canEdit && (editTool === "text" || !editTool) && showSheetChrome ? (
             <p className="px-3 pb-1 text-center text-[11px] font-medium text-zinc-500">
               {tx("カード内をダブルタップして文字を置く", "Double-tap on the card to place text")}
             </p>
