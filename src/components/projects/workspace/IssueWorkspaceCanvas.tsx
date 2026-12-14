@@ -123,6 +123,12 @@ const FORMAT_BAR_GUARD_MS = 4000;
 /** 用紙エディタのピンチ拡大（作業スペースと同じ translate + scale） */
 const SHEET_CARD_MIN_ZOOM = 0.5;
 const SHEET_CARD_MAX_ZOOM = 5;
+/** ここまで縮めるとクイッと止まる（ロイロノート風）。これより下は MIN_ZOOM まで通常ズームしない */
+const SHEET_CARD_SNAP_ZOOM = 0.62;
+/** スナップ後、さらにこの比率まで指を縮めたらカードを閉じて外の世界へ */
+const SHEET_CARD_EXIT_PINCH_RATIO = 0.82;
+/** スナップ時の「クイッ」演出の長さ */
+const SHEET_CARD_SNAP_PULSE_MS = 180;
 
 /** 書式バー連打中に visualViewport がチラついてもキーボード open を落とさない */
 let visualKeyboardHoldOpenUntil = 0;
@@ -3170,6 +3176,26 @@ function SheetFullscreenEditor({
     panY: number;
   } | null>(null);
   const sheetPointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  /** ピンチでスナップ位置まで縮めたか（このまま縮め続けるとカードを閉じる） */
+  const sheetPinchSnappedRef = useRef(false);
+  /** スナップが起きた瞬間の指の距離（ここよりさらに縮まったら閉じる） */
+  const sheetPinchSnapDistRef = useRef(0);
+  /** スナップ時だけ transform に短いトランジションを入れて「クイッ」と見せる */
+  const [sheetSnapPulse, setSheetSnapPulse] = useState(false);
+  const sheetSnapPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function triggerSheetSnapPulse() {
+    setSheetSnapPulse(true);
+    if (sheetSnapPulseTimerRef.current) clearTimeout(sheetSnapPulseTimerRef.current);
+    sheetSnapPulseTimerRef.current = setTimeout(() => {
+      setSheetSnapPulse(false);
+      sheetSnapPulseTimerRef.current = null;
+    }, SHEET_CARD_SNAP_PULSE_MS);
+  }
+  useEffect(() => {
+    return () => {
+      if (sheetSnapPulseTimerRef.current) clearTimeout(sheetSnapPulseTimerRef.current);
+    };
+  }, []);
   /** null = 何も選ばない（初期・同じボタン再押しで解除） */
   const [editTool, setEditTool] = useState<SheetEditTool | null>(null);
   const [shapeKind, setShapeKind] = useState<BoardShapeKind>("rect");
@@ -3225,21 +3251,19 @@ function SheetFullscreenEditor({
   const selectedOverlay = overlays.find((o) => o.id === selectedOverlayId) ?? null;
 
   /**
-   * 書式バー／完了バーは live の VV 覆いだけで切り替える。
-   * hold / open debounce を見ない → 閉じボタンで covered が落ちた瞬間にバー消えて完了が戻る。
+   * 書式バーは編集開始と同時に出す（ドキュメント／作業スペースと同じ）。
+   * 完了判定（閉じ）だけ、実機キーボードの VV 覆いを見て行う。
    */
   const overlayKeyboardOpenRef = useRef(keyboard.open);
   overlayKeyboardOpenRef.current = keyboard.open;
-  const [viewportCovered, setViewportCovered] = useState(0);
+  const [, setViewportCovered] = useState(0);
   const editingOverlayText = (() => {
     if (!editingOverlayId) return null;
     const ov = overlays.find((o) => o.id === editingOverlayId);
     return ov && ov.kind === "text" ? ov : null;
   })();
-  const showOverlayFormatBar = Boolean(
-    canEdit && editingOverlayText && viewportCovered > 48,
-  );
-  /** 書式バーと排他。covered 低下で同時に切り替わる */
+  const showOverlayFormatBar = Boolean(canEdit && editingOverlayText);
+  /** 書式バーと排他。編集開始で即切り替わる */
   const showSheetChrome = !showOverlayFormatBar;
 
   const editingOverlayIdRef = useRef<string | null>(null);
@@ -3252,6 +3276,9 @@ function SheetFullscreenEditor({
     // 配置／編集開始の直後に残った 1 打目でダブルタップ判定しない
     lastTap.current = null;
     setEditingOverlayId(id);
+    // 編集開始直後、実機キーボードが開き切るまでの一瞬の viewport のチラつきで
+    // （空文字のまま）即終了→削除されてしまわないようガードする
+    touchOverlayFormatBar();
   }
 
   function keepOverlayTextFocus() {
@@ -3469,7 +3496,7 @@ function SheetFullscreenEditor({
       const peak = overlayKbPeakCoveredRef.current;
 
       if (mashGuarding) {
-        overlayKeyboardWasOpenRef.current = true;
+        if (peak > 80) overlayKeyboardWasOpenRef.current = true;
         holdVisualKeyboardOpen(FORMAT_BAR_GUARD_MS);
         // 連打中: バーをアンマウントしない（covered の一瞬低下でキーボードが死ぬ）
         if (covered > 48) {
@@ -3482,8 +3509,9 @@ function SheetFullscreenEditor({
           if (covered > 80) {
             overlayKbPeakCoveredRef.current = Math.max(peak, covered);
           }
-        } else {
+        } else if (peak > 80) {
           // 一瞬の 0 は無視。閉じボタンなら低 covered が続くので遅延終了
+          // （キーボードが一度も開いていない＝まだ上昇中なら閉じ判定しない）
           if (mashGoneSinceRef.current == null) {
             mashGoneSinceRef.current = Date.now();
           }
@@ -3650,10 +3678,31 @@ function SheetFullscreenEditor({
       midX: midX - (rect?.left ?? 0),
       midY: midY - (rect?.top ?? 0),
     };
+    sheetPinchSnappedRef.current = false;
     sheetPanDragRef.current = null;
     overlayDrag.current = null;
   }
 
+  /** ピンチ中心を基準にズーム（作業スペースと同じ） */
+  function applySheetPinchZoom(
+    pinch: NonNullable<typeof sheetPinchRef.current>,
+    midX: number,
+    midY: number,
+    nextZoom: number,
+  ) {
+    const worldX = (pinch.midX - pinch.panX) / pinch.zoom;
+    const worldY = (pinch.midY - pinch.panY) / pinch.zoom;
+    applySheetView(nextZoom, {
+      x: midX - worldX * nextZoom,
+      y: midY - worldY * nextZoom,
+    });
+  }
+
+  /**
+   * カードを指で縮めていくと、ある程度の縮小率でクイッと止まって固定される（ロイロノート風）。
+   * そこからさらに縮めようとする（指をもっと近づける）とカードの外の世界＝キャンバスへ戻る。
+   * 逆に指を開き直せば普通にズームへ復帰する。
+   */
   function updateSheetPinch() {
     const pinch = sheetPinchRef.current;
     const pts = [...sheetPointersRef.current.values()];
@@ -3662,14 +3711,40 @@ function SheetFullscreenEditor({
     const midX = (pts[0]!.x + pts[1]!.x) / 2 - (rect?.left ?? 0);
     const midY = (pts[0]!.y + pts[1]!.y) / 2 - (rect?.top ?? 0);
     const dist = Math.max(1, Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y));
-    const nextZoom = clampSheetZoom(pinch.zoom * (dist / pinch.dist));
-    // ピンチ中心を基準にズーム（作業スペースと同じ）
-    const worldX = (pinch.midX - pinch.panX) / pinch.zoom;
-    const worldY = (pinch.midY - pinch.panY) / pinch.zoom;
-    applySheetView(nextZoom, {
-      x: midX - worldX * nextZoom,
-      y: midY - worldY * nextZoom,
-    });
+
+    if (sheetPinchSnappedRef.current) {
+      const snapDist = Math.max(1, sheetPinchSnapDistRef.current);
+      if (dist / snapDist < SHEET_CARD_EXIT_PINCH_RATIO) {
+        // さらに縮め続けた → カードを閉じて外の世界（キャンバス）へ
+        sheetPinchRef.current = null;
+        sheetPinchSnappedRef.current = false;
+        onClose();
+        return;
+      }
+      if (dist < snapDist) {
+        // スナップ位置のまま、クイッと止まった感触を保つ
+        return;
+      }
+      // 指を開き直した → スナップ解除して通常ズームに復帰（この基準点から滑らかに続ける）
+      sheetPinchSnappedRef.current = false;
+      pinch.dist = dist;
+      pinch.zoom = SHEET_CARD_SNAP_ZOOM;
+      pinch.panX = sheetPanRef.current.x;
+      pinch.panY = sheetPanRef.current.y;
+      pinch.midX = midX;
+      pinch.midY = midY;
+      return;
+    }
+
+    const rawZoom = pinch.zoom * (dist / pinch.dist);
+    if (rawZoom <= SHEET_CARD_SNAP_ZOOM) {
+      sheetPinchSnappedRef.current = true;
+      sheetPinchSnapDistRef.current = dist;
+      triggerSheetSnapPulse();
+      applySheetPinchZoom(pinch, midX, midY, SHEET_CARD_SNAP_ZOOM);
+      return;
+    }
+    applySheetPinchZoom(pinch, midX, midY, clampSheetZoom(rawZoom));
   }
 
   /** capture でポインタを拾う（オーバーレイの stopPropagation でもピンチできるように） */
@@ -3716,7 +3791,11 @@ function SheetFullscreenEditor({
 
   function onStagePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
     sheetPointersRef.current.delete(event.pointerId);
-    if (sheetPointersRef.current.size < 2) sheetPinchRef.current = null;
+    if (sheetPointersRef.current.size < 2) {
+      sheetPinchRef.current = null;
+      // 指を離したらスナップ状態はリセット（ズーム自体はスナップ位置に固定されたまま）
+      sheetPinchSnappedRef.current = false;
+    }
     if (sheetPointersRef.current.size === 0) sheetPanDragRef.current = null;
   }
 
@@ -3871,10 +3950,14 @@ function SheetFullscreenEditor({
     clearOverlayLongPress();
     overlayLongPressFiredRef.current = false;
 
-    if (editTool === "text") {
+    // 「文字」ツール選択中はもちろん、何もツールを選んでいないとき（素の状態）も
+    // ダブルタップでそこにテキストを置ける（図形／ペン選択中はそれぞれの描画を優先）
+    if (editTool === "text" || !editTool) {
       const now = Date.now();
       const prev = lastTap.current;
-      if (placeTextDblTapAllowed() && prev && now - prev.t < 420 && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 8) {
+      if (placeTextDblTapAllowed() && prev && now - prev.t < 450 && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 12) {
+        // この指の後続の互換 mousedown が新しいテキストからフォーカスを奪わないように
+        event.preventDefault();
         placeTextAt(pt.x, pt.y);
         lastTap.current = null;
         return;
@@ -4131,6 +4214,8 @@ function SheetFullscreenEditor({
                 width: cardSize.w > 0 ? cardSize.w : undefined,
                 height: cardSize.h > 0 ? cardSize.h : undefined,
                 transform: `translate(${sheetPan.x}px, ${sheetPan.y}px) scale(${cardZoom})`,
+                // スナップした瞬間だけ短いトランジションで「クイッ」と止まる感触を出す
+                transition: sheetSnapPulse ? `transform ${SHEET_CARD_SNAP_PULSE_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1)` : "none",
                 visibility: cardSize.w > 0 ? "visible" : "hidden",
               }}
             >
@@ -4613,7 +4698,7 @@ function SheetFullscreenEditor({
             </div>
           ) : null}
 
-          {canEdit && editTool === "text" && showSheetChrome ? (
+          {canEdit && (editTool === "text" || !editTool) && showSheetChrome ? (
             <p className="px-3 pb-1 text-center text-[11px] font-medium text-zinc-500">
               {tx("カード内をダブルタップして文字を置く", "Double-tap on the card to place text")}
             </p>

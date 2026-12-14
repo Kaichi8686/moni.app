@@ -1344,20 +1344,32 @@ export function IssueTaskFilesPanel({
                     </span>
                   </span>
                 </button>
-                {!isMemo && file.required && !submitted ? (
-                  file.completedAt ? (
-                    <span className="shrink-0 px-1 text-[12px] font-semibold text-[#3F6212]">
-                      {tx("完了しました", "Completed")}
-                    </span>
-                  ) : canEdit ? (
-                    <button
-                      type="button"
-                      onClick={() => void markFileComplete(file)}
-                      className="shrink-0 rounded-full border border-[#D7E8A8] bg-[#F4FBE3] px-3.5 py-2 text-[12px] font-bold text-[#3F6212] shadow-sm transition hover:bg-[#EBF6D0] active:bg-[#E2F0C0]"
-                    >
-                      {tx("完了", "Complete")}
-                    </button>
-                  ) : null
+                {!isMemo && file.required ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(file.completedAt)}
+                    aria-label={
+                      file.completedAt
+                        ? tx("完了を取り消す", "Mark as not complete")
+                        : tx("完了にする", "Mark as complete")
+                    }
+                    disabled={!canEdit || submitted}
+                    onClick={() => {
+                      if (file.completedAt) void undoFileComplete(file);
+                      else void markFileComplete(file);
+                    }}
+                    className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      file.completedAt ? "bg-[#6AA62F]" : "bg-zinc-200"
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
+                        file.completedAt ? "left-[1.35rem]" : "left-0.5"
+                      }`}
+                    />
+                  </button>
                 ) : null}
                 {canEdit ? (
                   <button
@@ -1388,18 +1400,6 @@ export function IssueTaskFilesPanel({
                           ? tx("ピン留めを解除", "Unpin")
                           : tx("ピン留め", "Pin")}
                       </button>
-                      {!isMemo && file.required && file.completedAt && !submitted ? (
-                        <button
-                          type="button"
-                          className="block w-full px-4 py-2.5 text-left text-[14px] font-normal text-zinc-600 hover:bg-[#f8f9fa]"
-                          onClick={() => {
-                            setMenuId(null);
-                            void undoFileComplete(file);
-                          }}
-                        >
-                          {tx("完了を戻す", "Undo complete")}
-                        </button>
-                      ) : null}
                       <button
                         type="button"
                         className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
