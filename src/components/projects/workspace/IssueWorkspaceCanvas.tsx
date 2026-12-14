@@ -3496,7 +3496,7 @@ function SheetFullscreenEditor({
       const peak = overlayKbPeakCoveredRef.current;
 
       if (mashGuarding) {
-        overlayKeyboardWasOpenRef.current = true;
+        if (peak > 80) overlayKeyboardWasOpenRef.current = true;
         holdVisualKeyboardOpen(FORMAT_BAR_GUARD_MS);
         // 連打中: バーをアンマウントしない（covered の一瞬低下でキーボードが死ぬ）
         if (covered > 48) {
@@ -3509,8 +3509,9 @@ function SheetFullscreenEditor({
           if (covered > 80) {
             overlayKbPeakCoveredRef.current = Math.max(peak, covered);
           }
-        } else {
+        } else if (peak > 80) {
           // 一瞬の 0 は無視。閉じボタンなら低 covered が続くので遅延終了
+          // （キーボードが一度も開いていない＝まだ上昇中なら閉じ判定しない）
           if (mashGoneSinceRef.current == null) {
             mashGoneSinceRef.current = Date.now();
           }
@@ -3955,6 +3956,8 @@ function SheetFullscreenEditor({
       const now = Date.now();
       const prev = lastTap.current;
       if (placeTextDblTapAllowed() && prev && now - prev.t < 450 && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 12) {
+        // この指の後続の互換 mousedown が新しいテキストからフォーカスを奪わないように
+        event.preventDefault();
         placeTextAt(pt.x, pt.y);
         lastTap.current = null;
         return;
