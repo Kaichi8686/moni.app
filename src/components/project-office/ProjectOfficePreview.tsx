@@ -65,8 +65,10 @@ export function ProjectOfficePreview({ projectId, userId, displayName }: Props) 
 
   if (!office) {
     return (
-      <div className="flex h-48 items-center justify-center bg-gradient-to-b from-sky-200 to-lime-100 text-sm text-zinc-500 sm:h-56">
-        {tx("オフィスを読み込み中…", "Loading office…")}
+      <div className="px-4 pt-4 sm:px-5 md:px-6">
+        <div className="mx-auto flex aspect-[16/10] max-w-3xl items-center justify-center rounded-2xl bg-gradient-to-b from-sky-200 to-lime-100 text-sm text-zinc-500 sm:aspect-[2/1]">
+          {tx("オフィスを読み込み中…", "Loading office…")}
+        </div>
       </div>
     );
   }
@@ -77,47 +79,51 @@ export function ProjectOfficePreview({ projectId, userId, displayName }: Props) 
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setFullscreen(true)}
-        className="group relative block w-full overflow-hidden text-left"
-        aria-label={tx("オフィスに入る", "Enter office")}
-      >
-        <div className="relative h-48 w-full bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100 sm:h-56">
-          <ProjectOfficeCanvas
-            className="pointer-events-none absolute inset-0 h-full w-full"
-            office={office}
-            interactive={false}
-            peers={observing}
-            self={
-              userId
-                ? {
-                    look,
-                    x: 3,
-                    y: 3,
-                    facing: "down",
-                    walking: false,
-                    displayName,
-                    userId,
-                  }
-                : null
-            }
-          />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/35 to-transparent px-4 py-3">
-            <p className="text-sm font-bold text-white drop-shadow">
-              {tx(stage.nameJa, stage.nameEn)}
-            </p>
-            <p className="text-[11px] text-white/90">
-              {tx("タップしてオフィスに入る（観察のみのプレビュー）", "Tap to enter the office (preview is observe-only)")}
-            </p>
+      <div className="px-4 pt-4 sm:px-5 md:px-6">
+        <button
+          type="button"
+          onClick={() => setFullscreen(true)}
+          className="group relative mx-auto block w-full max-w-3xl overflow-hidden rounded-2xl text-left shadow-sm ring-1 ring-black/5 transition duration-200 ease-out hover:shadow-md"
+          aria-label={tx("オフィスに入る", "Enter office")}
+        >
+          <div className="relative aspect-[16/10] w-full bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100 sm:aspect-[2/1]">
+            <ProjectOfficeCanvas
+              className="pointer-events-none absolute inset-0 h-full w-full"
+              office={office}
+              interactive={false}
+              view="dollhouse"
+              bottomInset={44}
+              peers={observing}
+              self={
+                userId
+                  ? {
+                      look,
+                      x: 3,
+                      y: 3,
+                      facing: "down",
+                      walking: false,
+                      displayName,
+                      userId,
+                    }
+                  : null
+              }
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/35 to-transparent px-4 py-3">
+              <p className="text-sm font-bold text-white drop-shadow">
+                {tx(stage.nameJa, stage.nameEn)}
+              </p>
+              <p className="text-[11px] text-white/90">
+                {tx("タップしてオフィスに入る（観察のみのプレビュー）", "Tap to enter the office (preview is observe-only)")}
+              </p>
+            </div>
+            <div className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-orange-700 shadow">
+              {office.points} pt
+            </div>
           </div>
-          <div className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-orange-700 shadow">
-            {office.points} pt
-          </div>
-        </div>
-      </button>
+        </button>
+      </div>
       {progress.next ? (
-        <div className="border-b border-zinc-100 bg-white px-4 py-2">
+        <div className="bg-white px-4 pt-2.5 sm:px-5 md:px-6">
           <div className="mx-auto flex max-w-3xl items-center gap-3">
             <p className="shrink-0 text-[11px] font-medium text-zinc-500">
               {tx(`次: ${progress.next.nameJa}`, `Next: ${progress.next.nameEn}`)}

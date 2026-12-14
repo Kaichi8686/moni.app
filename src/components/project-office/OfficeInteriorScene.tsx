@@ -31,9 +31,16 @@ type Props = {
   /** 観察モードではカメラは固定寄り */
   interactive?: boolean;
   onFloorClick?: (tileX: number, tileY: number) => void;
+  /**
+   * 外から見下ろす断面模型（ドールハウス）表示。
+   * カメラ側の右の壁を外し、床の下に台座を付ける。
+   */
+  cutaway?: boolean;
 };
 
 const TILE = 1;
+/** ドールハウス表示の台座の厚み */
+export const DOLLHOUSE_PLINTH = 0.36;
 
 export function OfficeInteriorScene({
   office,
@@ -41,7 +48,10 @@ export function OfficeInteriorScene({
   peers = [],
   interactive = false,
   onFloorClick,
+  cutaway = false,
 }: Props) {
+  // 正投影カメラでは距離で縮まないので、名札は固定サイズにする
+  const labelDistance = cutaway ? undefined : 10;
   const stage = useMemo(
     () => stageForPoints(office.totalEarned) ?? EXPANSION_STAGES[0]!,
     [office.totalEarned],
@@ -56,13 +66,41 @@ export function OfficeInteriorScene({
   const floorColor = isWarehouse ? "#a89070" : "#e7c99a";
   const trimColor = isWarehouse ? "#7a6a55" : "#b08968";
   const planks = useWarehouseFloorTexture(floorW, floorD);
+  const shadowSpan = Math.max(floorW, floorD) * 0.9 + 2;
 
   return (
     <group>
       <ambientLight intensity={0.8} />
       <hemisphereLight args={["#fff6dc", "#c4a574", 0.45]} />
-      <directionalLight position={[6, 10, 4]} intensity={1.05} castShadow color="#fff1d6" />
+      <directionalLight
+        position={[6, 10, 4]}
+        intensity={1.05}
+        castShadow
+        color="#fff1d6"
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0005}
+        // 影を計算する範囲を部屋全体に広げる（既定の ±5 だと広い部屋で床に影の境目が出る）
+        shadow-camera-left={-shadowSpan}
+        shadow-camera-right={shadowSpan}
+        shadow-camera-top={shadowSpan}
+        shadow-camera-bottom={-shadowSpan}
+        shadow-camera-far={60}
+      />
       <pointLight position={[0, 2.4, 0]} intensity={0.35} distance={12} color="#ffe8c8" />
+
+      {cutaway ? (
+        <>
+          {/* 台座：床の下の土台と、縁取り。上面は床と重ならないよう少し下げる（ちらつき防止） */}
+          <mesh position={[0, -DOLLHOUSE_PLINTH / 2 - 0.02, 0]} receiveShadow>
+            <boxGeometry args={[floorW + 0.4, DOLLHOUSE_PLINTH - 0.04, floorD + 0.4]} />
+            <meshStandardMaterial color={isWarehouse ? "#6f5a44" : "#8a6a4f"} roughness={0.95} />
+          </mesh>
+          <mesh position={[0, -0.05, 0]}>
+            <boxGeometry args={[floorW + 0.44, 0.06, floorD + 0.44]} />
+            <meshStandardMaterial color={trimColor} roughness={0.8} />
+          </mesh>
+        </>
+      ) : null}
 
       {/* floor */}
       <mesh
@@ -109,7 +147,7 @@ export function OfficeInteriorScene({
         : null}
 
       {isWarehouse ? (
-        <WarehouseRoom3D stage={stage} />
+        <WarehouseRoom3D stage={stage} hideRightWall={cutaway} />
       ) : (
         <>
           {/* walls */}
@@ -121,10 +159,12 @@ export function OfficeInteriorScene({
             <boxGeometry args={[0.12, 2.2, floorD]} />
             <meshStandardMaterial color={wallColor} roughness={0.9} />
           </mesh>
-          <mesh position={[floorW / 2, 1.1, 0]} castShadow receiveShadow>
-            <boxGeometry args={[0.12, 2.2, floorD]} />
-            <meshStandardMaterial color={wallColor} roughness={0.9} />
-          </mesh>
+          {cutaway ? null : (
+            <mesh position={[floorW / 2, 1.1, 0]} castShadow receiveShadow>
+              <boxGeometry args={[0.12, 2.2, floorD]} />
+              <meshStandardMaterial color={wallColor} roughness={0.9} />
+            </mesh>
+          )}
 
           {/* baseboards */}
           <mesh position={[0, 0.08, -floorD / 2 + 0.08]}>
@@ -174,7 +214,7 @@ export function OfficeInteriorScene({
                 tileToWorld(peer.x, peer.y, width, depth)[2],
               ]}
               center
-              distanceFactor={10}
+              distanceFactor={labelDistance}
             >
               <div className="rounded-full bg-black/50 px-1.5 py-0.5 text-[9px] font-medium text-white whitespace-nowrap">
                 {peer.displayName}
@@ -200,7 +240,7 @@ export function OfficeInteriorScene({
                 tileToWorld(self.x, self.y, width, depth)[2],
               ]}
               center
-              distanceFactor={10}
+              distanceFactor={labelDistance}
             >
               <div className="rounded-full bg-orange-500/90 px-1.5 py-0.5 text-[9px] font-bold text-white whitespace-nowrap">
                 {self.displayName}
