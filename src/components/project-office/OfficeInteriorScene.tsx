@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type RefObject } from "react";
 import { Html } from "@react-three/drei";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
 import { WarehouseRoom3D, useWarehouseFloorTexture } from "@/components/project-office/WarehouseRoom3D";
@@ -36,6 +36,11 @@ type Props = {
    * カメラ側の右の壁を外し、床の下に台座を付ける。
    */
   cutaway?: boolean;
+  /**
+   * 名札を入れる DOM の層。Html の置き場所を最初から固定するために渡す
+   * （置き場所が途中で変わると、名札が消えることがある）。
+   */
+  labelLayer?: RefObject<HTMLDivElement | null>;
 };
 
 const TILE = 1;
@@ -49,6 +54,7 @@ export function OfficeInteriorScene({
   interactive = false,
   onFloorClick,
   cutaway = false,
+  labelLayer,
 }: Props) {
   // 正投影カメラでは距離で縮まないので、名札は固定サイズにする
   const labelDistance = cutaway ? undefined : 10;
@@ -207,19 +213,14 @@ export function OfficeInteriorScene({
               walking={peer.controlling}
               scale={1.05}
             />
-            <Html
-              position={[
-                tileToWorld(peer.x, peer.y, width, depth)[0],
-                1.55,
-                tileToWorld(peer.x, peer.y, width, depth)[2],
-              ]}
-              center
+            <AvatarNameTag
+              position={tileToWorld(peer.x, peer.y, width, depth)}
               distanceFactor={labelDistance}
+              labelLayer={labelLayer}
+              className="bg-black/50 font-medium"
             >
-              <div className="rounded-full bg-black/50 px-1.5 py-0.5 text-[9px] font-medium text-white whitespace-nowrap">
-                {peer.displayName}
-              </div>
-            </Html>
+              {peer.displayName}
+            </AvatarNameTag>
           </group>
         ))}
 
@@ -233,23 +234,48 @@ export function OfficeInteriorScene({
             scale={1.08}
           />
           {self.displayName ? (
-            <Html
-              position={[
-                tileToWorld(self.x, self.y, width, depth)[0],
-                1.55,
-                tileToWorld(self.x, self.y, width, depth)[2],
-              ]}
-              center
+            <AvatarNameTag
+              position={tileToWorld(self.x, self.y, width, depth)}
               distanceFactor={labelDistance}
+              labelLayer={labelLayer}
+              className="bg-orange-500/90 font-bold"
             >
-              <div className="rounded-full bg-orange-500/90 px-1.5 py-0.5 text-[9px] font-bold text-white whitespace-nowrap">
-                {self.displayName}
-              </div>
-            </Html>
+              {self.displayName}
+            </AvatarNameTag>
           ) : null}
         </group>
       ) : null}
     </group>
+  );
+}
+
+/** アバターの頭の上に出す名札 */
+function AvatarNameTag({
+  position,
+  distanceFactor,
+  labelLayer,
+  className,
+  children,
+}: {
+  position: [number, number, number];
+  distanceFactor?: number;
+  labelLayer?: RefObject<HTMLDivElement | null>;
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Html
+      position={[position[0], 1.55, position[2]]}
+      center
+      distanceFactor={distanceFactor}
+      portal={labelLayer as RefObject<HTMLElement> | undefined}
+    >
+      <div
+        className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] text-white ${className}`}
+      >
+        {children}
+      </div>
+    </Html>
   );
 }
 

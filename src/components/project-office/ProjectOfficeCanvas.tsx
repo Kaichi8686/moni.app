@@ -72,9 +72,12 @@ export function ProjectOfficeCanvas({
   const stage = useMemo(() => stageForPoints(office.totalEarned), [office.totalEarned]);
   const dollhouse = view === "dollhouse";
   const [wrapRef, onScreen] = useOnScreen<HTMLDivElement>();
+  // 名札（Html）の置き場所。キャンバスと同じ大きさで上に重ねる
+  const labelLayerRef = useRef<HTMLDivElement>(null);
 
   return (
     <div ref={wrapRef} className={className ?? "h-full w-full"}>
+      <div className="relative h-full w-full">
       <Canvas
         key={view}
         shadows
@@ -116,6 +119,7 @@ export function ProjectOfficeCanvas({
             interactive={interactive}
             onFloorClick={onFloorClick}
             cutaway={dollhouse}
+            labelLayer={labelLayerRef}
           />
           {dollhouse ? (
             <>
@@ -153,6 +157,11 @@ export function ProjectOfficeCanvas({
           )}
         </Suspense>
       </Canvas>
+      <div
+        ref={labelLayerRef}
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      />
+      </div>
     </div>
   );
 }
