@@ -160,8 +160,8 @@ type Props = {
   /** 画面全体で編集（タブバー・余白なし）。Workspace のドキュメント編集向け */
   fullscreen?: boolean;
   /**
-   * fullscreen 時の見た目。plain = 端まで白（従来）、paper = グレーのキャンバス上に用紙を置く
-   * Google ドキュメント／Miro 風（課題のドキュメント向け）
+   * fullscreen 時の見た目。plain = 端まで白（従来）、paper = Google ドキュメント風
+   * （背景を見せず画面全体がドキュメント。上部バー・編集ボタン・浮いた書式バー付き。課題のドキュメント向け）
    */
   appearance?: "plain" | "paper";
 };
@@ -1207,7 +1207,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       ref={shellRef}
       className={
         fullscreen
-          ? `flex h-full min-h-0 w-full flex-col overflow-hidden ${paper ? "bg-[#eef0f3]" : "bg-white"}`
+          ? `flex h-full min-h-0 w-full flex-col overflow-hidden bg-white`
           : `flex min-h-[min(70dvh,720px)] flex-col overflow-hidden rounded-lg border border-[#E5E7EB] bg-white lg:min-h-[min(75dvh,780px)] ${
               showSidebar ? "lg:flex-row" : ""
             }`
@@ -1358,22 +1358,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           className={`relative z-0 min-h-0 flex-1 ${
             canBrowseZoom && docZoom > 1.01 ? "overflow-auto" : "overflow-y-auto overflow-x-hidden"
           } ${
-            paper
-              ? "bg-[#eef0f3] px-3 pb-28 pt-4 sm:px-8 sm:pt-8"
-              : fullscreen
-                ? "bg-white"
-                : "bg-[#F3F4F6] px-3 py-4 sm:px-6 sm:py-6"
+            fullscreen ? "bg-white" : "bg-[#F3F4F6] px-3 py-4 sm:px-6 sm:py-6"
           }`}
-          style={{
-            touchAction: canBrowseZoom ? "none" : "pan-y",
-            // Miro 風のドットグリッド（用紙の外側だけに見える）
-            ...(paper
-              ? {
-                  backgroundImage: "radial-gradient(circle, #cfd4dc 1px, transparent 1.2px)",
-                  backgroundSize: "18px 18px",
-                }
-              : undefined),
-          }}
+          style={{ touchAction: canBrowseZoom ? "none" : "pan-y" }}
           onPointerDown={onDocPointerDown}
           onPointerMove={onDocPointerMove}
           onPointerUp={onDocPointerUp}
@@ -1386,15 +1373,14 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             <div
               className={
                 paper
-                  ? "relative mx-auto flex w-full max-w-[816px] flex-col rounded-[3px] bg-white shadow-[0_1px_3px_rgba(60,64,67,0.15),0_4px_12px_rgba(60,64,67,0.10)] ring-1 ring-black/[0.04]"
+                  ? // 背景は見せず画面全体がドキュメント。広い画面では本文の幅だけ中央に寄せる
+                    "relative mx-auto flex min-h-full w-full max-w-[816px] flex-col bg-white"
                   : fullscreen
                     ? "relative mx-auto flex min-h-full w-full flex-col bg-white"
                     : "relative mx-auto w-full bg-white shadow-sm ring-1 ring-[#E5E7EB]"
               }
               style={{
                 ...(fullscreen ? undefined : { maxWidth: PAGE_MAX_WIDTH }),
-                // A4 比率。本文が長ければ用紙が下へ伸びる
-                ...(paper ? { aspectRatio: "1 / 1.4142" } : undefined),
                 transform: canBrowseZoom ? `translate(${docPan.x}px, ${docPan.y}px) scale(${docZoom})` : undefined,
                 transformOrigin: "0 0",
               }}
@@ -1452,9 +1438,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 }}
                 className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"}`}
                 style={{
-                  minHeight: paper ? undefined : fullscreen ? "100%" : PAGE_MIN_HEIGHT,
+                  minHeight: fullscreen ? "100%" : PAGE_MIN_HEIGHT,
+                  // 用紙モードは下に余白（右下の編集ボタン・書式バーに本文が隠れないように）
                   padding: paper
-                    ? "clamp(1.75rem, 7vw, 4.5rem) clamp(1.25rem, 7.5vw, 5.5rem)"
+                    ? "clamp(1.25rem, 4vw, 3rem) clamp(1.25rem, 6vw, 4.5rem) 7rem"
                     : fullscreen
                       ? "1rem 1.25rem 1.5rem"
                       : "clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 5vw, 4rem)",
