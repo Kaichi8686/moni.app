@@ -148,7 +148,14 @@ function HangingBulb({ p }: { p: [number, number, number] }) {
   );
 }
 
-export function WarehouseRoom3D({ stage }: { stage: ExpansionStage }) {
+export function WarehouseRoom3D({
+  stage,
+  hideRightWall = false,
+}: {
+  stage: ExpansionStage;
+  /** ドールハウス表示ではカメラ側の右の壁を外す */
+  hideRightWall?: boolean;
+}) {
   const floorW = stage.width;
   const floorD = stage.height;
   const hw = floorW / 2;
@@ -158,7 +165,7 @@ export function WarehouseRoom3D({ stage }: { stage: ExpansionStage }) {
     <group>
       <TinWall p={[0, 0, -hd]} len={floorW + WALL_T} along="x" />
       <TinWall p={[-hw, 0, 0]} len={floorD} along="z" />
-      <TinWall p={[hw, 0, 0]} len={floorD} along="z" />
+      {hideRightWall ? null : <TinWall p={[hw, 0, 0]} len={floorD} along="z" />}
 
       <TapedWindow x={hw * 0.55} z={-hd + 0.1} />
 
