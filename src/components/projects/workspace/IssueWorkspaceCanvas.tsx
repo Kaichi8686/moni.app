@@ -3276,6 +3276,9 @@ function SheetFullscreenEditor({
     // 配置／編集開始の直後に残った 1 打目でダブルタップ判定しない
     lastTap.current = null;
     setEditingOverlayId(id);
+    // 編集開始直後、実機キーボードが開き切るまでの一瞬の viewport のチラつきで
+    // （空文字のまま）即終了→削除されてしまわないようガードする
+    touchOverlayFormatBar();
   }
 
   function keepOverlayTextFocus() {
