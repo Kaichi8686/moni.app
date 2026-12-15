@@ -9,6 +9,8 @@ export type ExploreFriendCardModel = {
   goal: string;
   strength: string;
   avatarUrl?: string | null;
+  /** おすすめ理由（あれば得意分野の代わりに表示） */
+  reason?: string | null;
 };
 
 type Props = {
@@ -32,7 +34,7 @@ export function ExploreFriendCard({ member, avatar, onOpenProfile }: Props) {
           {member.name}
         </p>
         <p className="mt-1 line-clamp-1 w-full break-words [overflow-wrap:anywhere] text-[11px] font-semibold leading-tight text-indigo-700 sm:text-[12px]">
-          {member.strength}
+          {member.reason || member.strength}
         </p>
         <p className="mt-1.5 line-clamp-2 w-full break-words text-[11px] leading-snug text-zinc-500 sm:text-[12px]">
           {member.goal}

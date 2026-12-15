@@ -12,6 +12,9 @@ import { applyToRecruitment } from "@/lib/projects/projectRecruitmentApplication
 import { StackSkeleton } from "@/components/ui/Skeleton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
+import { EMPTY_SIMILARITY_TAGS, fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
+import { hasAnySimilarityTags, type SimilarityResult, type SimilarityTags } from "@/lib/discover/recommendFriends";
+import { businessTypeKeywords, scoreProjectMatch } from "@/lib/discover/recommendProjects";
 
 function lineLabel(bt: string | null | undefined, tx: (ja: string, en: string) => string) {
   if (bt === "maker") return tx("ものづくり・実験系", "Making & experiments");
@@ -21,7 +24,7 @@ function lineLabel(bt: string | null | undefined, tx: (ja: string, en: string) =
 }
 
 export function DiscoverRecruitBoard() {
-  const { tx } = useI18n();
+  const { tx, locale } = useI18n();
   const [loading, setLoading] = useState(true);
   const [uid, setUid] = useState<string | null>(null);
   const [memberIds, setMemberIds] = useState<Set<string>>(new Set());
@@ -34,6 +37,7 @@ export function DiscoverRecruitBoard() {
   const [toast, setToast] = useState("");
   const [portalReady, setPortalReady] = useState(false);
   const [fallbackHint, setFallbackHint] = useState(false);
+  const [myTags, setMyTags] = useState<SimilarityTags>(EMPTY_SIMILARITY_TAGS);
 
   useEffect(() => {
     setPortalReady(true);
@@ -64,6 +68,7 @@ export function DiscoverRecruitBoard() {
       }
       setMemberIds(memSet);
       setPendingIds(pendSet);
+      setMyTags(userId ? await fetchMySimilarityTags(supabase, userId) : EMPTY_SIMILARITY_TAGS);
 
       const list = await listOpenRecruitmentsForDiscover(supabase, { limit: 80 });
       setRows(list);
@@ -80,14 +85,37 @@ export function DiscoverRecruitBoard() {
     void load();
   }, [load]);
 
+  /** 自分の興味・スキルとの近さ（タグ未設定なら空 = 従来の並び） */
+  const matchById = useMemo(() => {
+    const map = new Map<string, SimilarityResult>();
+    if (!hasAnySimilarityTags(myTags)) return map;
+    for (const r of rows) {
+      map.set(
+        r.id,
+        scoreProjectMatch(myTags, {
+          wanted: `${r.skillName} ${r.title}`,
+          topic: `${r.title} ${r.message} ${r.projectName ?? ""} ${businessTypeKeywords(r.projectBusinessType)}`,
+        }),
+      );
+    }
+    return map;
+  }, [rows, myTags]);
+
   const browseList = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((r) => {
+    const filtered = rows.filter((r) => {
       if (!q) return true;
       const hay = `${r.title} ${r.message} ${r.projectName ?? ""} ${r.skillName}`;
       return hay.toLowerCase().includes(q);
     });
-  }, [rows, query]);
+    // 興味が近い順（同点は元の並び = 新着順）
+    return filtered
+      .map((r, i) => ({ r, i, s: matchById.get(r.id)?.score ?? 0 }))
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .map(({ r }) => r);
+  }, [rows, query, matchById]);
+
+  const hasSimilarInList = browseList.some((r) => (matchById.get(r.id)?.score ?? 0) > 0);
 
   async function submitJoin(row: ProjectRecruitment) {
     if (!supabase || !uid) {
@@ -151,7 +179,9 @@ export function DiscoverRecruitBoard() {
           <p className="mb-2 text-[12px] font-semibold text-zinc-500">
             {query.trim()
               ? tx(`${browseList.length}件見つかりました`, `${browseList.length} found`)
-              : tx("仲間募集中（最近更新）", "Open roles (recently updated)")}
+              : hasSimilarInList
+                ? tx("あなたの興味に近い募集", "Open roles matching your interests")
+                : tx("仲間募集中（最近更新）", "Open roles (recently updated)")}
           </p>
         ) : null}
         {loading ? <StackSkeleton count={5} className="py-2" /> : null}
@@ -178,6 +208,8 @@ export function DiscoverRecruitBoard() {
               const c = PROJECT_ICON_BG[projectHashIndex(r.projectId, PROJECT_ICON_BG.length)];
               const thumb = r.projectThumbnailUrl?.trim();
               const isMine = memberIds.has(r.projectId);
+              const match = matchById.get(r.id);
+              const reason = similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project");
               return (
                 <li key={r.id} className="min-w-0">
                   <button
@@ -217,7 +249,7 @@ export function DiscoverRecruitBoard() {
                         {r.projectName}
                       </span>
                       <span className="line-clamp-1 w-full text-[10px] font-semibold text-indigo-800 sm:text-[11px]">
-                        {lineLabel(r.projectBusinessType, tx)}
+                        {reason ?? lineLabel(r.projectBusinessType, tx)}
                       </span>
                     </span>
                   </button>
