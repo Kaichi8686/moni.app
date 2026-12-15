@@ -9,6 +9,9 @@ import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVis
 import { hasProjectBriefContent, resolveProjectBrief } from "@/lib/projects/projectBrief";
 import { StackSkeleton } from "@/components/ui/Skeleton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { EMPTY_SIMILARITY_TAGS, fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
+import { hasAnySimilarityTags, type SimilarityResult, type SimilarityTags } from "@/lib/discover/recommendFriends";
+import { businessTypeKeywords, scoreProjectMatch } from "@/lib/discover/recommendProjects";
 
 const PROJECT_SELECT =
   "id,owner_id,name,description,category,tags,thumbnail_url,visibility,business_type,recruitment_target,recruitment_message,coaching_context,created_at,updated_at";
@@ -45,6 +48,7 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
   const [detailProject, setDetailProject] = useState<ProjectRow | null>(null);
   const [joinMsgDraft, setJoinMsgDraft] = useState("");
   const [portalReady, setPortalReady] = useState(false);
+  const [myTags, setMyTags] = useState<SimilarityTags>(EMPTY_SIMILARITY_TAGS);
 
   useEffect(() => {
     setPortalReady(true);
@@ -107,6 +111,8 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       let memSet = new Set<string>();
       let pendSet = new Set<string>();
 
+      setMyTags(userId ? await fetchMySimilarityTags(supabase, userId) : EMPTY_SIMILARITY_TAGS);
+
       if (userId) {
         const { data: mems } = await supabase.from("project_members").select("project_id").eq("user_id", userId);
         memSet = new Set((mems ?? []).map((m: { project_id: string }) => m.project_id));
@@ -131,6 +137,29 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
     void load();
   }, [load]);
 
+  /** 自分の興味・スキルとの近さ（タグ未設定なら空 = 従来の並び） */
+  const matchById = useMemo(() => {
+    const map = new Map<string, SimilarityResult>();
+    if (!hasAnySimilarityTags(myTags)) return map;
+    for (const p of projects) {
+      map.set(
+        p.id,
+        scoreProjectMatch(myTags, {
+          wanted: p.recruitment_target ?? "",
+          topic: [
+            p.name,
+            p.description ?? "",
+            p.category ?? "",
+            (p.tags ?? []).join(" "),
+            p.recruitment_message ?? "",
+            businessTypeKeywords(p.business_type),
+          ].join(" "),
+        }),
+      );
+    }
+    return map;
+  }, [projects, myTags]);
+
   const browseList = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = projects.filter((p) => {
@@ -144,12 +173,18 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       return hay.toLowerCase().includes(q);
     });
     return [...filtered].sort((a, b) => {
+      // 興味が近い順 → 募集中 → 最近更新
+      const as = matchById.get(a.id)?.score ?? 0;
+      const bs = matchById.get(b.id)?.score ?? 0;
+      if (bs !== as) return bs - as;
       const ar = Boolean(a.recruitment_target?.trim() || a.recruitment_message?.trim()) ? 1 : 0;
       const br = Boolean(b.recruitment_target?.trim() || b.recruitment_message?.trim()) ? 1 : 0;
       if (br !== ar) return br - ar;
       return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
     });
-  }, [projects, memberIds, query, recruitBoard]);
+  }, [projects, memberIds, query, recruitBoard, matchById]);
+
+  const hasSimilarInList = browseList.some((p) => (matchById.get(p.id)?.score ?? 0) > 0);
 
   async function submitJoin(projectId: string) {
     if (!supabase || !uid) {
@@ -258,9 +293,13 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       <div className="mt-3">
         {!loading && browseList.length > 0 && !query.trim() ? (
           <p className="mb-2 text-[12px] font-semibold text-zinc-500">
-            {recruitBoard
-              ? tx("仲間募集中（最近更新）", "Open roles (recently updated)")
-              : tx("注目のプロジェクト（最近更新）", "Featured projects (recently updated)")}
+            {hasSimilarInList
+              ? recruitBoard
+                ? tx("あなたの興味に近い募集", "Open roles matching your interests")
+                : tx("あなたの興味に近いプロジェクト", "Projects matching your interests")
+              : recruitBoard
+                ? tx("仲間募集中（最近更新）", "Open roles (recently updated)")
+                : tx("注目のプロジェクト（最近更新）", "Featured projects (recently updated)")}
           </p>
         ) : null}
         {!loading && browseList.length > 0 && query.trim() ? (
@@ -298,6 +337,8 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
               const thumb = p.thumbnail_url?.trim();
               const recruiting = Boolean(p.recruitment_target?.trim() || p.recruitment_message?.trim());
               const isMine = memberIds.has(p.id);
+              const match = matchById.get(p.id);
+              const reason = similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project");
               return (
                 <li key={p.id} className="min-w-0">
                   <button
@@ -339,7 +380,7 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                             {p.name}
                           </span>
                           <span className="line-clamp-1 w-full text-[10px] font-semibold text-indigo-800 sm:text-[11px]">
-                            {lineLabel(p.business_type)}
+                            {reason ?? lineLabel(p.business_type)}
                           </span>
                         </>
                       ) : (
@@ -348,7 +389,7 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                             {p.name}
                           </span>
                           <span className="line-clamp-1 w-full text-[10px] font-semibold text-indigo-800 sm:text-[11px]">
-                            {lineLabel(p.business_type)}
+                            {reason ?? lineLabel(p.business_type)}
                           </span>
                           <span
                             className={`line-clamp-1 w-full text-[11px] font-medium ${recruiting ? "text-emerald-700" : "text-zinc-500"}`}
