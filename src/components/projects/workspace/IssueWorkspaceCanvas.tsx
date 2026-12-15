@@ -167,6 +167,8 @@ function isIOSLikeUa() {
  */
 function useVisualKeyboard() {
   const [inset, setInset] = useState(0);
+  /** 書式バー位置用：可視領域下端までの実測（ドキュメントと同じ。iOS も含め常に live） */
+  const [liveInset, setLiveInset] = useState(0);
   const [open, setOpen] = useState(false);
   const [settled, setSettled] = useState(false);
   const iosLike = useSyncExternalStore(
@@ -231,6 +233,7 @@ function useVisualKeyboard() {
     };
     const update = () => {
       const next = measureInset();
+      setLiveInset(next);
       const isOpen = measureOpen();
       if (isOpen || (visualKeyboardHoldOpenActive() && peakInset > 0)) {
         peakInset = Math.max(peakInset, next, visualKeyboardHoldOpenActive() ? peakInset : 0);
@@ -380,16 +383,15 @@ function useVisualKeyboard() {
     settled,
     iosLike,
     /**
-     * キーボード直上。
-     * - iOS: fixed が VV 基準なので bottom:0
-     * - その他: layout 基準なので inset で持ち上げる
+     * キーボード直上。fixed は layout viewport 基準なので、iOS を含め
+     * 可視領域（visualViewport）の下端までの実測ぶん持ち上げる（ドキュメントと同じ）
      */
     dockStyle: {
       position: "fixed" as const,
       left: 0,
       right: 0,
       top: "auto" as const,
-      bottom: iosLike ? 0 : inset,
+      bottom: liveInset,
       // シート全画面 chrome (z≈600) より上。キーボード直上で必ず見えるようにする
       zIndex: 8000,
       transition: "none",
