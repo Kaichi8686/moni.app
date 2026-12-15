@@ -4783,7 +4783,12 @@ function SheetFullscreenEditor({
   );
 }
 
-/** Googleスライド風：キーボード上の横スクロール書式バー */
+/** ドキュメント（用紙モード）の書式バーと同じボタンの見た目 */
+const FORMAT_BAR_BTN =
+  "inline-flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md px-2 text-[15px] text-[#3c4043] transition hover:bg-[#f1f3f4]";
+const FORMAT_BAR_BTN_ON = "bg-[#e8f0fe] text-[#174ea6]";
+
+/** ドキュメント風：キーボード上に浮く横スクロール書式バー */
 function SlidesTextFormatBar({
   fontSize,
   textColor,
@@ -4823,6 +4828,7 @@ function SlidesTextFormatBar({
   const [sizeEditing, setSizeEditing] = useState(false);
   const [sizeDraft, setSizeDraft] = useState(String(fontSize));
   const [colorOpen, setColorOpen] = useState(false);
+  const [alignOpen, setAlignOpen] = useState(false);
   /** 親への連打更新を避けるため、表示用はローカルで持つ */
   const [localSize, setLocalSize] = useState(fontSize);
   const [localAlign, setLocalAlign] = useState(align);
@@ -4910,7 +4916,10 @@ function SlidesTextFormatBar({
     <div
       data-board-ui
       data-text-format-bar
-      className="pointer-events-auto w-full border-t border-zinc-200 bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"
+      role="toolbar"
+      aria-label={tx("文字の書式", "Text format")}
+      // ドキュメント（用紙モード）と同じ、キーボード上に浮くカード型のバー
+      className="pointer-events-auto mx-2 mb-2 overflow-hidden rounded-2xl border border-[#e3e6ea] bg-white shadow-[0_6px_24px_rgba(60,64,67,0.18)] sm:mx-auto sm:w-fit sm:max-w-[calc(100%-2rem)]"
       onPointerDown={(e) => {
         e.stopPropagation();
         const tag = (e.target as HTMLElement).tagName;
@@ -4935,7 +4944,7 @@ function SlidesTextFormatBar({
       onTouchCancel={() => onInteractEnd?.()}
     >
       {colorOpen ? (
-        <div className="flex items-center gap-2 overflow-x-auto px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[#e8eaed] px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TEXT_COLOR_ORDER.map((color) => (
             <button
               key={color}
@@ -4954,8 +4963,10 @@ function SlidesTextFormatBar({
                 onInteractEnd?.();
                 window.requestAnimationFrame(() => onKeepFocus?.());
               }}
-              className={`h-7 w-7 shrink-0 rounded-full border-2 ${
-                localColor.toLowerCase() === color.toLowerCase() ? "border-zinc-900" : "border-zinc-200"
+              className={`h-8 w-8 shrink-0 rounded-full border ${
+                localColor.toLowerCase() === color.toLowerCase()
+                  ? "border-[#1a73e8] ring-2 ring-[#1a73e8]/40"
+                  : "border-[#dadce0]"
               }`}
               style={{ backgroundColor: color }}
               aria-label={tx("文字色", "Text color")}
@@ -4963,7 +4974,38 @@ function SlidesTextFormatBar({
           ))}
         </div>
       ) : null}
-      <div className="flex items-center gap-1 overflow-x-auto px-2 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {alignOpen ? (
+        <div className="flex items-center gap-0.5 border-b border-[#e8eaed] px-1.5 py-1">
+          {(
+            [
+              ["left", AlignLeft, tx("左揃え", "Left")],
+              ["center", AlignCenter, tx("中央揃え", "Center")],
+              ["right", AlignRight, tx("右揃え", "Right")],
+            ] as const
+          ).map(([value, Icon, label]) => (
+            <button
+              key={value}
+              type="button"
+              title={label}
+              onPointerDown={keepEditingPointerDown}
+              onClick={() => {
+                setLocalAlign(value);
+                interactingRef.current = true;
+                onChange({ align: value });
+                interactingRef.current = false;
+                setAlignOpen(false);
+                onInteractEnd?.();
+                window.requestAnimationFrame(() => onKeepFocus?.());
+              }}
+              className={`${FORMAT_BAR_BTN} ${localAlign === value ? FORMAT_BAR_BTN_ON : ""}`}
+              aria-label={label}
+            >
+              <Icon className="h-4 w-4" />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onPointerDown={keepEditingPointerDown}
@@ -4971,9 +5013,7 @@ function SlidesTextFormatBar({
             onInlineFormat?.("bold");
             window.requestAnimationFrame(() => onKeepFocus?.());
           }}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded ${
-            bold ? "bg-[#E8F0FE] text-[#1A73E8]" : "text-zinc-700"
-          }`}
+          className={`${FORMAT_BAR_BTN} ${bold ? FORMAT_BAR_BTN_ON : ""}`}
           aria-label={tx("太字", "Bold")}
         >
           <Bold className="h-4 w-4" strokeWidth={2.5} />
@@ -4985,9 +5025,7 @@ function SlidesTextFormatBar({
             onInlineFormat?.("italic");
             window.requestAnimationFrame(() => onKeepFocus?.());
           }}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded ${
-            italic ? "bg-[#E8F0FE] text-[#1A73E8]" : "text-zinc-700"
-          }`}
+          className={`${FORMAT_BAR_BTN} ${italic ? FORMAT_BAR_BTN_ON : ""}`}
           aria-label={tx("斜体", "Italic")}
         >
           <Italic className="h-4 w-4" strokeWidth={2.25} />
@@ -4999,32 +5037,33 @@ function SlidesTextFormatBar({
             onInlineFormat?.("underline");
             window.requestAnimationFrame(() => onKeepFocus?.());
           }}
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded ${
-            underline ? "bg-[#E8F0FE] text-[#1A73E8]" : "text-zinc-700"
-          }`}
+          className={`${FORMAT_BAR_BTN} ${underline ? FORMAT_BAR_BTN_ON : ""}`}
           aria-label={tx("下線", "Underline")}
         >
           <Underline className="h-4 w-4" strokeWidth={2.25} />
         </button>
 
+        <span className="mx-0.5 h-5 w-px shrink-0 bg-[#dadce0]" aria-hidden />
+
         <button
           type="button"
           onPointerDown={keepEditingPointerDown}
-          onClick={() => setColorOpen((v) => !v)}
-          className="inline-flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded text-zinc-700"
+          onClick={() => {
+            setColorOpen((v) => !v);
+            setAlignOpen(false);
+          }}
+          className={`${FORMAT_BAR_BTN} flex-col ${colorOpen ? FORMAT_BAR_BTN_ON : ""}`}
           aria-label={tx("文字色", "Text color")}
         >
-          <span className="text-[13px] font-bold leading-none" style={{ color: localColor }}>
-            A
-          </span>
-          <span className="mt-0.5 h-1 w-4 rounded-sm" style={{ backgroundColor: localColor }} />
+          <span className="text-[15px] font-semibold leading-none">A</span>
+          <span className="mt-0.5 h-[3px] w-4 rounded-sm" style={{ backgroundColor: localColor }} />
         </button>
 
         {/* 文字色と配置のあいだ：− 数値 ＋ */}
         <div className="mx-0.5 flex shrink-0 items-center gap-1">
           <button
             type="button"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-zinc-300 text-zinc-700 active:bg-zinc-100"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4]"
             aria-label={tx("小さく", "Smaller")}
             onPointerDown={(e) => {
               keepEditingPointerDown(e);
@@ -5064,14 +5103,14 @@ function SlidesTextFormatBar({
                 setSizeDraft(String(localSize));
                 setSizeEditing(true);
               }}
-              className="inline-flex h-8 min-w-[1.75rem] items-center justify-center px-0.5 text-[14px] font-semibold tabular-nums text-zinc-800"
+              className="inline-flex h-8 min-w-[1.75rem] items-center justify-center px-0.5 text-[14px] font-semibold tabular-nums text-[#202124]"
             >
               {localSize}
             </button>
           )}
           <button
             type="button"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-zinc-300 text-zinc-700 active:bg-zinc-100"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4]"
             aria-label={tx("大きく", "Larger")}
             onPointerDown={(e) => {
               keepEditingPointerDown(e);
@@ -5087,34 +5126,25 @@ function SlidesTextFormatBar({
           </button>
         </div>
 
-        {(
-          [
-            ["left", AlignLeft, tx("左寄せ", "Left")],
-            ["center", AlignCenter, tx("中央", "Center")],
-            ["right", AlignRight, tx("右寄せ", "Right")],
-          ] as const
-        ).map(([value, Icon, label]) => (
-          <button
-            key={value}
-            type="button"
-            title={label}
-            onPointerDown={keepEditingPointerDown}
-            onClick={() => {
-              setLocalAlign(value);
-              interactingRef.current = true;
-              onChange({ align: value });
-              interactingRef.current = false;
-              onInteractEnd?.();
-              window.requestAnimationFrame(() => onKeepFocus?.());
-            }}
-            className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded ${
-              localAlign === value ? "bg-[#E8F0FE] text-[#1A73E8]" : "text-zinc-700"
-            }`}
-            aria-label={label}
-          >
-            <Icon className="h-4 w-4" />
-          </button>
-        ))}
+        <button
+          type="button"
+          title={tx("配置", "Align")}
+          onPointerDown={keepEditingPointerDown}
+          onClick={() => {
+            setAlignOpen((v) => !v);
+            setColorOpen(false);
+          }}
+          className={`${FORMAT_BAR_BTN} ${alignOpen ? FORMAT_BAR_BTN_ON : ""}`}
+          aria-label={tx("配置", "Align")}
+        >
+          {localAlign === "center" ? (
+            <AlignCenter className="h-4 w-4" />
+          ) : localAlign === "right" ? (
+            <AlignRight className="h-4 w-4" />
+          ) : (
+            <AlignLeft className="h-4 w-4" />
+          )}
+        </button>
       </div>
     </div>
   );
