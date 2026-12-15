@@ -16,15 +16,16 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { ageFromBirthday } from "@/lib/profile/birthday";
 import { toggleFollowRelation } from "@/lib/profile/followActions";
+import { fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
 import {
   hasAnySimilarityTags,
   rankBySimilarity,
   type SimilarityReasonKind,
   type SimilarityTags,
 } from "@/lib/discover/recommendFriends";
-import { interestFieldLabel, parseInterestFields } from "@/lib/profile/interestFields";
-import { displayTagLabel, parseStringTagArray, SKILL_PRESETS, TRAIT_PRESETS } from "@/lib/profile/skillsTraits";
-import { parseSocialIssues, socialIssueLabel } from "@/lib/profile/socialIssues";
+import { parseInterestFields } from "@/lib/profile/interestFields";
+import { parseStringTagArray } from "@/lib/profile/skillsTraits";
+import { parseSocialIssues } from "@/lib/profile/socialIssues";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 const DiscoverPublicProjects = dynamic(
@@ -153,7 +154,6 @@ const RECOMMEND_SELECTS = [
   "id,display_name,goal,role,avatar_url,created_at,skills,traits,birthday,age,gender,country",
   "id,display_name,goal,role,avatar_url,created_at",
 ];
-const MY_TAG_SELECTS = ["interest_fields,social_issues,skills,traits", "interest_fields,skills,traits", "skills,traits"];
 
 function similarityTagsOf(m: MatchMember): SimilarityTags {
   return {
@@ -180,20 +180,6 @@ function rowToMatchMember(row: Record<string, unknown>): MatchMember {
     interest_fields: row.interest_fields,
     social_issues: row.social_issues,
   });
-}
-
-function recommendReasonLabel(m: MatchMember, locale: "ja" | "en"): string | null {
-  if (!m.reasonKind || !m.reasonTags?.length) return null;
-  const tags = m.reasonTags.slice(0, 2);
-  const label = (t: string) => {
-    if (m.reasonKind === "interest") return interestFieldLabel(t, locale);
-    if (m.reasonKind === "social") return socialIssueLabel(t, locale);
-    if (m.reasonKind === "skill") return displayTagLabel(t, SKILL_PRESETS, locale);
-    return displayTagLabel(t, TRAIT_PRESETS, locale);
-  };
-  const joined = tags.map(label).join(locale === "ja" ? "・" : ", ");
-  if (locale === "ja") return `${joined}が共通`;
-  return `Both into ${joined}`;
 }
 
 function isExploreSegment(value: string | null): value is ExploreSegment {
@@ -301,26 +287,6 @@ export function ExploreSearchApp() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10_000);
     try {
-      const loadMyTags = async (): Promise<SimilarityTags> => {
-        for (const sel of MY_TAG_SELECTS) {
-          const { data, error } = await client
-            .from("profiles")
-            .select(sel)
-            .eq("id", myId)
-            .abortSignal(controller.signal)
-            .maybeSingle();
-          if (error || !data) continue;
-          const row = data as unknown as Record<string, unknown>;
-          return {
-            interestFields: parseInterestFields(row.interest_fields),
-            socialIssues: parseSocialIssues(row.social_issues),
-            skills: parseStringTagArray(row.skills),
-            traits: parseStringTagArray(row.traits),
-          };
-        }
-        return { interestFields: [], socialIssues: [], skills: [], traits: [] };
-      };
-
       const loadCandidates = async (): Promise<{ rows: Array<Record<string, unknown>> } | { error: string }> => {
         let lastError = "";
         for (const sel of RECOMMEND_SELECTS) {
@@ -348,7 +314,7 @@ export function ExploreSearchApp() {
       };
 
       const [myTags, candidates, following] = await Promise.all([
-        loadMyTags(),
+        fetchMySimilarityTags(client, myId, controller.signal),
         loadCandidates(),
         loadFollowingIds(),
       ]);
@@ -778,7 +744,7 @@ export function ExploreSearchApp() {
                               avatarUrl: m.avatarUrl,
                               reason:
                                 matchSource === "recommended"
-                                  ? recommendReasonLabel(m, language === "en" ? "en" : "ja")
+                                  ? similarityReasonLabel(m.reasonKind, m.reasonTags, language === "en" ? "en" : "ja", "people")
                                   : null,
                             }}
                             avatar={
