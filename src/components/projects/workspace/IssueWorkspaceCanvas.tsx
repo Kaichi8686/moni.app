@@ -44,6 +44,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useFullscreenCoverStyles } from "@/hooks/useFullscreenCoverStyle";
+import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   applyInlineFormat,
@@ -201,6 +202,28 @@ function useVisualKeyboard() {
       if (demoInset != null) return demoInset;
       return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
     };
+    // 書式バーの持ち上げ量はドキュメントと同じく「要素の下端 − 可視領域の下端」で測る。
+    // iOS では innerHeight と fixed の下端が一致しないことがあるので、fixed の下端は実物で測る
+    const dockProbe = document.createElement("div");
+    dockProbe.setAttribute("aria-hidden", "true");
+    dockProbe.style.cssText =
+      "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
+    document.body.appendChild(dockProbe);
+    let dockRemeasureTimer: ReturnType<typeof setTimeout> | null = null;
+    const measureDock = () => {
+      if (demoInset != null) return demoInset;
+      const fixedBottom = dockProbe.getBoundingClientRect().bottom;
+      return Math.max(0, Math.round(fixedBottom - (vv.offsetTop + vv.height)));
+    };
+    const syncDock = () => {
+      setLiveInset(measureDock());
+      // キーボードのアニメーション後の最終値で取り直す
+      if (dockRemeasureTimer) clearTimeout(dockRemeasureTimer);
+      dockRemeasureTimer = setTimeout(() => {
+        dockRemeasureTimer = null;
+        setLiveInset(measureDock());
+      }, 320);
+    };
     const measureOpen = () => {
       if (demoInset != null) return demoInset >= KEYBOARD_OPEN_PX;
       const h = vv.height;
@@ -233,7 +256,7 @@ function useVisualKeyboard() {
     };
     const update = () => {
       const next = measureInset();
-      setLiveInset(next);
+      syncDock();
       const isOpen = measureOpen();
       if (isOpen || (visualKeyboardHoldOpenActive() && peakInset > 0)) {
         peakInset = Math.max(peakInset, next, visualKeyboardHoldOpenActive() ? peakInset : 0);
@@ -365,6 +388,8 @@ function useVisualKeyboard() {
     return () => {
       if (closeTimer) clearTimeout(closeTimer);
       if (settleTimer) clearTimeout(settleTimer);
+      if (dockRemeasureTimer) clearTimeout(dockRemeasureTimer);
+      dockProbe.remove();
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
@@ -2058,6 +2083,28 @@ export function IssueWorkspaceCanvas({
     };
   }, [keyboard.open, editingTextId]);
 
+  // ドキュメントと同じ判定：キーボードが一度開いてから閉じたら編集終了（ガード中の取りこぼし防止）
+  const docLikeKeyboardOpen = useVirtualKeyboardOpen(120);
+  const docLikeKbSeenOpenRef = useRef(false);
+  useEffect(() => {
+    if (!editingTextId) {
+      docLikeKbSeenOpenRef.current = false;
+      return;
+    }
+    if (docLikeKeyboardOpen) {
+      docLikeKbSeenOpenRef.current = true;
+      return;
+    }
+    if (!docLikeKbSeenOpenRef.current) return;
+    const editId = editingTextId;
+    const timer = window.setTimeout(() => {
+      if (editingTextIdRef.current !== editId) return;
+      docLikeKbSeenOpenRef.current = false;
+      finishWorkspaceTextEdit();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [docLikeKeyboardOpen, editingTextId]);
+
   function renderResizeHandles(node: BoardNode, selected: boolean) {
     if (!canEdit || !selected || !handlesVisible) return null;
     return handlesForNode(zoom, node.w, node.h).map((handle) => (
@@ -2519,6 +2566,12 @@ export function IssueWorkspaceCanvas({
                         ref={textEditRef}
                         data-board-ui
                         contentEditable
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        data-form-type="other"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
                         suppressContentEditableWarning
                         role="textbox"
                         aria-multiline
@@ -3418,6 +3471,30 @@ function SheetFullscreenEditor({
     setOverlayHandlesVisible(false);
     if (editingOverlayId && drop.has(editingOverlayId)) setEditingOverlayId(null);
   }
+
+  // ドキュメントと同じ判定：キーボードが一度開いてから閉じたら編集終了。
+  // （下の VV 判定はガード中に閉じられると取りこぼすことがあるため、こちらで確実に拾う）
+  const docLikeKeyboardOpen = useVirtualKeyboardOpen(120);
+  const docLikeKbSeenOpenRef = useRef(false);
+  useEffect(() => {
+    if (!editingOverlayId) {
+      docLikeKbSeenOpenRef.current = false;
+      return;
+    }
+    if (docLikeKeyboardOpen) {
+      docLikeKbSeenOpenRef.current = true;
+      return;
+    }
+    if (!docLikeKbSeenOpenRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (!editingOverlayIdRef.current) return;
+      if (overlayFormatBarPointerDownRef.current) return;
+      docLikeKbSeenOpenRef.current = false;
+      setViewportCovered(0);
+      finishOverlayTextEdit();
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [docLikeKeyboardOpen, editingOverlayId]);
 
   // iOS キーボード閉じボタンはフォーカスを残す。VV の覆いが減り始めた瞬間に終了。
   const overlayKeyboardWasOpenRef = useRef(false);
@@ -4460,6 +4537,12 @@ function SheetFullscreenEditor({
                           <div
                             ref={overlayTextRef}
                             contentEditable
+                            autoCorrect="off"
+                            autoCapitalize="off"
+                            spellCheck={false}
+                            data-form-type="other"
+                            data-lpignore="true"
+                            data-1p-ignore="true"
                             suppressContentEditableWarning
                             role="textbox"
                             aria-multiline
