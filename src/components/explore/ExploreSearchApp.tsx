@@ -16,8 +16,15 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { ageFromBirthday } from "@/lib/profile/birthday";
 import { toggleFollowRelation } from "@/lib/profile/followActions";
-import { parseInterestFields } from "@/lib/profile/interestFields";
-import { parseStringTagArray } from "@/lib/profile/skillsTraits";
+import {
+  hasAnySimilarityTags,
+  rankBySimilarity,
+  type SimilarityReasonKind,
+  type SimilarityTags,
+} from "@/lib/discover/recommendFriends";
+import { interestFieldLabel, parseInterestFields } from "@/lib/profile/interestFields";
+import { displayTagLabel, parseStringTagArray, SKILL_PRESETS, TRAIT_PRESETS } from "@/lib/profile/skillsTraits";
+import { parseSocialIssues, socialIssueLabel } from "@/lib/profile/socialIssues";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 const DiscoverPublicProjects = dynamic(
@@ -45,6 +52,10 @@ type MatchMember = {
   skills?: string[];
   traits?: string[];
   interestFields?: string[];
+  socialIssues?: string[];
+  /** おすすめ理由（共通点） */
+  reasonKind?: SimilarityReasonKind | null;
+  reasonTags?: string[];
 };
 
 type PeerProjectSummary = {
@@ -90,11 +101,13 @@ function mapProfileToMatchMember(row: {
   skills?: unknown;
   traits?: unknown;
   interest_fields?: unknown;
+  social_issues?: unknown;
 }): MatchMember {
   const id = row.id;
   const skills = parseStringTagArray(row.skills);
   const traits = parseStringTagArray(row.traits);
   const interestFields = parseInterestFields(row.interest_fields);
+  const socialIssues = parseSocialIssues(row.social_issues);
   const strength = skills[0] || strengthFromRole(row.role);
   const birthdayRaw = (row.birthday ?? "").trim().slice(0, 10);
   const birthday = /^\d{4}-\d{2}-\d{2}$/.test(birthdayRaw) ? birthdayRaw : null;
@@ -125,7 +138,62 @@ function mapProfileToMatchMember(row: {
     skills,
     traits,
     interestFields,
+    socialIssues,
   };
+}
+
+/** おすすめ候補を何人から選ぶか（新着順にこの人数を読み、似ている順に並べ替える） */
+const RECOMMEND_POOL_SIZE = 200;
+const RECOMMEND_SHOW_COUNT = 12;
+
+/** 列が未作成の環境でも動くよう、多い順に試す */
+const RECOMMEND_SELECTS = [
+  "id,display_name,goal,role,avatar_url,created_at,skills,traits,interest_fields,social_issues,birthday,age,gender,country",
+  "id,display_name,goal,role,avatar_url,created_at,skills,traits,interest_fields,birthday,age,gender,country",
+  "id,display_name,goal,role,avatar_url,created_at,skills,traits,birthday,age,gender,country",
+  "id,display_name,goal,role,avatar_url,created_at",
+];
+const MY_TAG_SELECTS = ["interest_fields,social_issues,skills,traits", "interest_fields,skills,traits", "skills,traits"];
+
+function similarityTagsOf(m: MatchMember): SimilarityTags {
+  return {
+    interestFields: m.interestFields ?? [],
+    socialIssues: m.socialIssues ?? [],
+    skills: m.skills ?? [],
+    traits: m.traits ?? [],
+  };
+}
+
+function rowToMatchMember(row: Record<string, unknown>): MatchMember {
+  return mapProfileToMatchMember({
+    id: row.id as string,
+    display_name: row.display_name as string | null,
+    goal: row.goal as string | null,
+    role: row.role as string | null,
+    avatar_url: (row.avatar_url as string | null) ?? null,
+    birthday: (row.birthday as string | null) ?? null,
+    age: (row.age as number | string | null) ?? null,
+    gender: (row.gender as string | null) ?? null,
+    country: (row.country as string | null) ?? null,
+    skills: row.skills,
+    traits: row.traits,
+    interest_fields: row.interest_fields,
+    social_issues: row.social_issues,
+  });
+}
+
+function recommendReasonLabel(m: MatchMember, locale: "ja" | "en"): string | null {
+  if (!m.reasonKind || !m.reasonTags?.length) return null;
+  const tags = m.reasonTags.slice(0, 2);
+  const label = (t: string) => {
+    if (m.reasonKind === "interest") return interestFieldLabel(t, locale);
+    if (m.reasonKind === "social") return socialIssueLabel(t, locale);
+    if (m.reasonKind === "skill") return displayTagLabel(t, SKILL_PRESETS, locale);
+    return displayTagLabel(t, TRAIT_PRESETS, locale);
+  };
+  const joined = tags.map(label).join(locale === "ja" ? "・" : ", ");
+  if (locale === "ja") return `${joined}が共通`;
+  return `Both into ${joined}`;
 }
 
 function isExploreSegment(value: string | null): value is ExploreSegment {
@@ -227,76 +295,90 @@ export function ExploreSearchApp() {
       setMatchNotice(tx("ログインすると、おすすめのユーザーが表示されます。", "Sign in to see suggested people."));
       return;
     }
+    const client = supabase;
+    const myId = session.user.id;
     setMatchLoading(true);
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10_000);
     try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select(
-          "id,display_name,goal,role,avatar_url,created_at,skills,traits,interest_fields,birthday,age,gender,country",
-        )
-        .neq("id", session.user.id)
-        .order("created_at", { ascending: false })
-        .limit(12)
-        .abortSignal(controller.signal);
-
-      const applyRows = (rows: Array<Record<string, unknown>>) => {
-        const mapped = rows.map((row) =>
-          mapProfileToMatchMember({
-            id: row.id as string,
-            display_name: row.display_name as string | null,
-            goal: row.goal as string | null,
-            role: row.role as string | null,
-            avatar_url: (row.avatar_url as string | null) ?? null,
-            birthday: (row.birthday as string | null) ?? null,
-            age: (row.age as number | string | null) ?? null,
-            gender: (row.gender as string | null) ?? null,
-            country: (row.country as string | null) ?? null,
-            skills: row.skills,
-            traits: row.traits,
-            interest_fields: row.interest_fields,
-          }),
-        );
-        setMatches(mapped);
-        setMatchSource("recommended");
-        setMatchNotice(
-          mapped.length === 0
-            ? tx("まだおすすめが少ないです。検索して探してみましょう。", "Few suggestions yet. Try a search.")
-            : "",
-        );
+      const loadMyTags = async (): Promise<SimilarityTags> => {
+        for (const sel of MY_TAG_SELECTS) {
+          const { data, error } = await client
+            .from("profiles")
+            .select(sel)
+            .eq("id", myId)
+            .abortSignal(controller.signal)
+            .maybeSingle();
+          if (error || !data) continue;
+          const row = data as unknown as Record<string, unknown>;
+          return {
+            interestFields: parseInterestFields(row.interest_fields),
+            socialIssues: parseSocialIssues(row.social_issues),
+            skills: parseStringTagArray(row.skills),
+            traits: parseStringTagArray(row.traits),
+          };
+        }
+        return { interestFields: [], socialIssues: [], skills: [], traits: [] };
       };
 
-      if (error) {
-        const mid = await supabase
-          .from("profiles")
-          .select("id,display_name,goal,role,avatar_url,created_at,skills,traits,birthday,age,gender,country")
-          .neq("id", session.user.id)
-          .order("created_at", { ascending: false })
-          .limit(12)
-          .abortSignal(controller.signal);
-        if (!mid.error && mid.data) {
-          applyRows(mid.data as Array<Record<string, unknown>>);
-          return;
+      const loadCandidates = async (): Promise<{ rows: Array<Record<string, unknown>> } | { error: string }> => {
+        let lastError = "";
+        for (const sel of RECOMMEND_SELECTS) {
+          const { data, error } = await client
+            .from("profiles")
+            .select(sel)
+            .neq("id", myId)
+            .order("created_at", { ascending: false })
+            .limit(RECOMMEND_POOL_SIZE)
+            .abortSignal(controller.signal);
+          if (!error) return { rows: (data ?? []) as unknown as Array<Record<string, unknown>> };
+          lastError = error.message;
         }
-        const fallback = await supabase
-          .from("profiles")
-          .select("id,display_name,goal,role,avatar_url,created_at")
-          .neq("id", session.user.id)
-          .order("created_at", { ascending: false })
-          .limit(12)
+        return { error: lastError };
+      };
+
+      const loadFollowingIds = async (): Promise<Set<string>> => {
+        const { data, error } = await client
+          .from("follows")
+          .select("following_id")
+          .eq("follower_id", myId)
           .abortSignal(controller.signal);
-        if (fallback.error) {
-          setMatches([]);
-          setMatchNotice(
-            tx(`おすすめの読み込みに失敗: ${fallback.error.message}`, `Failed to load suggestions: ${fallback.error.message}`),
-          );
-          return;
-        }
-        applyRows((fallback.data ?? []) as Array<Record<string, unknown>>);
+        if (error) return new Set();
+        return new Set(((data ?? []) as Array<{ following_id: string }>).map((r) => r.following_id));
+      };
+
+      const [myTags, candidates, following] = await Promise.all([
+        loadMyTags(),
+        loadCandidates(),
+        loadFollowingIds(),
+      ]);
+
+      if ("error" in candidates) {
+        setMatches([]);
+        setMatchNotice(
+          tx(`おすすめの読み込みに失敗: ${candidates.error}`, `Failed to load suggestions: ${candidates.error}`),
+        );
         return;
       }
-      applyRows((data ?? []) as Array<Record<string, unknown>>);
+
+      // すでにフォロー中の人はおすすめから外す
+      const pool = candidates.rows.map(rowToMatchMember).filter((m) => !m.id || !following.has(m.id));
+      const ranked = hasAnySimilarityTags(myTags)
+        ? rankBySimilarity(myTags, pool, similarityTagsOf).map(({ item, result }) => ({
+            ...item,
+            reasonKind: result.reasonKind,
+            reasonTags: result.reasonTags,
+          }))
+        : pool;
+      const mapped = ranked.slice(0, RECOMMEND_SHOW_COUNT);
+
+      setMatches(mapped);
+      setMatchSource("recommended");
+      setMatchNotice(
+        mapped.length === 0
+          ? tx("まだおすすめが少ないです。検索して探してみましょう。", "Few suggestions yet. Try a search.")
+          : "",
+      );
     } catch {
       setMatches([]);
       setMatchNotice(tx("おすすめを読み込めませんでした。もう一度お試しください。", "Couldn’t load suggestions. Try again."));
@@ -655,9 +737,13 @@ export function ExploreSearchApp() {
                   {!matchLoading && matches.length > 0 ? (
                     <p className="mt-3 shrink-0 text-[12px] font-semibold text-zinc-500">
                       {matchSource === "recommended"
-                        ? language === "ja"
-                          ? "おすすめのユーザー（新着）"
-                          : "Suggested people"
+                        ? matches.some((m) => m.reasonKind)
+                          ? language === "ja"
+                            ? "興味が近いユーザー"
+                            : "People with similar interests"
+                          : language === "ja"
+                            ? "おすすめのユーザー（新着）"
+                            : "Suggested people"
                         : language === "ja"
                           ? "検索結果"
                           : "Results"}
@@ -690,6 +776,10 @@ export function ExploreSearchApp() {
                               goal: m.goal,
                               strength: m.strength,
                               avatarUrl: m.avatarUrl,
+                              reason:
+                                matchSource === "recommended"
+                                  ? recommendReasonLabel(m, language === "en" ? "en" : "ja")
+                                  : null,
                             }}
                             avatar={
                               <MemberAvatarBubble
