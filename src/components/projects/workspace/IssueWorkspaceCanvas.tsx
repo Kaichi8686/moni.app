@@ -128,6 +128,10 @@ const FORMAT_BAR_GUARD_MS = 4000;
  * 行の高さぶん丸ごと書式バーを余分に持ち上げる
  */
 const IOS_KEYBOARD_ACCESSORY_PX = 56;
+/** 書式バー位置をキーボードのアニメーション中に取り直すタイミング */
+const DOCK_REMEASURE_MS = [120, 320, 650, 1000] as const;
+/** これ未満ならキーボードは閉じているとみなし、最大値の保持をやめる */
+const DOCK_KEYBOARD_CLOSED_PX = 60;
 /** 編集終了後、キーボード下降を待ってから iOS のレイアウトビューポートを直す */
 const REPAIR_VIEWPORT_AFTER_EDIT_MS = [60, 420] as const;
 /** 用紙エディタのピンチ拡大（作業スペースと同じ translate + scale） */
@@ -218,20 +222,26 @@ function useVisualKeyboard() {
     dockProbe.style.cssText =
       "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
     document.body.appendChild(dockProbe);
-    let dockRemeasureTimer: ReturnType<typeof setTimeout> | null = null;
+    let dockRemeasureTimers: ReturnType<typeof setTimeout>[] = [];
+    /** キーボード表示中に測れた最大の持ち上げ量 */
+    let dockPeak = 0;
     const measureDock = () => {
       if (demoInset != null) return demoInset;
       const fixedBottom = dockProbe.getBoundingClientRect().bottom;
       return Math.max(0, Math.round(fixedBottom - (vv.offsetTop + vv.height)));
     };
+    const applyDock = () => {
+      const v = measureDock();
+      // iOS はカーソル位置によって（ページをスクロールしないとき）キーボード上昇途中の
+      // 値しか通知しないことがある。表示中は最大値を保ち、閉じたら実測に戻す
+      dockPeak = v < DOCK_KEYBOARD_CLOSED_PX ? v : Math.max(dockPeak, v);
+      setLiveInset(dockPeak);
+    };
     const syncDock = () => {
-      setLiveInset(measureDock());
-      // キーボードのアニメーション後の最終値で取り直す
-      if (dockRemeasureTimer) clearTimeout(dockRemeasureTimer);
-      dockRemeasureTimer = setTimeout(() => {
-        dockRemeasureTimer = null;
-        setLiveInset(measureDock());
-      }, 320);
+      applyDock();
+      // キーボードのアニメーションが終わるまで何度か取り直す
+      for (const t of dockRemeasureTimers) clearTimeout(t);
+      dockRemeasureTimers = DOCK_REMEASURE_MS.map((ms) => setTimeout(applyDock, ms));
     };
     const measureOpen = () => {
       if (demoInset != null) return demoInset >= KEYBOARD_OPEN_PX;
@@ -397,7 +407,7 @@ function useVisualKeyboard() {
     return () => {
       if (closeTimer) clearTimeout(closeTimer);
       if (settleTimer) clearTimeout(settleTimer);
-      if (dockRemeasureTimer) clearTimeout(dockRemeasureTimer);
+      for (const t of dockRemeasureTimers) clearTimeout(t);
       dockProbe.remove();
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
