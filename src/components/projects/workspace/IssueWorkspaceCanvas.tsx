@@ -124,9 +124,10 @@ const PLACE_TEXT_DBLTAP_IGNORE_AFTER_KB_MS = 600;
 const FORMAT_BAR_GUARD_MS = 4000;
 /**
  * iOS 26 の自動入力バー（鍵・カード・位置）と閉じボタンは visualViewport に含まれず、
- * 可視領域の下端より少し上まで被さる。その分だけ書式バーを余分に持ち上げる
+ * 可視領域の下端より上まで被さる（Safari のバー表示によって ±10px 程度ずれる）。
+ * 行の高さぶん丸ごと書式バーを余分に持ち上げる
  */
-const IOS_KEYBOARD_ACCESSORY_PX = 24;
+const IOS_KEYBOARD_ACCESSORY_PX = 56;
 /** 編集終了後、キーボード下降を待ってから iOS のレイアウトビューポートを直す */
 const REPAIR_VIEWPORT_AFTER_EDIT_MS = [60, 420] as const;
 /** 用紙エディタのピンチ拡大（作業スペースと同じ translate + scale） */
