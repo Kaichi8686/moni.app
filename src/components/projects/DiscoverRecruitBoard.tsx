@@ -23,14 +23,20 @@ function lineLabel(bt: string | null | undefined, tx: (ja: string, en: string) =
   return tx("系統未設定", "Uncategorized");
 }
 
-export function DiscoverRecruitBoard() {
+type Props = {
+  /** 親が検索欄を持つ場合の検索語（指定時は自前の検索欄を出さない） */
+  query?: string;
+};
+
+export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
   const { tx, locale } = useI18n();
   const [loading, setLoading] = useState(true);
   const [uid, setUid] = useState<string | null>(null);
   const [memberIds, setMemberIds] = useState<Set<string>>(new Set());
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [rows, setRows] = useState<ProjectRecruitment[]>([]);
-  const [query, setQuery] = useState("");
+  const [ownQuery, setQuery] = useState("");
+  const query = externalQuery ?? ownQuery;
   const [detail, setDetail] = useState<ProjectRecruitment | null>(null);
   const [joinMsgDraft, setJoinMsgDraft] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -148,6 +154,7 @@ export function DiscoverRecruitBoard() {
 
   return (
     <div className="h-full">
+      {externalQuery === undefined ? (
       <form
         className="grid grid-cols-[minmax(0,1fr)_48px] gap-2 sm:grid-cols-[minmax(0,1fr)_112px]"
         onSubmit={(e) => e.preventDefault()}
@@ -171,6 +178,7 @@ export function DiscoverRecruitBoard() {
           </svg>
         </button>
       </form>
+      ) : null}
 
       {toast ? <p className="mt-2 text-xs font-medium text-emerald-700">{toast}</p> : null}
 

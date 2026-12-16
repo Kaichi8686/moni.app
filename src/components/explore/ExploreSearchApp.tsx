@@ -38,7 +38,9 @@ const ExploreFriendProfilePreview = dynamic(
   () => import("@/components/explore/ExploreFriendProfilePreview").then((m) => m.ExploreFriendProfilePreview),
 );
 
-type ExploreSegment = "friends" | "projects" | "recruit";
+type ExploreSegment = "friends" | "projects";
+/** プロジェクトタブ内の切り替え（旧「募集」タブは recruiting に統合） */
+type ProjectFilter = "all" | "recruiting";
 
 type MatchMember = {
   id?: string;
@@ -182,8 +184,14 @@ function rowToMatchMember(row: Record<string, unknown>): MatchMember {
   });
 }
 
-function isExploreSegment(value: string | null): value is ExploreSegment {
-  return value === "friends" || value === "projects" || value === "recruit";
+/** URL → タブ。旧リンク ?segment=recruit は「プロジェクト > 募集中だけ」に読み替える */
+function parseExploreParams(params: URLSearchParams): { segment: ExploreSegment; filter: ProjectFilter } {
+  const segment = params.get("segment");
+  if (segment === "recruit") return { segment: "projects", filter: "recruiting" };
+  if (segment === "projects") {
+    return { segment: "projects", filter: params.get("filter") === "recruiting" ? "recruiting" : "all" };
+  }
+  return { segment: "friends", filter: "all" };
 }
 
 export function ExploreSearchApp() {
@@ -191,9 +199,11 @@ export function ExploreSearchApp() {
   const searchParams = useSearchParams();
   const { locale: language, t, tx } = useI18n();
 
-  const initialSegment = searchParams.get("segment");
   const [exploreSegment, setExploreSegment] = useState<ExploreSegment>(
-    isExploreSegment(initialSegment) ? initialSegment : "friends",
+    () => parseExploreParams(new URLSearchParams(searchParams.toString())).segment,
+  );
+  const [projectFilter, setProjectFilter] = useState<ProjectFilter>(
+    () => parseExploreParams(new URLSearchParams(searchParams.toString())).filter,
   );
   const [session, setSession] = useState<Session | null>(null);
   const [matchGoal, setMatchGoal] = useState("");
@@ -214,8 +224,9 @@ export function ExploreSearchApp() {
   }, []);
 
   useEffect(() => {
-    const segment = searchParams.get("segment");
-    if (isExploreSegment(segment)) setExploreSegment(segment);
+    const parsed = parseExploreParams(new URLSearchParams(searchParams.toString()));
+    setExploreSegment(parsed.segment);
+    setProjectFilter(parsed.filter);
   }, [searchParams]);
 
   useEffect(() => {
@@ -263,15 +274,20 @@ export function ExploreSearchApp() {
   }, [session?.user.id, loadFollowState]);
 
   const selectSegment = useCallback(
-    (segment: ExploreSegment) => {
+    (segment: ExploreSegment, filter: ProjectFilter = segment === exploreSegment ? projectFilter : "all") => {
       setExploreSegment(segment);
+      setProjectFilter(filter);
       const params = new URLSearchParams(searchParams.toString());
+      params.delete("filter");
       if (segment === "friends") params.delete("segment");
-      else params.set("segment", segment);
+      else {
+        params.set("segment", segment);
+        if (filter === "recruiting") params.set("filter", "recruiting");
+      }
       const qs = params.toString();
       router.replace(qs ? `/discover?${qs}` : "/discover", { scroll: false });
     },
-    [router, searchParams],
+    [router, searchParams, exploreSegment, projectFilter],
   );
 
   const loadRecommendedFriends = useCallback(async () => {
@@ -635,12 +651,49 @@ export function ExploreSearchApp() {
 
           <main className="flex min-h-0 flex-1 flex-col bg-white px-4 py-4 sm:px-5">
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex shrink-0 gap-1 border-b border-zinc-100" role="tablist" aria-label={t("searchTitle")}>
+              {/* 検索欄は全タブ共通。タブを切り替えても入力は残る */}
+              <form
+                onSubmit={(e) => {
+                  if (exploreSegment === "friends") void runMatching(e);
+                  else e.preventDefault();
+                }}
+                className="w-full shrink-0"
+                role="search"
+              >
+                <div className="grid grid-cols-[minmax(0,1fr)_48px] gap-2 sm:grid-cols-[minmax(0,1fr)_112px]">
+                  <input
+                    className={`min-w-0 w-full flex-1 ${INPUT_CLASS}`}
+                    placeholder={tx("人・プロジェクト・募集を検索", "Search people, projects, and roles")}
+                    aria-label={tx("探す", "Search")}
+                    value={matchGoal}
+                    onChange={(e) => setMatchGoal(e.target.value)}
+                  />
+                  <button
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-zinc-900 bg-zinc-900 px-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-zinc-800 active:scale-[0.98] sm:px-4 sm:text-sm"
+                    type="submit"
+                    aria-label={tx("検索", "Search")}
+                  >
+                    <svg
+                      className="h-5 w-5 sm:hidden"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      aria-hidden
+                    >
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m20 20-4-4" />
+                    </svg>
+                    <span className="hidden sm:inline">{tx("検索", "Search")}</span>
+                  </button>
+                </div>
+              </form>
+
+              <div className="mt-2 flex shrink-0 gap-1 border-b border-zinc-100" role="tablist" aria-label={t("searchTitle")}>
                 {(
                   [
-                    ["friends", t("searchFriends")],
+                    ["friends", tx("人", "People")],
                     ["projects", t("searchProjects")],
-                    ["recruit", t("searchRecruit")],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -648,7 +701,7 @@ export function ExploreSearchApp() {
                     type="button"
                     role="tab"
                     aria-selected={exploreSegment === id}
-                    className={`relative min-h-[40px] flex-1 px-2 text-[13px] font-semibold transition sm:px-3 sm:text-sm ${
+                    className={`relative min-h-[44px] flex-1 px-2 text-[14px] font-semibold transition sm:px-3 ${
                       exploreSegment === id ? "text-zinc-900" : "text-zinc-400 hover:text-zinc-700"
                     }`}
                     onClick={() => selectSegment(id)}
@@ -668,37 +721,6 @@ export function ExploreSearchApp() {
 
               {exploreSegment === "friends" ? (
                 <div className="flex flex-col pt-3" role="tabpanel">
-                  <form onSubmit={(e) => void runMatching(e)} className="w-full shrink-0">
-                    <p className="text-sm font-semibold text-zinc-900">
-                      {language === "ja" ? "友達を探す" : "Find friends"}
-                    </p>
-                    <div className="mt-2 grid grid-cols-[minmax(0,1fr)_48px] gap-2 sm:grid-cols-[minmax(0,1fr)_112px]">
-                      <input
-                        className={`min-w-0 w-full flex-1 ${INPUT_CLASS}`}
-                        placeholder={tx("キーワードで検索", "Search by keyword")}
-                        value={matchGoal}
-                        onChange={(e) => setMatchGoal(e.target.value)}
-                      />
-                      <button
-                        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-zinc-900 bg-zinc-900 px-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-zinc-800 active:scale-[0.98] sm:px-4 sm:text-sm"
-                        type="submit"
-                        aria-label={tx("絞り込む", "Search")}
-                      >
-                        <svg
-                          className="h-5 w-5 sm:hidden"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          aria-hidden
-                        >
-                          <circle cx="11" cy="11" r="7" />
-                          <path d="m20 20-4-4" />
-                        </svg>
-                        <span className="hidden sm:inline">{tx("絞り込む", "Search")}</span>
-                      </button>
-                    </div>
-                  </form>
                   {matchNotice ? <p className="mt-2 shrink-0 text-sm text-zinc-500">{matchNotice}</p> : null}
                   {!matchLoading && matches.length > 0 ? (
                     <p className="mt-3 shrink-0 text-[12px] font-semibold text-zinc-500">
@@ -761,13 +783,35 @@ export function ExploreSearchApp() {
                       : null}
                   </ul>
                 </div>
-              ) : exploreSegment === "projects" ? (
-                <div className="flex-1 pt-3" role="tabpanel">
-                  <DiscoverPublicProjects showSectionHeader={false} />
-                </div>
               ) : (
                 <div className="flex-1 pt-3" role="tabpanel">
-                  <DiscoverRecruitBoard />
+                  <div className="mb-3 flex gap-2" role="group" aria-label={tx("表示の切り替え", "Filter")}>
+                    {(
+                      [
+                        ["all", tx("すべて", "All")],
+                        ["recruiting", tx("募集中だけ", "Recruiting only")],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={projectFilter === id}
+                        onClick={() => selectSegment("projects", id)}
+                        className={`min-h-[36px] rounded-full border px-4 text-[13px] font-semibold transition ${
+                          projectFilter === id
+                            ? "border-zinc-900 bg-zinc-900 text-white"
+                            : "border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {projectFilter === "recruiting" ? (
+                    <DiscoverRecruitBoard query={matchGoal} />
+                  ) : (
+                    <DiscoverPublicProjects showSectionHeader={false} query={matchGoal} />
+                  )}
                 </div>
               )}
             </div>
