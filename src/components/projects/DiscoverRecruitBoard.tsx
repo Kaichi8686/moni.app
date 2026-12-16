@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
 import {
   listOpenRecruitmentsForDiscover,
+  searchOpenRecruitmentsForDiscover,
   type ProjectRecruitment,
 } from "@/lib/projects/projectRecruitments";
 import { applyToRecruitment } from "@/lib/projects/projectRecruitmentApplications";
@@ -15,6 +16,10 @@ import { supabase } from "@/lib/supabase";
 import { EMPTY_SIMILARITY_TAGS, fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
 import { hasAnySimilarityTags, type SimilarityResult, type SimilarityTags } from "@/lib/discover/recommendFriends";
 import { businessTypeKeywords, scoreProjectMatch } from "@/lib/discover/recommendProjects";
+import { ilikeOrFilter, mergeById, projectTagOrFilters } from "@/lib/discover/serverMatch";
+
+/** 募集テーブルで「求める人材」「内容」として探す列 */
+const RECRUIT_MATCH_COLUMNS = { wanted: ["skill_name", "title"], topic: ["title", "message"] };
 
 function lineLabel(bt: string | null | undefined, tx: (ja: string, en: string) => string) {
   if (bt === "maker") return tx("ものづくり・実験系", "Making & experiments");
@@ -44,6 +49,8 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
   const [portalReady, setPortalReady] = useState(false);
   const [fallbackHint, setFallbackHint] = useState(false);
   const [myTags, setMyTags] = useState<SimilarityTags>(EMPTY_SIMILARITY_TAGS);
+  /** 検索語でサーバーから拾った募集（新着80件より古いものも含む） */
+  const [searchRows, setSearchRows] = useState<ProjectRecruitment[]>([]);
 
   useEffect(() => {
     setPortalReady(true);
@@ -74,11 +81,19 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       }
       setMemberIds(memSet);
       setPendingIds(pendSet);
-      setMyTags(userId ? await fetchMySimilarityTags(supabase, userId) : EMPTY_SIMILARITY_TAGS);
+      const tags = userId ? await fetchMySimilarityTags(supabase, userId) : EMPTY_SIMILARITY_TAGS;
+      setMyTags(tags);
 
-      const list = await listOpenRecruitmentsForDiscover(supabase, { limit: 80 });
-      setRows(list);
-      setFallbackHint(list.length === 0);
+      const [list, matched] = await Promise.all([
+        listOpenRecruitmentsForDiscover(supabase, { limit: 80 }),
+        // 自分の興味・スキルに当てはまる募集は、古くても全件から拾う
+        searchOpenRecruitmentsForDiscover(supabase, projectTagOrFilters(tags, RECRUIT_MATCH_COLUMNS)).catch(
+          () => [] as ProjectRecruitment[],
+        ),
+      ]);
+      const merged = mergeById(list, matched);
+      setRows(merged);
+      setFallbackHint(merged.length === 0);
     } catch {
       setRows([]);
       setFallbackHint(true);
@@ -91,11 +106,37 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
     void load();
   }, [load]);
 
+  // 検索語があれば、読み込み済みの一覧に無い古い募集もサーバーから探す
+  useEffect(() => {
+    const filter = ilikeOrFilter(["title", "message", "skill_name"], [query.trim()]);
+    if (!supabase || !filter) {
+      setSearchRows([]);
+      return;
+    }
+    const client = supabase;
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      void searchOpenRecruitmentsForDiscover(client, [filter], { limitEach: 100 })
+        .then((found) => {
+          if (!cancelled) setSearchRows(found);
+        })
+        .catch(() => {
+          if (!cancelled) setSearchRows([]);
+        });
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [query]);
+
+  const allRows = useMemo(() => mergeById(rows, searchRows), [rows, searchRows]);
+
   /** 自分の興味・スキルとの近さ（タグ未設定なら空 = 従来の並び） */
   const matchById = useMemo(() => {
     const map = new Map<string, SimilarityResult>();
     if (!hasAnySimilarityTags(myTags)) return map;
-    for (const r of rows) {
+    for (const r of allRows) {
       map.set(
         r.id,
         scoreProjectMatch(myTags, {
@@ -105,11 +146,11 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       );
     }
     return map;
-  }, [rows, myTags]);
+  }, [allRows, myTags]);
 
   const browseList = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = rows.filter((r) => {
+    const filtered = allRows.filter((r) => {
       if (!q) return true;
       const hay = `${r.title} ${r.message} ${r.projectName ?? ""} ${r.skillName}`;
       return hay.toLowerCase().includes(q);
@@ -119,7 +160,7 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       .map((r, i) => ({ r, i, s: matchById.get(r.id)?.score ?? 0 }))
       .sort((a, b) => b.s - a.s || a.i - b.i)
       .map(({ r }) => r);
-  }, [rows, query, matchById]);
+  }, [allRows, query, matchById]);
 
   const hasSimilarInList = browseList.some((r) => (matchById.get(r.id)?.score ?? 0) > 0);
 
