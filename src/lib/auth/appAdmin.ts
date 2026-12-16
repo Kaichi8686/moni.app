@@ -25,8 +25,3 @@ export function isAppAdminUser(params: {
 }): boolean {
   return isAppAdminRole(params.role) || isAppAdminEmail(params.email);
 }
-
-/** 記事の下書き閲覧・通報対応など、従来の investor 権限 */
-export function canModerateContent(role: string | null | undefined): boolean {
-  return role === "investor" || role === "admin";
-}
