@@ -296,6 +296,46 @@ export async function listOpenRecruitmentsForDiscover(
   return attachPublicProjects(client, rows, opts);
 }
 
+/**
+ * 新着の上限より古い募集も拾うための検索。orFilters 1本ごとに問い合わせ、重複を除いてまとめる。
+ * 専用テーブルが無い環境では空を返す（従来の一覧だけで動く）。
+ */
+export async function searchOpenRecruitmentsForDiscover(
+  client: SupabaseClient,
+  orFilters: string[],
+  opts?: { limitEach?: number; excludeProjectIds?: string[] },
+): Promise<ProjectRecruitment[]> {
+  if (orFilters.length === 0) return [];
+  if (!(await hasDedicatedTable(client))) return [];
+  const limitEach = opts?.limitEach ?? 40;
+  const results = await Promise.all(
+    orFilters.map((f) =>
+      client
+        .from("project_recruitments")
+        .select(
+          "id,project_id,created_by,title,message,skill_name,duration,compensation,skill_request_id,status,created_at,closed_at",
+        )
+        .eq("status", "open")
+        .or(f)
+        .order("created_at", { ascending: false })
+        .limit(limitEach),
+    ),
+  );
+  const seen = new Set<string>();
+  const rows: ProjectRecruitment[] = [];
+  for (const { data, error } of results) {
+    if (error) continue;
+    for (const raw of data ?? []) {
+      const row = mapRow(raw as Record<string, unknown>);
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      rows.push(row);
+    }
+  }
+  if (rows.length === 0) return [];
+  return attachPublicProjects(client, rows, { ...opts, limit: rows.length });
+}
+
 async function createViaSkillRequests(
   client: SupabaseClient,
   input: {
