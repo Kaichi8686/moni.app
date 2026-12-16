@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { ja, enUS } from "date-fns/locale";
-import { FolderKanban, Search, Users } from "lucide-react";
+import { ChevronRight, FolderKanban, Search, Users } from "lucide-react";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
 import { FollowingChatEntry } from "@/app/messages/_components/FollowingChatEntry";
 import { FollowingChatPicker } from "@/app/messages/_components/FollowingChatPicker";
+import { GroupCreatePicker } from "@/app/messages/_components/GroupCreatePicker";
 import { InboxVoteCards } from "@/app/messages/_components/InboxVoteCards";
 import { InboxListSkeleton } from "@/components/ui/Skeleton";
 import {
@@ -76,6 +77,7 @@ export function InboxList() {
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showFollowingPicker, setShowFollowingPicker] = useState(false);
+  const [showGroupCreate, setShowGroupCreate] = useState(false);
   const [recentFollowing, setRecentFollowing] = useState<FollowListUser[]>([]);
   const [followingIds, setFollowingIds] = useState<Set<string>>(() => new Set());
   const [projectPeerIds, setProjectPeerIds] = useState<Set<string>>(new Set());
@@ -420,6 +422,26 @@ export function InboxList() {
                   onOpen={() => setShowFollowingPicker(true)}
                 />
               ) : null}
+              {!scopedProjectId ? (
+                <button
+                  type="button"
+                  onClick={() => setShowGroupCreate(true)}
+                  className="flex w-full items-center px-4 py-3 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100"
+                >
+                  <span className="mr-3 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700">
+                    <Users className="h-6 w-6" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-zinc-900">
+                      {tx("グループを作成", "Create a group")}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-zinc-500">
+                      {tx("フォロー中の人を選んでグループチャット", "Group chat with people you follow")}
+                    </span>
+                  </span>
+                  <ChevronRight className="ml-2 h-5 w-5 shrink-0 text-zinc-300" aria-hidden />
+                </button>
+              ) : null}
               {filtered.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-zinc-500">{emptyHint}</p>
               ) : (
@@ -443,6 +465,17 @@ export function InboxList() {
           onClose={() => setShowFollowingPicker(false)}
           onOpened={() => {
             setShowFollowingPicker(false);
+            void load({ syncPeers: false });
+          }}
+        />
+      ) : null}
+
+      {showGroupCreate && userId ? (
+        <GroupCreatePicker
+          currentUserId={userId}
+          onClose={() => setShowGroupCreate(false)}
+          onCreated={() => {
+            setShowGroupCreate(false);
             void load({ syncPeers: false });
           }}
         />
