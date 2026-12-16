@@ -45,6 +45,7 @@ import {
 } from "lucide-react";
 import { useFullscreenCoverStyles } from "@/hooks/useFullscreenCoverStyle";
 import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
+import { repairIosLayoutViewport } from "@/lib/ios/repairIosLayoutViewport";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   applyInlineFormat,
@@ -121,6 +122,13 @@ const KEYBOARD_CLOSE_SETTLE_MS = 160;
 const PLACE_TEXT_DBLTAP_IGNORE_AFTER_KB_MS = 600;
 /** 書式バー操作直後は誤閉じでバーが消えないようにする */
 const FORMAT_BAR_GUARD_MS = 4000;
+/**
+ * iOS 26 の自動入力バー（鍵・カード・位置）と閉じボタンは visualViewport に含まれず、
+ * 可視領域の下端より少し上まで被さる。その分だけ書式バーを余分に持ち上げる
+ */
+const IOS_KEYBOARD_ACCESSORY_PX = 24;
+/** 編集終了後、キーボード下降を待ってから iOS のレイアウトビューポートを直す */
+const REPAIR_VIEWPORT_AFTER_EDIT_MS = [60, 420] as const;
 /** 用紙エディタのピンチ拡大（作業スペースと同じ translate + scale） */
 const SHEET_CARD_MIN_ZOOM = 0.5;
 const SHEET_CARD_MAX_ZOOM = 5;
@@ -416,7 +424,7 @@ function useVisualKeyboard() {
       left: 0,
       right: 0,
       top: "auto" as const,
-      bottom: liveInset,
+      bottom: liveInset + (iosLike && liveInset > 80 ? IOS_KEYBOARD_ACCESSORY_PX : 0),
       // シート全画面 chrome (z≈600) より上。キーボード直上で必ず見えるようにする
       zIndex: 8000,
       transition: "none",
@@ -2083,6 +2091,20 @@ export function IssueWorkspaceCanvas({
     };
   }, [keyboard.open, editingTextId]);
 
+  // 編集終了後、iOS がレイアウトビューポートを短いまま残して下に空白ができるのを直す
+  const prevEditingTextIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = prevEditingTextIdRef.current;
+    prevEditingTextIdRef.current = editingTextId;
+    if (!prev || editingTextId) return;
+    const timers = REPAIR_VIEWPORT_AFTER_EDIT_MS.map((ms) =>
+      window.setTimeout(() => {
+        if (!editingTextIdRef.current) repairIosLayoutViewport();
+      }, ms),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [editingTextId]);
+
   // ドキュメントと同じ判定：キーボードが一度開いてから閉じたら編集終了（ガード中の取りこぼし防止）
   const docLikeKeyboardOpen = useVirtualKeyboardOpen(120);
   const docLikeKbSeenOpenRef = useRef(false);
@@ -3471,6 +3493,20 @@ function SheetFullscreenEditor({
     setOverlayHandlesVisible(false);
     if (editingOverlayId && drop.has(editingOverlayId)) setEditingOverlayId(null);
   }
+
+  // 編集終了後、iOS がレイアウトビューポートを短いまま残して下に空白ができるのを直す
+  const prevEditingOverlayIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = prevEditingOverlayIdRef.current;
+    prevEditingOverlayIdRef.current = editingOverlayId;
+    if (!prev || editingOverlayId) return;
+    const timers = REPAIR_VIEWPORT_AFTER_EDIT_MS.map((ms) =>
+      window.setTimeout(() => {
+        if (!editingOverlayIdRef.current) repairIosLayoutViewport();
+      }, ms),
+    );
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [editingOverlayId]);
 
   // ドキュメントと同じ判定：キーボードが一度開いてから閉じたら編集終了。
   // （下の VV 判定はガード中に閉じられると取りこぼすことがあるため、こちらで確実に拾う）
