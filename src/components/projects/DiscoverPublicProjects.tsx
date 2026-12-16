@@ -22,6 +22,8 @@ type Props = {
   showSectionHeader?: boolean;
   /** 仲間募集中のプロジェクトだけ表示（自分の募集も含む） */
   recruitBoard?: boolean;
+  /** 親が検索欄を持つ場合の検索語（指定時は自前の検索欄を出さない） */
+  query?: string;
 };
 
 function formatLaunchedAt(iso: string, locale: "ja" | "en"): string {
@@ -34,7 +36,7 @@ function formatLaunchedAt(iso: string, locale: "ja" | "en"): string {
   });
 }
 
-export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard = false }: Props) {
+export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard = false, query: externalQuery }: Props) {
   const { tx, locale } = useI18n();
   const [loading, setLoading] = useState(true);
   const [uid, setUid] = useState<string | null>(null);
@@ -42,7 +44,8 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
   const [ownerNames, setOwnerNames] = useState<Record<string, string>>({});
   const [memberIds, setMemberIds] = useState<Set<string>>(new Set());
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState("");
+  const [ownQuery, setQuery] = useState("");
+  const query = externalQuery ?? ownQuery;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [detailProject, setDetailProject] = useState<ProjectRow | null>(null);
@@ -258,6 +261,7 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
         </div>
       ) : null}
 
+      {externalQuery === undefined ? (
       <form
         className="grid grid-cols-[minmax(0,1fr)_48px] gap-2 sm:grid-cols-[minmax(0,1fr)_112px]"
         onSubmit={(event) => event.preventDefault()}
@@ -285,6 +289,7 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
           <span className="hidden sm:inline">{tx("絞り込む", "Search")}</span>
         </button>
       </form>
+      ) : null}
 
       {toast ? (
         <p className={`mt-2 text-xs font-medium ${toastOk ? "text-emerald-700" : "text-rose-600"}`}>{toast}</p>
