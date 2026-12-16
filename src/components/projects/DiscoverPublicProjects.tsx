@@ -12,11 +12,36 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { EMPTY_SIMILARITY_TAGS, fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
 import { hasAnySimilarityTags, type SimilarityResult, type SimilarityTags } from "@/lib/discover/recommendFriends";
 import { businessTypeKeywords, scoreProjectMatch } from "@/lib/discover/recommendProjects";
+import { ilikeOrFilter, mergeById, projectTagOrFilters } from "@/lib/discover/serverMatch";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const PROJECT_SELECT =
   "id,owner_id,name,description,category,tags,thumbnail_url,visibility,business_type,recruitment_target,recruitment_message,coaching_context,created_at,updated_at";
 const PROJECT_SELECT_FALLBACK =
   "id,owner_id,name,description,category,tags,thumbnail_url,visibility,business_type,recruitment_target,recruitment_message,created_at,updated_at";
+
+/** プロジェクトで「求める人材」「内容」として探す列 */
+const PROJECT_MATCH_COLUMNS = { wanted: ["recruitment_target"], topic: ["name", "description", "recruitment_message"] };
+const PROJECT_SEARCH_COLUMNS = ["name", "description", "category", "recruitment_target", "recruitment_message"];
+
+/** 公開プロジェクトのうち orFilter に当たるもの（新着80件より古いものも対象）。失敗時は空 */
+async function fetchPublicProjectsMatching(
+  client: SupabaseClient,
+  orFilter: string,
+  limit: number,
+): Promise<ProjectRow[]> {
+  for (const sel of [PROJECT_SELECT, PROJECT_SELECT_FALLBACK]) {
+    const { data, error } = await client
+      .from("projects")
+      .select(sel)
+      .eq("visibility", "public")
+      .or(orFilter)
+      .order("updated_at", { ascending: false })
+      .limit(limit);
+    if (!error) return (data ?? []) as unknown as ProjectRow[];
+  }
+  return [];
+}
 
 type Props = {
   showSectionHeader?: boolean;
@@ -52,6 +77,8 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
   const [joinMsgDraft, setJoinMsgDraft] = useState("");
   const [portalReady, setPortalReady] = useState(false);
   const [myTags, setMyTags] = useState<SimilarityTags>(EMPTY_SIMILARITY_TAGS);
+  /** 検索語でサーバーから拾ったプロジェクト（新着80件より古いものも含む） */
+  const [searchProjects, setSearchProjects] = useState<ProjectRow[]>([]);
 
   useEffect(() => {
     setPortalReady(true);
@@ -101,6 +128,15 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       } else {
         rows = (pubRes.data ?? []) as ProjectRow[];
       }
+      const tags = userId ? await fetchMySimilarityTags(supabase, userId) : EMPTY_SIMILARITY_TAGS;
+      setMyTags(tags);
+      // 自分の興味・スキルに当てはまるプロジェクトは、古くても全件から拾う
+      const client = supabase;
+      const matched = await Promise.all(
+        projectTagOrFilters(tags, PROJECT_MATCH_COLUMNS).map((f) => fetchPublicProjectsMatching(client, f, 40)),
+      );
+      rows = mergeById(rows, ...matched);
+
       const ownerIds = [...new Set(rows.map((p) => p.owner_id))];
       const nameMap: Record<string, string> = {};
       if (ownerIds.length > 0) {
@@ -113,8 +149,6 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
 
       let memSet = new Set<string>();
       let pendSet = new Set<string>();
-
-      setMyTags(userId ? await fetchMySimilarityTags(supabase, userId) : EMPTY_SIMILARITY_TAGS);
 
       if (userId) {
         const { data: mems } = await supabase.from("project_members").select("project_id").eq("user_id", userId);
@@ -140,11 +174,47 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
     void load();
   }, [load]);
 
+  // 検索語があれば、読み込み済みの一覧に無い古いプロジェクトもサーバーから探す
+  useEffect(() => {
+    const filter = ilikeOrFilter(PROJECT_SEARCH_COLUMNS, [query.trim()]);
+    if (!supabase || !filter) {
+      setSearchProjects([]);
+      return;
+    }
+    const client = supabase;
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      void (async () => {
+        const found = await fetchPublicProjectsMatching(client, filter, 100);
+        if (cancelled) return;
+        setSearchProjects(found);
+        const missing = [...new Set(found.map((p) => p.owner_id))];
+        if (missing.length === 0) return;
+        const { data: profiles } = await client.from("profiles").select("id,display_name").in("id", missing);
+        if (cancelled) return;
+        setOwnerNames((prev) => {
+          const next = { ...prev };
+          for (const p of profiles ?? []) {
+            if (next[p.id as string]) continue;
+            next[p.id as string] = ((p.display_name as string | null) ?? "").trim() || tx("オーナー", "Owner");
+          }
+          return next;
+        });
+      })();
+    }, 320);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [query, tx]);
+
+  const allProjects = useMemo(() => mergeById(projects, searchProjects), [projects, searchProjects]);
+
   /** 自分の興味・スキルとの近さ（タグ未設定なら空 = 従来の並び） */
   const matchById = useMemo(() => {
     const map = new Map<string, SimilarityResult>();
     if (!hasAnySimilarityTags(myTags)) return map;
-    for (const p of projects) {
+    for (const p of allProjects) {
       map.set(
         p.id,
         scoreProjectMatch(myTags, {
@@ -161,11 +231,11 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       );
     }
     return map;
-  }, [projects, myTags]);
+  }, [allProjects, myTags]);
 
   const browseList = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = projects.filter((p) => {
+    const filtered = allProjects.filter((p) => {
       const recruiting = Boolean(p.recruitment_target?.trim() || p.recruitment_message?.trim());
       const isMine = memberIds.has(p.id);
       // 通常のプロジェクト一覧では参加済みを隠す。募集ボードでは自分の募集も見えるようにする。
@@ -185,7 +255,7 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       if (br !== ar) return br - ar;
       return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
     });
-  }, [projects, memberIds, query, recruitBoard, matchById]);
+  }, [allProjects, memberIds, query, recruitBoard, matchById]);
 
   const hasSimilarInList = browseList.some((p) => (matchById.get(p.id)?.score ?? 0) > 0);
 
