@@ -128,31 +128,14 @@ const FORMAT_BAR_GUARD_MS = 4000;
  * 行の高さぶん丸ごと書式バーを余分に持ち上げる
  */
 const IOS_KEYBOARD_ACCESSORY_PX = 56;
-/** 端末・向きごとに、キーボード表示中の書式バーの持ち上げ量の最大値を覚えておく */
-function storedDockInsetKey() {
-  const landscape = window.innerWidth > window.innerHeight;
-  return `moni:kb-dock-max:${landscape ? "l" : "p"}:${Math.round(window.screen?.width ?? 0)}`;
-}
-function readStoredDockInset() {
-  try {
-    const n = Number(window.localStorage.getItem(storedDockInsetKey()));
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-function writeStoredDockInset(px: number) {
-  try {
-    window.localStorage.setItem(storedDockInsetKey(), String(Math.round(px)));
-  } catch {
-    /* ignore */
-  }
-}
-
 /** 書式バー位置をキーボードのアニメーション中に取り直すタイミング */
 const DOCK_REMEASURE_MS = [120, 320, 650, 1000] as const;
-/** これ未満ならキーボードは閉じているとみなし、最大値の保持をやめる */
-const DOCK_KEYBOARD_CLOSED_PX = 60;
+/**
+ * 可視領域がこれ以上縮んでいたらキーボード表示中とみなす。
+ * iOS はキーボード表示時にページをスクロールし、fixed の層も一緒に上へずれるため、
+ * 「fixed の下端からの距離」ではなく可視領域の縮みで判定する
+ */
+const DOCK_KEYBOARD_OPEN_SHRINK_PX = 120;
 /** 編集終了後、キーボード下降を待ってから iOS のレイアウトビューポートを直す */
 const REPAIR_VIEWPORT_AFTER_EDIT_MS = [60, 420] as const;
 /** 用紙エディタのピンチ拡大（作業スペースと同じ translate + scale） */
@@ -204,6 +187,7 @@ function useVisualKeyboard() {
   const [inset, setInset] = useState(0);
   /** 書式バー位置用：可視領域下端までの実測（ドキュメントと同じ。iOS も含め常に live） */
   const [liveInset, setLiveInset] = useState(0);
+  const [dockKeyboardOpen, setDockKeyboardOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [settled, setSettled] = useState(false);
   const iosLike = useSyncExternalStore(
@@ -244,29 +228,18 @@ function useVisualKeyboard() {
       "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
     document.body.appendChild(dockProbe);
     let dockRemeasureTimers: ReturnType<typeof setTimeout>[] = [];
-    /** キーボード表示中に測れた最大の持ち上げ量 */
-    let dockPeak = 0;
     const measureDock = () => {
       if (demoInset != null) return demoInset;
       const fixedBottom = dockProbe.getBoundingClientRect().bottom;
       return Math.max(0, Math.round(fixedBottom - (vv.offsetTop + vv.height)));
     };
     const applyDock = () => {
-      const v = measureDock();
-      // iOS はカーソル位置によって（ページをスクロールしないとき）キーボード上昇途中の
-      // 値しか通知しないことがある。表示中は最大値を保ち、閉じたら実測に戻す
-      dockPeak = v < DOCK_KEYBOARD_CLOSED_PX ? v : Math.max(dockPeak, v);
-      if (dockPeak < DOCK_KEYBOARD_CLOSED_PX) {
-        setLiveInset(dockPeak);
-        return;
-      }
-      // キーボード表示中は、この端末でこれまでに測れた最大の高さで固定する
-      // （テキストボックスが下にあるときに正しく測れた値を、上にあるときも使う）
-      const stored = readStoredDockInset();
-      if (dockPeak > stored && dockPeak < window.innerHeight * 0.75) {
-        writeStoredDockInset(dockPeak);
-      }
-      setLiveInset(Math.max(dockPeak, stored));
+      setLiveInset(measureDock());
+      setDockKeyboardOpen(
+        demoInset != null
+          ? demoInset >= KEYBOARD_OPEN_PX
+          : window.innerHeight - vv.height > DOCK_KEYBOARD_OPEN_SHRINK_PX,
+      );
     };
     const syncDock = () => {
       applyDock();
@@ -466,7 +439,7 @@ function useVisualKeyboard() {
       left: 0,
       right: 0,
       top: "auto" as const,
-      bottom: liveInset + (iosLike && liveInset > 80 ? IOS_KEYBOARD_ACCESSORY_PX : 0),
+      bottom: liveInset + (iosLike && dockKeyboardOpen ? IOS_KEYBOARD_ACCESSORY_PX : 0),
       // シート全画面 chrome (z≈600) より上。キーボード直上で必ず見えるようにする
       zIndex: 8000,
       transition: "none",
@@ -4954,6 +4927,8 @@ function SheetFullscreenEditor({
  */
 function KeyboardDebugOverlay() {
   const [lines, setLines] = useState<string[] | null>(null);
+  /** iOS はキーボード表示時に fixed の層ごとずらすので、可視領域の上端に合わせて置く */
+  const [topPx, setTopPx] = useState(4);
   useEffect(() => {
     let enabled = false;
     try {
@@ -4975,17 +4950,14 @@ function KeyboardDebugOverlay() {
       const bar = document.querySelector("[data-text-format-bar]")?.getBoundingClientRect();
       const caret = (document.activeElement as HTMLElement | null)?.getBoundingClientRect();
       const vvBottom = vv ? vv.offsetTop + vv.height : undefined;
-      let stored = "-";
-      try {
-        stored = window.localStorage.getItem(storedDockInsetKey()) ?? "-";
-      } catch {
-        /* ignore */
-      }
+      const fixedBottom = probe.getBoundingClientRect().bottom;
+      const kbOpen = vv ? window.innerHeight - vv.height > DOCK_KEYBOARD_OPEN_SHRINK_PX : false;
+      setTopPx(Math.round((vv?.offsetTop ?? 0) - (fixedBottom - window.innerHeight) + 4));
       setLines([
         `screen ${r(window.screen?.width)}x${r(window.screen?.height)}  inner ${r(window.innerWidth)}x${r(window.innerHeight)}`,
         `vv h ${r(vv?.height)}  top ${r(vv?.offsetTop)}  bottom ${r(vvBottom)}`,
-        `scrollY ${r(window.scrollY)}  fixedBottom ${r(probe.getBoundingClientRect().bottom)}`,
-        `bar top ${r(bar?.top)}  bottom ${r(bar?.bottom)}  stored ${stored}`,
+        `scrollY ${r(window.scrollY)}  fixedBottom ${r(fixedBottom)}  kb ${kbOpen ? "open" : "closed"}`,
+        `bar top ${r(bar?.top)}  bottom ${r(bar?.bottom)}`,
         `bar→vv下端 ${bar && vvBottom != null ? r(vvBottom - bar.bottom) : "-"}  入力欄 top ${r(caret?.top)}`,
       ]);
     }, 250);
@@ -4998,7 +4970,8 @@ function KeyboardDebugOverlay() {
   return createPortal(
     <div
       aria-hidden
-      className="pointer-events-none fixed left-1 top-1 z-[9500] rounded bg-black/75 px-2 py-1 font-mono text-[10px] leading-tight text-white"
+      className="pointer-events-none fixed left-1 z-[9500] rounded bg-black/75 px-2 py-1 font-mono text-[10px] leading-tight text-white"
+      style={{ top: topPx }}
     >
       {lines.map((line) => (
         <div key={line}>{line}</div>
