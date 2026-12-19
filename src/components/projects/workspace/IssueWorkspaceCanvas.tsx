@@ -128,6 +128,27 @@ const FORMAT_BAR_GUARD_MS = 4000;
  * 行の高さぶん丸ごと書式バーを余分に持ち上げる
  */
 const IOS_KEYBOARD_ACCESSORY_PX = 56;
+/** 端末・向きごとに、キーボード表示中の書式バーの持ち上げ量の最大値を覚えておく */
+function storedDockInsetKey() {
+  const landscape = window.innerWidth > window.innerHeight;
+  return `moni:kb-dock-max:${landscape ? "l" : "p"}:${Math.round(window.screen?.width ?? 0)}`;
+}
+function readStoredDockInset() {
+  try {
+    const n = Number(window.localStorage.getItem(storedDockInsetKey()));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+function writeStoredDockInset(px: number) {
+  try {
+    window.localStorage.setItem(storedDockInsetKey(), String(Math.round(px)));
+  } catch {
+    /* ignore */
+  }
+}
+
 /** 書式バー位置をキーボードのアニメーション中に取り直すタイミング */
 const DOCK_REMEASURE_MS = [120, 320, 650, 1000] as const;
 /** これ未満ならキーボードは閉じているとみなし、最大値の保持をやめる */
@@ -235,7 +256,17 @@ function useVisualKeyboard() {
       // iOS はカーソル位置によって（ページをスクロールしないとき）キーボード上昇途中の
       // 値しか通知しないことがある。表示中は最大値を保ち、閉じたら実測に戻す
       dockPeak = v < DOCK_KEYBOARD_CLOSED_PX ? v : Math.max(dockPeak, v);
-      setLiveInset(dockPeak);
+      if (dockPeak < DOCK_KEYBOARD_CLOSED_PX) {
+        setLiveInset(dockPeak);
+        return;
+      }
+      // キーボード表示中は、この端末でこれまでに測れた最大の高さで固定する
+      // （テキストボックスが下にあるときに正しく測れた値を、上にあるときも使う）
+      const stored = readStoredDockInset();
+      if (dockPeak > stored && dockPeak < window.innerHeight * 0.75) {
+        writeStoredDockInset(dockPeak);
+      }
+      setLiveInset(Math.max(dockPeak, stored));
     };
     const syncDock = () => {
       applyDock();
