@@ -128,21 +128,24 @@ const FORMAT_BAR_GUARD_MS = 4000;
  * 行の高さぶん丸ごと書式バーを余分に持ち上げる
  */
 /**
- * 可視領域（visualViewport）の下端を、getBoundingClientRect と同じ座標で返す。
- * iOS はキーボード表示時にページをスクロールし、fixed の層（＝レイアウトビューポート）も
- * クライアント座標上でずれるため、vv.offsetTop をそのままクライアント座標として使えない。
- * fixed の層の上端（fixedBottom − innerHeight）を基準に offsetTop を足して求める。
+ * 可視領域（visualViewport）の上端・下端を、getBoundingClientRect と同じ座標で返す。
+ * iOS はキーボード表示時にページをスクロールするが、そのときクライアント座標は
+ * 可視領域基準になる（vv.offsetTop を足すとずれる）。pageTop − scrollY なら
+ * iOS でも通常のブラウザ（＝offsetTop）でも可視領域の上端になる。
  */
+function visualViewportClientTop(): number {
+  const vv = window.visualViewport;
+  if (!vv) return 0;
+  return vv.pageTop - window.scrollY;
+}
 function visualViewportClientBottom(): number {
   const vv = window.visualViewport;
   if (!vv) return window.innerHeight;
-  const probe = document.createElement("div");
-  probe.style.cssText =
-    "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
-  document.body.appendChild(probe);
-  const fixedBottom = probe.getBoundingClientRect().bottom;
-  probe.remove();
-  return fixedBottom - window.innerHeight + vv.offsetTop + vv.height;
+  return visualViewportClientTop() + vv.height;
+}
+/** position:fixed; bottom:0 の位置（クライアント座標）。iOS では innerHeight とずれることがある */
+function measureFixedLayerBottom(probe: HTMLElement): number {
+  return probe.getBoundingClientRect().bottom;
 }
 /** 書式バー位置をキーボードのアニメーション中に取り直すタイミング */
 const DOCK_REMEASURE_MS = [120, 320, 650, 1000] as const;
@@ -238,12 +241,19 @@ function useVisualKeyboard() {
     // 書式バーの持ち上げ量はドキュメントと同じく「要素の下端 − 可視領域の下端」で測る。
     // iOS では innerHeight と fixed の下端が一致しないことがあるので、fixed の下端は実物で測る
     let dockRemeasureTimers: ReturnType<typeof setTimeout>[] = [];
+    const dockProbe = document.createElement("div");
+    dockProbe.setAttribute("aria-hidden", "true");
+    dockProbe.style.cssText =
+      "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
+    document.body.appendChild(dockProbe);
     const measureDock = () => {
       if (demoInset != null) return demoInset;
-      // fixed の層（レイアウトビューポート）の下端から、可視領域の下端までの距離。
-      // どちらもレイアウトビューポート基準で測れば、iOS がページをスクロールして
-      // fixed の層がずれていても正しい（キーボード上のアクセサリ行は可視領域に含まれない）
-      return Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)));
+      // fixed の層の下端（bottom:0 の位置）から、可視領域の下端までの距離を
+      // 同じクライアント座標で測る（キーボード上のアクセサリ行は可視領域に含まれない）
+      return Math.max(
+        0,
+        Math.round(measureFixedLayerBottom(dockProbe) - visualViewportClientBottom()),
+      );
     };
     const applyDock = () => {
       setLiveInset(measureDock());
@@ -419,6 +429,7 @@ function useVisualKeyboard() {
       if (closeTimer) clearTimeout(closeTimer);
       if (settleTimer) clearTimeout(settleTimer);
       for (const t of dockRemeasureTimers) clearTimeout(t);
+      dockProbe.remove();
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
@@ -4958,10 +4969,11 @@ function KeyboardDebugOverlay() {
       const vvBottom = vv ? visualViewportClientBottom() : undefined;
       const fixedBottom = probe.getBoundingClientRect().bottom;
       const kbOpen = vv ? window.innerHeight - vv.height > DOCK_KEYBOARD_OPEN_SHRINK_PX : false;
-      setTopPx(Math.round((vv?.offsetTop ?? 0) + 4));
+      // fixed の top:t はクライアント座標で t + (fixedBottom − innerHeight) に来る
+      setTopPx(Math.round(visualViewportClientTop() + 4 - (fixedBottom - window.innerHeight)));
       setLines([
         `screen ${r(window.screen?.width)}x${r(window.screen?.height)}  inner ${r(window.innerWidth)}x${r(window.innerHeight)}`,
-        `vv h ${r(vv?.height)}  top ${r(vv?.offsetTop)}  bottom ${r(vvBottom)}`,
+        `vv h ${r(vv?.height)}  top ${r(vv?.offsetTop)}  pageTop ${r(vv?.pageTop)}  bottom ${r(vvBottom)}`,
         `scrollY ${r(window.scrollY)}  fixedBottom ${r(fixedBottom)}  kb ${kbOpen ? "open" : "closed"}`,
         `bar top ${r(bar?.top)}  bottom ${r(bar?.bottom)}`,
         `bar→vv下端 ${bar && vvBottom != null ? r(vvBottom - bar.bottom) : "-"}  入力欄 top ${r(caret?.top)}`,
