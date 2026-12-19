@@ -127,7 +127,23 @@ const FORMAT_BAR_GUARD_MS = 4000;
  * 可視領域の下端より上まで被さる（Safari のバー表示によって ±10px 程度ずれる）。
  * 行の高さぶん丸ごと書式バーを余分に持ち上げる
  */
-const IOS_KEYBOARD_ACCESSORY_PX = 56;
+/**
+ * 可視領域（visualViewport）の下端を、getBoundingClientRect と同じ座標で返す。
+ * iOS はキーボード表示時にページをスクロールし、fixed の層（＝レイアウトビューポート）も
+ * クライアント座標上でずれるため、vv.offsetTop をそのままクライアント座標として使えない。
+ * fixed の層の上端（fixedBottom − innerHeight）を基準に offsetTop を足して求める。
+ */
+function visualViewportClientBottom(): number {
+  const vv = window.visualViewport;
+  if (!vv) return window.innerHeight;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
+  document.body.appendChild(probe);
+  const fixedBottom = probe.getBoundingClientRect().bottom;
+  probe.remove();
+  return fixedBottom - window.innerHeight + vv.offsetTop + vv.height;
+}
 /** 書式バー位置をキーボードのアニメーション中に取り直すタイミング */
 const DOCK_REMEASURE_MS = [120, 320, 650, 1000] as const;
 /**
@@ -187,7 +203,6 @@ function useVisualKeyboard() {
   const [inset, setInset] = useState(0);
   /** 書式バー位置用：可視領域下端までの実測（ドキュメントと同じ。iOS も含め常に live） */
   const [liveInset, setLiveInset] = useState(0);
-  const [dockKeyboardOpen, setDockKeyboardOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [settled, setSettled] = useState(false);
   const iosLike = useSyncExternalStore(
@@ -222,24 +237,16 @@ function useVisualKeyboard() {
     };
     // 書式バーの持ち上げ量はドキュメントと同じく「要素の下端 − 可視領域の下端」で測る。
     // iOS では innerHeight と fixed の下端が一致しないことがあるので、fixed の下端は実物で測る
-    const dockProbe = document.createElement("div");
-    dockProbe.setAttribute("aria-hidden", "true");
-    dockProbe.style.cssText =
-      "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
-    document.body.appendChild(dockProbe);
     let dockRemeasureTimers: ReturnType<typeof setTimeout>[] = [];
     const measureDock = () => {
       if (demoInset != null) return demoInset;
-      const fixedBottom = dockProbe.getBoundingClientRect().bottom;
-      return Math.max(0, Math.round(fixedBottom - (vv.offsetTop + vv.height)));
+      // fixed の層（レイアウトビューポート）の下端から、可視領域の下端までの距離。
+      // どちらもレイアウトビューポート基準で測れば、iOS がページをスクロールして
+      // fixed の層がずれていても正しい（キーボード上のアクセサリ行は可視領域に含まれない）
+      return Math.max(0, Math.round(window.innerHeight - (vv.offsetTop + vv.height)));
     };
     const applyDock = () => {
       setLiveInset(measureDock());
-      setDockKeyboardOpen(
-        demoInset != null
-          ? demoInset >= KEYBOARD_OPEN_PX
-          : window.innerHeight - vv.height > DOCK_KEYBOARD_OPEN_SHRINK_PX,
-      );
     };
     const syncDock = () => {
       applyDock();
@@ -412,7 +419,6 @@ function useVisualKeyboard() {
       if (closeTimer) clearTimeout(closeTimer);
       if (settleTimer) clearTimeout(settleTimer);
       for (const t of dockRemeasureTimers) clearTimeout(t);
-      dockProbe.remove();
       vv.removeEventListener("resize", update);
       vv.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
@@ -439,7 +445,7 @@ function useVisualKeyboard() {
       left: 0,
       right: 0,
       top: "auto" as const,
-      bottom: liveInset + (iosLike && dockKeyboardOpen ? IOS_KEYBOARD_ACCESSORY_PX : 0),
+      bottom: liveInset,
       // シート全画面 chrome (z≈600) より上。キーボード直上で必ず見えるようにする
       zIndex: 8000,
       transition: "none",
@@ -3766,7 +3772,7 @@ function SheetFullscreenEditor({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const vv = window.visualViewport;
-    const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight - keyboard.inset;
+    const visibleBottom = vv ? visualViewportClientBottom() : window.innerHeight - keyboard.inset;
     // 書式バー分を空けて、打つ場所がキーボード／バーの上に来るようにする
     const formatBarH = 56;
     const margin = 12;
@@ -4949,10 +4955,10 @@ function KeyboardDebugOverlay() {
       const r = (n: number | undefined) => (n == null ? "-" : String(Math.round(n)));
       const bar = document.querySelector("[data-text-format-bar]")?.getBoundingClientRect();
       const caret = (document.activeElement as HTMLElement | null)?.getBoundingClientRect();
-      const vvBottom = vv ? vv.offsetTop + vv.height : undefined;
+      const vvBottom = vv ? visualViewportClientBottom() : undefined;
       const fixedBottom = probe.getBoundingClientRect().bottom;
       const kbOpen = vv ? window.innerHeight - vv.height > DOCK_KEYBOARD_OPEN_SHRINK_PX : false;
-      setTopPx(Math.round((vv?.offsetTop ?? 0) - (fixedBottom - window.innerHeight) + 4));
+      setTopPx(Math.round((vv?.offsetTop ?? 0) + 4));
       setLines([
         `screen ${r(window.screen?.width)}x${r(window.screen?.height)}  inner ${r(window.innerWidth)}x${r(window.innerHeight)}`,
         `vv h ${r(vv?.height)}  top ${r(vv?.offsetTop)}  bottom ${r(vvBottom)}`,
