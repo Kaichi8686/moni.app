@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * オフィスのアバター（どうぶつの森風）。
- * 大きめの頭に、つやのある黒目・眉・耳。体は丸みのある胴に、服ごとの形（半袖T・シャツ・
- * パーカー・セーター）、ミトン型の手、丸いスニーカー。髪は HairMesh（頭の楕円体に沿った面）。
- * 頭の中心は y=1.28、足元は y=0。
+ * オフィスのアバター（スタイリッシュ）。
+ * 4〜5頭身の細身の体に、小さめの頭。目は小さな楕円、つやを抑えたマットな質感。
+ * 服ごとの形（半袖T・シャツ・パーカー・セーター）とスニーカー。髪は HairMesh（頭の輪郭に沿った面）。
+ * 頭のパーツは y=1.28 を中心に作り、HEAD_SCALE で縮めて首の上にのせる。足元は y=0。
  */
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -135,18 +135,23 @@ const FACING_YAW: Record<NonNullable<Props["facing"]>, number> = {
   right: -Math.PI / 2,
 };
 
-/** 丸みのある胴（下が少しふくらむ「豆」形） */
+/** 頭の大きさ（体に対して） */
+const HEAD_SCALE = 0.74;
+/** 首の上端（あごがのる高さ） */
+const NECK_TOP = 1.2;
+
+/** 細身の胴（腰からえりまで） */
 const TORSO_PROFILE: [number, number][] = [
-  [0.001, 0.44],
-  [0.15, 0.445],
-  [0.174, 0.5],
-  [0.182, 0.62],
-  [0.178, 0.74],
-  [0.166, 0.85],
-  [0.14, 0.92],
-  [0.095, 0.965],
-  [0.05, 0.985],
-  [0.001, 0.99],
+  [0.001, 0.66],
+  [0.128, 0.665],
+  [0.14, 0.72],
+  [0.138, 0.8],
+  [0.15, 0.92],
+  [0.158, 1.0],
+  [0.148, 1.065],
+  [0.108, 1.115],
+  [0.058, 1.142],
+  [0.001, 1.15],
 ];
 
 export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", walking = false, scale = 1 }: Props) {
@@ -171,6 +176,7 @@ export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", wa
   }, [look]);
 
   const head = useMemo(() => headShapeFor(look.faceShape), [look.faceShape]);
+  const headLift = NECK_TOP - (head.cy - head.ry) * HEAD_SCALE;
   const torso = useMemo(() => TORSO_PROFILE.map(([r, y]) => new Vector2(r, y)), []);
 
   const kind = look.clothes.includes("hoodie")
@@ -207,39 +213,41 @@ export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", wa
     <group ref={group} position={position} rotation={[0, FACING_YAW[facing], 0]} scale={scale}>
       {/* 足 */}
       {([
-        [leftLeg, -0.078],
-        [rightLeg, 0.078],
+        [leftLeg, -0.07],
+        [rightLeg, 0.07],
       ] as const).map(([ref, x]) => (
-        <group key={x} ref={ref} position={[x, 0.37, 0]}>
-          <mesh position={[0, -0.13, 0]} castShadow>
-            <capsuleGeometry args={[0.064, 0.16, 8, 16]} />
-            <meshStandardMaterial color={colors.pants} roughness={0.8} />
+        <group key={x} ref={ref} position={[x, 0.66, 0]}>
+          <mesh position={[0, -0.29, 0]} castShadow>
+            <capsuleGeometry args={[0.05, 0.46, 8, 16]} />
+            <meshStandardMaterial color={colors.pants} roughness={0.88} />
           </mesh>
-          <mesh position={[0, -0.235, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.062, 0.014, 8, 20]} />
-            <meshStandardMaterial color={colors.pantsDark} roughness={0.8} />
+          <mesh position={[0, -0.555, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.049, 0.011, 8, 20]} />
+            <meshStandardMaterial color={colors.pantsDark} roughness={0.88} />
           </mesh>
-          <Sneaker accent={colors.clothes} />
+          <group position={[0, -0.62, 0]}>
+            <Sneaker accent={colors.clothes} />
+          </group>
         </group>
       ))}
 
       {/* 腰 */}
-      <mesh position={[0, 0.41, 0]} castShadow>
-        <cylinderGeometry args={[0.162, 0.15, 0.1, 24]} />
-        <meshStandardMaterial color={colors.pants} roughness={0.8} />
+      <mesh position={[0, 0.67, 0]} castShadow>
+        <cylinderGeometry args={[0.12, 0.128, 0.08, 24]} />
+        <meshStandardMaterial color={colors.pants} roughness={0.88} />
       </mesh>
 
       {/* 胴 */}
       <mesh castShadow>
         <latheGeometry args={[torso, 40]} />
-        <meshStandardMaterial color={colors.clothes} roughness={kind === "sweater" ? 0.95 : 0.75} />
+        <meshStandardMaterial color={colors.clothes} roughness={kind === "sweater" ? 0.97 : 0.86} />
       </mesh>
       <Outfit kind={kind} colors={colors} />
 
       {/* 首 */}
-      <mesh position={[0, 1.0, 0]} castShadow>
-        <cylinderGeometry args={[0.058, 0.064, 0.08, 16]} />
-        <meshStandardMaterial color={colors.skin} roughness={0.6} />
+      <mesh position={[0, 1.165, 0]} castShadow>
+        <cylinderGeometry args={[0.043, 0.05, 0.09, 16]} />
+        <meshStandardMaterial color={colors.skin} roughness={0.78} />
       </mesh>
 
       {/* 腕 */}
@@ -247,42 +255,44 @@ export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", wa
         [leftArm, -1],
         [rightArm, 1],
       ] as const).map(([ref, side]) => (
-        <group key={side} ref={ref} position={[side * 0.16, 0.89, 0]} rotation={[0.04, 0, side * 0.16]}>
-          {/* 肩口の袖 */}
-          <mesh position={[0, -0.05, 0]} castShadow>
-            <sphereGeometry args={[0.054, 18, 14]} />
-            <meshStandardMaterial color={colors.clothes} roughness={0.75} />
+        <group key={side} ref={ref} position={[side * 0.152, 1.075, 0]} rotation={[0.04, 0, side * 0.09]}>
+          <mesh position={[0, -0.025, 0]} castShadow>
+            <sphereGeometry args={[0.048, 18, 14]} />
+            <meshStandardMaterial color={colors.clothes} roughness={0.86} />
           </mesh>
-          <mesh position={[0, longSleeve ? -0.13 : -0.085, 0]} castShadow>
-            <capsuleGeometry args={[0.052, longSleeve ? 0.16 : 0.06, 6, 14]} />
-            <meshStandardMaterial color={colors.clothes} roughness={0.75} />
+          <mesh position={[0, longSleeve ? -0.19 : -0.07, 0]} castShadow>
+            <capsuleGeometry args={[0.042, longSleeve ? 0.3 : 0.07, 6, 14]} />
+            <meshStandardMaterial color={colors.clothes} roughness={0.86} />
           </mesh>
           {longSleeve ? (
-            <mesh position={[0, -0.235, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-              <torusGeometry args={[0.045, 0.013, 8, 18]} />
-              <meshStandardMaterial color={kind === "shirt" ? colors.clothesLite : colors.clothesDark} roughness={0.8} />
+            <mesh position={[0, -0.36, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <torusGeometry args={[0.037, 0.01, 8, 18]} />
+              <meshStandardMaterial color={kind === "shirt" ? colors.clothesLite : colors.clothesDark} roughness={0.88} />
             </mesh>
           ) : (
-            <mesh position={[0, -0.18, 0]} castShadow>
-              <capsuleGeometry args={[0.04, 0.1, 6, 14]} />
-              <meshStandardMaterial color={colors.skin} roughness={0.6} />
+            <mesh position={[0, -0.24, 0]} castShadow>
+              <capsuleGeometry args={[0.032, 0.2, 6, 14]} />
+              <meshStandardMaterial color={colors.skin} roughness={0.78} />
             </mesh>
           )}
-          {/* ミトン型の手 */}
-          <mesh position={[0, -0.285, 0.005]} scale={[1, 1.12, 0.85]} castShadow>
-            <sphereGeometry args={[0.048, 18, 14]} />
-            <meshStandardMaterial color={colors.skin} roughness={0.6} />
+          {/* 手 */}
+          <mesh position={[0, -0.415, 0.004]} scale={[0.85, 1.15, 0.7]} castShadow>
+            <sphereGeometry args={[0.038, 18, 14]} />
+            <meshStandardMaterial color={colors.skin} roughness={0.78} />
           </mesh>
-          <mesh position={[-side * 0.03, -0.265, 0.03]} castShadow>
-            <sphereGeometry args={[0.019, 10, 10]} />
-            <meshStandardMaterial color={colors.skin} roughness={0.6} />
+          <mesh position={[-side * 0.024, -0.395, 0.018]} castShadow>
+            <sphereGeometry args={[0.013, 10, 10]} />
+            <meshStandardMaterial color={colors.skin} roughness={0.78} />
           </mesh>
         </group>
       ))}
 
+      {/* 頭（髪・顔ごと縮めて、あごを首の上にのせる） */}
+      <group position={[0, headLift, 0]} scale={HEAD_SCALE}>
       <HeadMesh shape={look.faceShape} skin={colors.skin} head={head} />
       <HairMesh look={look} color={colors.hair} head={head} />
       <Face look={look} skin={colors.skin} hair={colors.hair} />
+      </group>
     </group>
   );
 }
@@ -300,24 +310,24 @@ function Outfit({ kind, colors }: { kind: "tee" | "shirt" | "hoodie" | "sweater"
     return (
       <group>
         {[-1, 1].map((s) => (
-          <mesh key={s} position={[s * 0.045, 0.965, 0.06]} rotation={[0.5, s * 0.35, s * 0.55]} castShadow>
-            <boxGeometry args={[0.075, 0.05, 0.016]} />
-            <meshStandardMaterial color={colors.clothesLite} roughness={0.7} />
+          <mesh key={s} position={[s * 0.038, 1.132, 0.05]} rotation={[0.5, s * 0.35, s * 0.55]} castShadow>
+            <boxGeometry args={[0.062, 0.042, 0.013]} />
+            <meshStandardMaterial color={colors.clothesLite} roughness={0.8} />
           </mesh>
         ))}
-        <mesh position={[0, 0.7, 0.176]} castShadow>
-          <boxGeometry args={[0.03, 0.34, 0.01]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.7} />
+        <mesh position={[0, 0.92, 0.152]} castShadow>
+          <boxGeometry args={[0.024, 0.38, 0.008]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.8} />
         </mesh>
-        {[0.82, 0.72, 0.62, 0.52].map((y) => (
-          <mesh key={y} position={[0, y, 0.184]}>
-            <sphereGeometry args={[0.011, 10, 8]} />
-            <meshStandardMaterial color="#f3efe6" roughness={0.4} />
+        {[1.05, 0.96, 0.87, 0.78].map((y) => (
+          <mesh key={y} position={[0, y, 0.158]}>
+            <sphereGeometry args={[0.009, 10, 8]} />
+            <meshStandardMaterial color="#f3efe6" roughness={0.5} />
           </mesh>
         ))}
-        <mesh position={[0.085, 0.76, 0.162]} rotation={[-0.15, 0.4, 0]} castShadow>
-          <boxGeometry args={[0.07, 0.06, 0.01]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.7} />
+        <mesh position={[0.072, 0.99, 0.145]} rotation={[-0.1, 0.42, 0]} castShadow>
+          <boxGeometry args={[0.055, 0.05, 0.008]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.8} />
         </mesh>
       </group>
     );
@@ -325,32 +335,29 @@ function Outfit({ kind, colors }: { kind: "tee" | "shirt" | "hoodie" | "sweater"
   if (kind === "hoodie") {
     return (
       <group>
-        {/* フード */}
-        <mesh position={[0, 0.975, -0.07]} rotation={[1.15, 0, 0]} castShadow>
-          <torusGeometry args={[0.1, 0.05, 12, 24]} />
-          <meshStandardMaterial color={colors.clothes} roughness={0.85} />
+        <mesh position={[0, 1.13, -0.065]} rotation={[1.15, 0, 0]} castShadow>
+          <torusGeometry args={[0.08, 0.042, 12, 24]} />
+          <meshStandardMaterial color={colors.clothes} roughness={0.92} />
         </mesh>
-        {/* ひも */}
-        {[-0.035, 0.035].map((x) => (
+        {[-0.028, 0.028].map((x) => (
           <group key={x}>
-            <mesh position={[x, 0.84, 0.15]} rotation={[0.25, 0, 0]}>
-              <cylinderGeometry args={[0.006, 0.006, 0.12, 6]} />
+            <mesh position={[x, 1.055, 0.135]} rotation={[0.2, 0, 0]}>
+              <cylinderGeometry args={[0.005, 0.005, 0.11, 6]} />
               <meshStandardMaterial color="#f3efe6" />
             </mesh>
-            <mesh position={[x, 0.78, 0.165]}>
-              <sphereGeometry args={[0.011, 8, 8]} />
+            <mesh position={[x, 0.997, 0.146]}>
+              <sphereGeometry args={[0.009, 8, 8]} />
               <meshStandardMaterial color="#f3efe6" />
             </mesh>
           </group>
         ))}
-        {/* 前ポケット */}
-        <mesh position={[0, 0.56, 0.17]} rotation={[0.08, 0, 0]} castShadow>
-          <boxGeometry args={[0.2, 0.09, 0.02]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.85} />
+        <mesh position={[0, 0.8, 0.142]} rotation={[0.05, 0, 0]} castShadow>
+          <boxGeometry args={[0.17, 0.08, 0.016]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.92} />
         </mesh>
-        <mesh position={[0, 0.465, 0]}>
-          <cylinderGeometry args={[0.17, 0.168, 0.04, 28]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.9} />
+        <mesh position={[0, 0.685, 0]}>
+          <cylinderGeometry args={[0.146, 0.144, 0.035, 28]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.95} />
         </mesh>
       </group>
     );
@@ -358,48 +365,51 @@ function Outfit({ kind, colors }: { kind: "tee" | "shirt" | "hoodie" | "sweater"
   if (kind === "sweater") {
     return (
       <group>
-        <mesh position={[0, 0.975, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <torusGeometry args={[0.068, 0.024, 10, 24]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.95} />
+        <mesh position={[0, 1.14, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <torusGeometry args={[0.056, 0.02, 10, 24]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.97} />
         </mesh>
-        {[0.47, 0.5].map((y) => (
+        {[0.68, 0.705].map((y) => (
           <mesh key={y} position={[0, y, 0]}>
-            <cylinderGeometry args={[0.176, 0.174, 0.022, 28]} />
-            <meshStandardMaterial color={colors.clothesDark} roughness={0.95} />
+            <cylinderGeometry args={[0.146, 0.144, 0.018, 28]} />
+            <meshStandardMaterial color={colors.clothesDark} roughness={0.97} />
           </mesh>
         ))}
-        {/* 胸のライン */}
-        <mesh position={[0, 0.74, 0]}>
-          <cylinderGeometry args={[0.177, 0.18, 0.035, 28]} />
-          <meshStandardMaterial color="#c24a22" roughness={0.9} />
+        <mesh position={[0, 0.95, 0]}>
+          <cylinderGeometry args={[0.158, 0.157, 0.03, 28]} />
+          <meshStandardMaterial color="#c24a22" roughness={0.95} />
         </mesh>
       </group>
     );
   }
   // 半袖T
   return (
-    <mesh position={[0, 0.975, 0.005]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-      <torusGeometry args={[0.066, 0.013, 8, 24]} />
-      <meshStandardMaterial color={colors.clothesDark} roughness={0.8} />
+    <mesh position={[0, 1.14, 0.004]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+      <torusGeometry args={[0.055, 0.011, 8, 24]} />
+      <meshStandardMaterial color={colors.clothesDark} roughness={0.88} />
     </mesh>
   );
 }
 
-/** 丸いスニーカー（白いアッパーに服の色のライン、グレーの靴底） */
+/** すっきりしたスニーカー（白いアッパーに服の色のライン、グレーの靴底） */
 function Sneaker({ accent }: { accent: string }) {
   return (
-    <group position={[0, -0.33, 0.025]}>
-      <mesh position={[0, 0.015, 0]} scale={[1, 0.62, 1.45]} castShadow>
-        <sphereGeometry args={[0.07, 20, 14]} />
-        <meshStandardMaterial color="#f6f3ec" roughness={0.6} />
+    <group position={[0, 0, 0.03]}>
+      <mesh position={[0, 0.012, 0]} scale={[0.82, 0.5, 1.6]} castShadow>
+        <sphereGeometry args={[0.062, 20, 14]} />
+        <meshStandardMaterial color="#f4f1ea" roughness={0.75} />
       </mesh>
-      <mesh position={[0, -0.022, 0.005]} scale={[1, 1, 1.42]} castShadow>
-        <cylinderGeometry args={[0.072, 0.072, 0.022, 22]} />
-        <meshStandardMaterial color="#9a958c" roughness={0.9} />
+      <mesh position={[0, -0.016, 0.004]} scale={[0.85, 1, 1.62]} castShadow>
+        <cylinderGeometry args={[0.062, 0.062, 0.018, 22]} />
+        <meshStandardMaterial color="#8f8a82" roughness={0.9} />
       </mesh>
-      <mesh position={[0, 0.025, 0.03]} rotation={[0.35, 0, 0]} scale={[1, 0.25, 1.4]}>
-        <torusGeometry args={[0.055, 0.008, 6, 18, Math.PI]} />
-        <meshStandardMaterial color={accent} roughness={0.6} />
+      <mesh position={[0.05, 0.012, -0.01]} rotation={[0, Math.PI / 2, 0]} scale={[1.6, 0.35, 1]}>
+        <torusGeometry args={[0.03, 0.006, 6, 16, Math.PI]} />
+        <meshStandardMaterial color={accent} roughness={0.7} />
+      </mesh>
+      <mesh position={[-0.05, 0.012, -0.01]} rotation={[0, -Math.PI / 2, 0]} scale={[1.6, 0.35, 1]}>
+        <torusGeometry args={[0.03, 0.006, 6, 16, Math.PI]} />
+        <meshStandardMaterial color={accent} roughness={0.7} />
       </mesh>
     </group>
   );
@@ -412,7 +422,7 @@ function HeadMesh({ shape, skin, head }: { shape: string; skin: string; head: He
     <group>
       <mesh position={[0, 1.28, 0]} castShadow>
         <latheGeometry args={[points, 96]} />
-        <meshStandardMaterial color={skin} roughness={0.62} />
+        <meshStandardMaterial color={skin} roughness={0.78} />
       </mesh>
       {[-1, 1].map((s) => (
         <group key={s} position={[s * head.rx * 0.97, 1.255, -0.01]}>
@@ -460,7 +470,7 @@ function Face({ look, skin, hair }: { look: AvatarLook; skin: string; hair: stri
   const eyes = look.eyes;
   // 目の形：まるい・アーモンド・シャープは黒目の縦横比、眠そうは閉じた弧
   const eyeScale: [number, number, number] =
-    eyes === "almond" ? [1.18, 1.0, 0.32] : eyes === "sharp" ? [1.05, 0.88, 0.32] : [1, 1.28, 0.32];
+    eyes === "almond" ? [0.95, 0.72, 0.3] : eyes === "sharp" ? [0.9, 0.6, 0.3] : [0.72, 0.95, 0.3];
   const browTilt = eyes === "sharp" ? 0.32 : eyes === "sleepy" ? -0.08 : 0.06;
 
   return (
@@ -481,17 +491,13 @@ function Face({ look, skin, hair }: { look: AvatarLook; skin: string; hair: stri
                   <sphereGeometry args={[0.04, 20, 16]} />
                   <meshStandardMaterial color={ink} roughness={0.25} />
                 </mesh>
-                <mesh position={[0.012, 0.018, 0.012]}>
-                  <sphereGeometry args={[0.012, 10, 10]} />
-                  <meshBasicMaterial color="#ffffff" />
-                </mesh>
-                <mesh position={[-0.01, -0.016, 0.012]}>
-                  <sphereGeometry args={[0.006, 8, 8]} />
+                <mesh position={[0.008, 0.012, 0.011]}>
+                  <sphereGeometry args={[0.0075, 10, 10]} />
                   <meshBasicMaterial color="#ffffff" />
                 </mesh>
                 {eyes === "almond" || eyes === "sharp" ? (
-                  <mesh position={[0, 0.036, 0.006]} rotation={[0, 0, s * (eyes === "sharp" ? -0.25 : -0.08)]}>
-                    <capsuleGeometry args={[0.007, 0.07, 4, 10]} />
+                  <mesh position={[0, 0.026, 0.006]} rotation={[0, 0, Math.PI / 2 + s * (eyes === "sharp" ? -0.25 : -0.08)]}>
+                    <capsuleGeometry args={[0.006, 0.05, 4, 10]} />
                     <meshStandardMaterial color={ink} roughness={0.5} />
                   </mesh>
                 ) : null}
@@ -499,13 +505,13 @@ function Face({ look, skin, hair }: { look: AvatarLook; skin: string; hair: stri
             )}
             {/* 眉 */}
             <mesh position={[x, browY, browZ + 0.004]} rotation={[0, rot[1], s * -browTilt + Math.PI / 2]}>
-              <capsuleGeometry args={[0.009, 0.045, 4, 10]} />
+              <capsuleGeometry args={[0.0075, 0.05, 4, 10]} />
               <meshStandardMaterial color={browColor} roughness={0.7} />
             </mesh>
             {/* ほお */}
             <mesh position={[s * cheekX, cheekY, cheekZ + 0.001]} rotation={surfaceRotation(s * cheekX, cheekZ)} scale={[1.3, 0.8, 0.2]}>
               <sphereGeometry args={[0.032, 14, 10]} />
-              <meshStandardMaterial color="#f29aa8" transparent opacity={0.45} roughness={0.8} />
+              <meshStandardMaterial color="#f29aa8" transparent opacity={0.18} roughness={0.9} />
             </mesh>
           </group>
         );
@@ -548,7 +554,7 @@ function Face({ look, skin, hair }: { look: AvatarLook; skin: string; hair: stri
         </mesh>
       ) : (
         <mesh position={[0, mouthY + 0.012, mouthZ + 0.002]} rotation={[0, 0, Math.PI]}>
-          <torusGeometry args={[0.032, 0.0065, 8, 22, Math.PI]} />
+          <torusGeometry args={[0.026, 0.0055, 8, 22, Math.PI]} />
           <meshStandardMaterial color="#6b2a1e" />
         </mesh>
       )}

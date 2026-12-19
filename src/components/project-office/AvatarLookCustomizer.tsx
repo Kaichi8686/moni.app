@@ -166,7 +166,7 @@ export function AvatarLookCustomizer({ userId }: Props) {
           <directionalLight position={[2.4, 4, 3]} intensity={1.15} color="#fff4e0" />
           <directionalLight position={[-2.5, 2, -1.5]} intensity={0.45} color="#c7dcff" />
           <mesh position={[0, -0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <circleGeometry args={[0.62, 48]} />
+            <circleGeometry args={[0.42, 48]} />
             <meshStandardMaterial color="#f3c9a4" roughness={1} />
           </mesh>
           <OfficeAvatar3D look={look} />
@@ -293,8 +293,8 @@ function PreviewRig({ focus }: { focus: "face" | "body" }) {
   const target = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera }, dt) => {
     const step = Math.min(dt, 0.1);
-    const ty = focus === "face" ? 1.16 : 0.78;
-    const dist = focus === "face" ? 2.3 : 4.1;
+    const ty = focus === "face" ? 1.3 : 0.82;
+    const dist = focus === "face" ? 2.1 : 3.5;
     const c = controls.current;
     if (!c) return;
     target.copy(c.target);
