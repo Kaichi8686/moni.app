@@ -1,16 +1,18 @@
 "use client";
 
+/**
+ * オフィスのアバター（スタイリッシュ）。
+ * 4〜5頭身の細身の体に、小さめの頭。目は小さな楕円、つやを抑えたマットな質感。
+ * 服ごとの形（半袖T・シャツ・パーカー・セーター）とスニーカー。髪は HairMesh（頭の輪郭に沿った面）。
+ * 頭のパーツは y=1.28 を中心に作り、HEAD_SCALE で縮めて首の上にのせる。足元は y=0。
+ */
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
 import { Vector2, type Group } from "three";
-import {
-  clothesHex,
-  hairHex,
-  pantsHex,
-  skinHex,
-} from "@/lib/project-office/avatarLooks";
+import { clothesHex, hairHex, pantsHex, skinHex } from "@/lib/project-office/avatarLooks";
 import type { AvatarLook } from "@/lib/project-office/types";
-import { HairMesh } from "@/components/project-office/HairMesh";
+import { HairMesh, type HeadShape } from "@/components/project-office/HairMesh";
 
 /**
  * 参考チャート「顔の形の例（全８種類）」準拠。
@@ -35,8 +37,6 @@ function superEllipseR(rx: number, y: number, n: number): number {
 /** t: 0=顎 → 1=頭頂。全体を1式で描き、段差を出さない。 */
 function faceRadiusAt(shape: string, t: number): number {
   const y = (t - 0.5) * 2; // -1..1
-  // 下半分の正規化: 顎0 → 中央1
-  const lower = Math.max(0, Math.min(1, (y + 1) / 1));
 
   switch (shape) {
     case "oval": {
@@ -106,257 +106,12 @@ function faceRadiusAtWorldY(shape: string, worldY: number): number {
   return faceRadiusAt(shape, Math.max(0, Math.min(1, t)));
 }
 
-type Props = {
-  look: AvatarLook;
-  position?: [number, number, number];
-  facing?: "down" | "up" | "left" | "right";
-  walking?: boolean;
-  scale?: number;
-};
-
-/**
- * スタイリッシュな GeoGuessr 風アバター:
- * - 大きな頭＋読みやすい顔はそのまま
- * - 胴は細身、肩・襟・ベルトでシルエットを整える
- * - 髪・服・素材感をくっきり
- */
-const FACING_YAW: Record<NonNullable<Props["facing"]>, number> = {
-  down: 0,
-  up: Math.PI,
-  left: Math.PI / 2,
-  right: -Math.PI / 2,
-};
-
-export function OfficeAvatar3D({
-  look,
-  position = [0, 0, 0],
-  facing = "down",
-  walking = false,
-  scale = 1,
-}: Props) {
-  const group = useRef<Group>(null);
-  const leftLeg = useRef<Group>(null);
-  const rightLeg = useRef<Group>(null);
-  const leftArm = useRef<Group>(null);
-  const rightArm = useRef<Group>(null);
-
-  const colors = useMemo(
-    () => ({
-      skin: skinHex(look),
-      hair: hairHex(look),
-      clothes: clothesHex(look),
-      pants: pantsHex(look),
-      clothesDark: shadeHex(clothesHex(look), -0.18),
-      clothesLite: shadeHex(clothesHex(look), 0.12),
-      pantsDark: shadeHex(pantsHex(look), -0.22),
-    }),
-    [look],
-  );
-
-  const isHoodie = look.clothes.includes("hoodie");
-  const isSweater = look.clothes.includes("sweater");
-  const isShirt = look.clothes.includes("shirt");
-
-  useFrame((state) => {
-    if (!group.current) return;
-    const t = state.clock.elapsedTime;
-    if (walking) {
-      const swing = Math.sin(t * 10) * 0.65;
-      if (leftLeg.current) leftLeg.current.rotation.x = swing;
-      if (rightLeg.current) rightLeg.current.rotation.x = -swing;
-      if (leftArm.current) leftArm.current.rotation.x = -swing * 0.7;
-      if (rightArm.current) rightArm.current.rotation.x = swing * 0.7;
-      group.current.position.y = position[1] + Math.abs(Math.sin(t * 10)) * 0.045;
-    } else {
-      if (leftLeg.current) leftLeg.current.rotation.x = 0.04;
-      if (rightLeg.current) rightLeg.current.rotation.x = -0.02;
-      if (leftArm.current) leftArm.current.rotation.x = 0.05 + Math.sin(t * 1.4) * 0.03;
-      if (rightArm.current) rightArm.current.rotation.x = 0.05 - Math.sin(t * 1.4) * 0.03;
-      group.current.position.y = position[1] + Math.sin(t * 1.8) * 0.012;
-    }
-  });
-
-  return (
-    <group
-      ref={group}
-      position={position}
-      rotation={[0, FACING_YAW[facing], 0]}
-      scale={scale}
-    >
-      {/* legs — longer, tapered */}
-      <group ref={leftLeg} position={[-0.11, 0.34, 0]}>
-        <mesh position={[0, -0.12, 0]} castShadow>
-          <capsuleGeometry args={[0.075, 0.16, 6, 12]} />
-          <meshStandardMaterial color={colors.pants} roughness={0.78} />
-        </mesh>
-        <mesh position={[0, -0.02, 0.01]} castShadow>
-          <torusGeometry args={[0.07, 0.016, 8, 16]} />
-          <meshStandardMaterial color={colors.pantsDark} roughness={0.7} />
-        </mesh>
-        <Shoe />
-      </group>
-      <group ref={rightLeg} position={[0.11, 0.34, 0]}>
-        <mesh position={[0, -0.12, 0]} castShadow>
-          <capsuleGeometry args={[0.075, 0.16, 6, 12]} />
-          <meshStandardMaterial color={colors.pants} roughness={0.78} />
-        </mesh>
-        <mesh position={[0, -0.02, 0.01]} castShadow>
-          <torusGeometry args={[0.07, 0.016, 8, 16]} />
-          <meshStandardMaterial color={colors.pantsDark} roughness={0.7} />
-        </mesh>
-        <Shoe />
-      </group>
-
-      {/* slim torso (ends cleanly above belt) */}
-      <mesh position={[0, 0.68, 0]} castShadow>
-        <capsuleGeometry args={[0.185, 0.22, 8, 16]} />
-        <meshStandardMaterial color={colors.clothes} roughness={isSweater ? 0.9 : 0.72} />
-      </mesh>
-      {/* flat shirt hem */}
-      <mesh position={[0, 0.54, 0]} castShadow>
-        <cylinderGeometry args={[0.19, 0.195, 0.05, 20]} />
-        <meshStandardMaterial color={colors.clothes} roughness={0.72} />
-      </mesh>
-
-      {/* belt — solid band between shirt and pants */}
-      <mesh position={[0, 0.49, 0]} castShadow>
-        <cylinderGeometry args={[0.2, 0.2, 0.045, 22]} />
-        <meshStandardMaterial color="#1a1613" roughness={0.48} metalness={0.22} />
-      </mesh>
-      <mesh position={[0, 0.49, 0.195]} castShadow>
-        <boxGeometry args={[0.06, 0.038, 0.028]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.6} />
-      </mesh>
-
-      {/* pants waist under belt */}
-      <mesh position={[0, 0.42, 0]} castShadow>
-        <cylinderGeometry args={[0.175, 0.185, 0.08, 18]} />
-        <meshStandardMaterial color={colors.pants} roughness={0.8} />
-      </mesh>
-
-      {/* collar / neckline */}
-      {isHoodie ? (
-        <mesh position={[0, 0.88, -0.02]} castShadow>
-          <torusGeometry args={[0.14, 0.045, 10, 20]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.78} />
-        </mesh>
-      ) : isShirt ? (
-        <group position={[0, 0.9, 0.05]}>
-          <mesh position={[-0.04, 0, 0.02]} rotation={[0.15, 0, 0.4]} castShadow>
-            <boxGeometry args={[0.065, 0.045, 0.016]} />
-            <meshStandardMaterial color={colors.clothesLite} roughness={0.6} />
-          </mesh>
-          <mesh position={[0.04, 0, 0.02]} rotation={[0.15, 0, -0.4]} castShadow>
-            <boxGeometry args={[0.065, 0.045, 0.016]} />
-            <meshStandardMaterial color={colors.clothesLite} roughness={0.6} />
-          </mesh>
-        </group>
-      ) : (
-        <mesh position={[0, 0.9, 0.03]} castShadow>
-          <torusGeometry args={[0.085, 0.018, 8, 18]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.7} />
-        </mesh>
-      )}
-
-      {/* neck — sits above shirt, below head (no overlap) */}
-      <mesh position={[0, 0.98, 0]} castShadow>
-        <cylinderGeometry args={[0.07, 0.085, 0.12, 14]} />
-        <meshStandardMaterial color={colors.skin} roughness={0.55} />
-      </mesh>
-
-      {/* sculpted shoulders */}
-      <mesh position={[-0.19, 0.84, 0]} scale={[1.05, 0.85, 1]} castShadow>
-        <sphereGeometry args={[0.11, 16, 16]} />
-        <meshStandardMaterial color={colors.clothes} roughness={0.72} />
-      </mesh>
-      <mesh position={[0.19, 0.84, 0]} scale={[1.05, 0.85, 1]} castShadow>
-        <sphereGeometry args={[0.11, 16, 16]} />
-        <meshStandardMaterial color={colors.clothes} roughness={0.72} />
-      </mesh>
-
-      {/* arms — relaxed cool pose */}
-      <group ref={leftArm} position={[-0.21, 0.82, 0]} rotation={[0.18, 0.15, -0.55]}>
-        <mesh position={[0, -0.14, 0]} castShadow>
-          <capsuleGeometry args={[0.055, 0.2, 6, 12]} />
-          <meshStandardMaterial color={colors.clothes} roughness={0.72} />
-        </mesh>
-        <mesh position={[0, -0.02, 0]} castShadow>
-          <torusGeometry args={[0.05, 0.01, 6, 14]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.7} />
-        </mesh>
-        <Hand side="left" skin={colors.skin} />
-      </group>
-      <group ref={rightArm} position={[0.21, 0.82, 0]} rotation={[0.18, -0.15, 0.55]}>
-        <mesh position={[0, -0.14, 0]} castShadow>
-          <capsuleGeometry args={[0.055, 0.2, 6, 12]} />
-          <meshStandardMaterial color={colors.clothes} roughness={0.72} />
-        </mesh>
-        <mesh position={[0, -0.02, 0]} castShadow>
-          <torusGeometry args={[0.05, 0.01, 6, 14]} />
-          <meshStandardMaterial color={colors.clothesDark} roughness={0.7} />
-        </mesh>
-        <Hand side="right" skin={colors.skin} />
-      </group>
-
-      <HeadMesh shape={look.faceShape} skin={colors.skin} />
-      <HairMesh look={look} color={colors.hair} />
-      <Face look={look} skin={colors.skin} />
-    </group>
-  );
-}
-
-/**
- * 参考写真どおりのなめらかな顔型。
- * 継ぎ目を出さないよう、大きく重ねた楕円球だけでシルエットを作る。
- */
-function HeadMesh({ shape, skin }: { shape: string; skin: string }) {
-  const matProps = { color: skin, roughness: 0.58, metalness: 0 };
-  const blushProps = { color: "#f2a8b0", transparent: true, opacity: 0.3 };
-  const points = useMemo(() => buildFaceLathePoints(shape), [shape]);
-  const height = FACE_PROFILE_HEIGHT[shape] ?? FACE_PROFILE_HEIGHT.round;
-  const cheekY = 1.28 - height * 0.06;
-  const surfaceR = faceRadiusAtWorldY(shape, cheekY);
-  const cheekX = surfaceR * 0.55;
-  const cheekZ = surfaceR * 0.85;
-  const cheekR = shape === "plump" ? 0.05 : 0.034;
-
-  return (
-    <group>
-      {/* 1メッシュの回転体 — チャートのシルエットをそのまま再現 */}
-      <mesh position={[0, 1.28, 0]} castShadow>
-        <latheGeometry args={[points, 96]} />
-        <meshStandardMaterial {...matProps} flatShading={false} />
-      </mesh>
-
-      <mesh position={[-cheekX, cheekY, cheekZ]}>
-        <sphereGeometry args={[cheekR, 10, 10]} />
-        <meshStandardMaterial {...blushProps} />
-      </mesh>
-      <mesh position={[cheekX, cheekY, cheekZ]}>
-        <sphereGeometry args={[cheekR, 10, 10]} />
-        <meshStandardMaterial {...blushProps} />
-      </mesh>
-    </group>
-  );
-}
-
-function Shoe() {
-  return (
-    <group position={[0, -0.28, 0.03]}>
-      <mesh castShadow>
-        <boxGeometry args={[0.12, 0.07, 0.18]} />
-        <meshStandardMaterial color="#15120f" roughness={0.55} metalness={0.08} />
-      </mesh>
-      <mesh position={[0, -0.02, 0.02]} castShadow>
-        <boxGeometry args={[0.125, 0.025, 0.2]} />
-        <meshStandardMaterial color="#3a3530" roughness={0.85} />
-      </mesh>
-      <mesh position={[0, 0.02, -0.04]} castShadow>
-        <boxGeometry args={[0.1, 0.05, 0.08]} />
-        <meshStandardMaterial color="#0f0d0b" roughness={0.5} />
-      </mesh>
-    </group>
-  );
+/** 顔の形から、髪をかぶせる楕円体を求める */
+function headShapeFor(shape: string): HeadShape {
+  const height = FACE_PROFILE_HEIGHT[shape] ?? FACE_PROFILE_HEIGHT.round!;
+  let rx = 0;
+  for (let i = 0; i <= 40; i += 1) rx = Math.max(rx, faceRadiusAt(shape, i / 40));
+  return { cy: 1.28, rx, ry: height / 2, profile: (y) => faceRadiusAtWorldY(shape, y) };
 }
 
 /** 回転体表面の Z（x オフセット込み）。顔からパーツが浮かないようにする。 */
@@ -365,207 +120,444 @@ function faceSurfaceZ(shape: string, worldY: number, x = 0): number {
   return Math.sqrt(Math.max(0.0004, r * r - x * x));
 }
 
-function Face({ look, skin }: { look: AvatarLook; skin: string }) {
-  // 面長は目・口をやや下げ、尖り顎は口を下げる（写真チャート準拠）
-  const faceH = FACE_PROFILE_HEIGHT[look.faceShape] ?? FACE_PROFILE_HEIGHT.round;
-  const longish = look.faceShape === "long";
-  const pointed =
-    look.faceShape === "heart" ||
-    look.faceShape === "triangle" ||
-    look.faceShape === "diamond";
-  // ひし形はこめかみが細い＋前髪と重なりやすいので目を少し下げる
-  const eyeY =
-    1.28 +
-    faceH *
-      (look.faceShape === "diamond"
-        ? -0.02
-        : longish
-          ? 0.0
-          : 0.04);
-  const mouthY =
-    1.28 -
-    faceH *
-      (look.faceShape === "square"
-        ? 0.18
-        : pointed
-          ? 0.22
-          : longish
-            ? 0.28
-            : look.faceShape === "plump"
-              ? 0.2
-              : 0.24);
-  const noseY = 1.28 - faceH * (longish ? 0.1 : pointed ? 0.06 : 0.05);
+type Props = {
+  look: AvatarLook;
+  position?: [number, number, number];
+  facing?: "down" | "up" | "left" | "right";
+  walking?: boolean;
+  scale?: number;
+};
 
-  const eyeR = 0.068;
-  // 目は扁平＋半分埋めて顔に貼る（側面で浮かない）
-  const eyeDepth = 0.014;
-  const eyeZScale = eyeDepth / eyeR;
-  const eyeSurfaceR = faceRadiusAtWorldY(look.faceShape, eyeY);
-  const eyeX = Math.min(0.1, eyeSurfaceR * 0.34);
-  const eyeSurfZ = faceSurfaceZ(look.faceShape, eyeY, eyeX);
-  // 中心を表面より内側に：前面キャップだけ見える
-  const eyeZ = eyeSurfZ - eyeDepth * 0.15;
-  const pupilZ = eyeSurfZ + 0.004;
-  const glintZ = eyeSurfZ + 0.007;
+const FACING_YAW: Record<NonNullable<Props["facing"]>, number> = {
+  down: 0,
+  up: Math.PI,
+  left: Math.PI / 2,
+  right: -Math.PI / 2,
+};
 
-  const mouthSurfZ = faceSurfaceZ(look.faceShape, mouthY, 0);
-  const noseSurfZ = faceSurfaceZ(look.faceShape, noseY, 0);
-  // 口は表面すぐ外側（埋めすぎると弧の中央が消える）
-  const mouthZ = mouthSurfZ + 0.003;
-  const noseZ = noseSurfZ + 0.002;
+/** 頭の大きさ（体に対して） */
+const HEAD_SCALE = 0.74;
+/** 首の上端（あごがのる高さ） */
+const NECK_TOP = 1.2;
 
-  const sleepy = look.eyes === "sleepy";
-  const whiteScale: [number, number, number] =
-    look.eyes === "almond"
-      ? [1.28, 0.7, eyeZScale]
-      : look.eyes === "sharp"
-        ? [1.38, 0.64, eyeZScale]
-        : [1, 1, eyeZScale];
-  const pupilR =
-    look.eyes === "almond" ? 0.034 : look.eyes === "sharp" ? 0.03 : 0.04;
-  const pupilY = eyeY + (look.eyes === "sharp" ? 0.01 : 0);
-  const noseTint = shadeHex(skin, -0.08);
+/** 細身の胴（腰からえりまで） */
+const TORSO_PROFILE: [number, number][] = [
+  [0.001, 0.66],
+  [0.128, 0.665],
+  [0.14, 0.72],
+  [0.138, 0.8],
+  [0.15, 0.92],
+  [0.158, 1.0],
+  [0.148, 1.065],
+  [0.108, 1.115],
+  [0.058, 1.142],
+  [0.001, 1.15],
+];
+
+export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", walking = false, scale = 1 }: Props) {
+  const group = useRef<Group>(null);
+  const leftLeg = useRef<Group>(null);
+  const rightLeg = useRef<Group>(null);
+  const leftArm = useRef<Group>(null);
+  const rightArm = useRef<Group>(null);
+
+  const colors = useMemo(() => {
+    const clothes = clothesHex(look);
+    const pants = pantsHex(look);
+    return {
+      skin: skinHex(look),
+      hair: hairHex(look),
+      clothes,
+      pants,
+      clothesDark: shadeHex(clothes, -0.2),
+      clothesLite: shadeHex(clothes, 0.18),
+      pantsDark: shadeHex(pants, -0.22),
+    };
+  }, [look]);
+
+  const head = useMemo(() => headShapeFor(look.faceShape), [look.faceShape]);
+  const headLift = NECK_TOP - (head.cy - head.ry) * HEAD_SCALE;
+  const torso = useMemo(() => TORSO_PROFILE.map(([r, y]) => new Vector2(r, y)), []);
+
+  const kind = look.clothes.includes("hoodie")
+    ? "hoodie"
+    : look.clothes.includes("sweater")
+      ? "sweater"
+      : look.clothes.includes("shirt")
+        ? "shirt"
+        : "tee";
+
+  useFrame((state) => {
+    if (!group.current) return;
+    const t = state.clock.elapsedTime;
+    if (walking) {
+      const swing = Math.sin(t * 10) * 0.6;
+      if (leftLeg.current) leftLeg.current.rotation.x = swing;
+      if (rightLeg.current) rightLeg.current.rotation.x = -swing;
+      if (leftArm.current) leftArm.current.rotation.x = -swing * 0.75;
+      if (rightArm.current) rightArm.current.rotation.x = swing * 0.75;
+      group.current.position.y = position[1] + Math.abs(Math.sin(t * 10)) * 0.04;
+    } else {
+      if (leftLeg.current) leftLeg.current.rotation.x = 0;
+      if (rightLeg.current) rightLeg.current.rotation.x = 0;
+      const breathe = Math.sin(t * 1.6) * 0.03;
+      if (leftArm.current) leftArm.current.rotation.x = 0.04 + breathe;
+      if (rightArm.current) rightArm.current.rotation.x = 0.04 - breathe;
+      group.current.position.y = position[1] + Math.sin(t * 1.8) * 0.008;
+    }
+  });
+
+  const longSleeve = kind !== "tee";
 
   return (
-    <group>
-      {sleepy ? (
-        <>
-          <mesh position={[-eyeX, eyeY, eyeSurfZ + 0.008]} rotation={[0, 0, Math.PI / 2]}>
-            <capsuleGeometry args={[0.01, 0.06, 6, 12]} />
-            <meshStandardMaterial color="#1a1410" roughness={0.4} />
+    <group ref={group} position={position} rotation={[0, FACING_YAW[facing], 0]} scale={scale}>
+      {/* 足 */}
+      {([
+        [leftLeg, -0.07],
+        [rightLeg, 0.07],
+      ] as const).map(([ref, x]) => (
+        <group key={x} ref={ref} position={[x, 0.66, 0]}>
+          <mesh position={[0, -0.29, 0]} castShadow>
+            <capsuleGeometry args={[0.05, 0.46, 8, 16]} />
+            <meshStandardMaterial color={colors.pants} roughness={0.88} />
           </mesh>
-          <mesh position={[eyeX, eyeY, eyeSurfZ + 0.008]} rotation={[0, 0, Math.PI / 2]}>
-            <capsuleGeometry args={[0.01, 0.06, 6, 12]} />
-            <meshStandardMaterial color="#1a1410" roughness={0.4} />
+          <mesh position={[0, -0.555, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.049, 0.011, 8, 20]} />
+            <meshStandardMaterial color={colors.pantsDark} roughness={0.88} />
           </mesh>
-        </>
-      ) : (
-        <>
-          <mesh position={[-eyeX, eyeY, eyeZ]} scale={whiteScale}>
-            <sphereGeometry args={[eyeR, 16, 16]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.28} />
-          </mesh>
-          <mesh position={[eyeX, eyeY, eyeZ]} scale={whiteScale}>
-            <sphereGeometry args={[eyeR, 16, 16]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.28} />
-          </mesh>
-          <mesh position={[-eyeX, pupilY, pupilZ]} scale={[1, 1, 0.45]}>
-            <sphereGeometry args={[pupilR, 14, 14]} />
-            <meshStandardMaterial color="#14110f" roughness={0.25} metalness={0.1} />
-          </mesh>
-          <mesh position={[eyeX, pupilY, pupilZ]} scale={[1, 1, 0.45]}>
-            <sphereGeometry args={[pupilR, 14, 14]} />
-            <meshStandardMaterial color="#14110f" roughness={0.25} metalness={0.1} />
-          </mesh>
-          <mesh position={[-eyeX + 0.012, pupilY + 0.012, glintZ]}>
-            <sphereGeometry args={[0.011, 8, 8]} />
-            <meshStandardMaterial color="#ffffff" />
-          </mesh>
-          <mesh position={[eyeX + 0.012, pupilY + 0.012, glintZ]}>
-            <sphereGeometry args={[0.011, 8, 8]} />
-            <meshStandardMaterial color="#ffffff" />
-          </mesh>
-          {/* brow shadow for sharp / almond */}
-          {look.eyes === "sharp" || look.eyes === "almond" ? (
-            <>
-              <mesh
-                position={[-eyeX, eyeY + 0.05, eyeSurfZ + 0.006]}
-                rotation={[0, 0, look.eyes === "sharp" ? 0.25 : 0.08]}
-              >
-                <capsuleGeometry args={[0.007, 0.065, 4, 8]} />
-                <meshStandardMaterial color="#1a1410" roughness={0.6} />
-              </mesh>
-              <mesh
-                position={[eyeX, eyeY + 0.05, eyeSurfZ + 0.006]}
-                rotation={[0, 0, look.eyes === "sharp" ? -0.25 : -0.08]}
-              >
-                <capsuleGeometry args={[0.007, 0.065, 4, 8]} />
-                <meshStandardMaterial color="#1a1410" roughness={0.6} />
-              </mesh>
-            </>
-          ) : null}
-        </>
-      )}
+          <group position={[0, -0.62, 0]}>
+            <Sneaker accent={colors.clothes} />
+          </group>
+        </group>
+      ))}
 
-      {/* nose — 表面に浅く乗せる */}
-      <mesh
-        position={[0, noseY, noseZ]}
-        scale={
-          look.nose === "straight"
-            ? [0.7, 1.35, 0.7]
-            : look.nose === "button"
-              ? [1.2, 1.05, 0.85]
-              : [1, 1, 0.75]
-        }
-      >
-        <sphereGeometry args={[look.nose === "button" ? 0.032 : 0.022, 12, 12]} />
-        <meshStandardMaterial color={noseTint} roughness={0.55} />
+      {/* 腰 */}
+      <mesh position={[0, 0.67, 0]} castShadow>
+        <cylinderGeometry args={[0.12, 0.128, 0.08, 24]} />
+        <meshStandardMaterial color={colors.pants} roughness={0.88} />
       </mesh>
 
-      {/* mouth — 薄い線として表面すぐ外側に置く */}
-      {look.mouth === "open" ? (
-        <mesh position={[0, mouthY, mouthZ]} scale={[1, 0.85, 0.45]}>
-          <sphereGeometry args={[0.026, 12, 12]} />
-          <meshStandardMaterial color="#5a2418" roughness={0.5} />
-        </mesh>
-      ) : look.mouth === "grin" ? (
-        <mesh
-          position={[0, mouthY - 0.005, mouthZ]}
-          rotation={[0.12, 0, 0]}
-          scale={[1, 1, 0.4]}
-        >
-          <capsuleGeometry args={[0.018, 0.065, 4, 10]} />
-          <meshStandardMaterial color="#e8899a" roughness={0.55} />
-        </mesh>
-      ) : look.mouth === "neutral" ? (
-        <mesh position={[0, mouthY, mouthZ]} scale={[1, 1, 0.45]}>
-          <capsuleGeometry args={[0.005, 0.05, 4, 8]} />
-          <meshStandardMaterial color="#5a2418" />
-        </mesh>
-      ) : (
-        <mesh
-          position={[0, mouthY - 0.006, mouthZ]}
-          rotation={[Math.PI + 0.12, 0, 0]}
-        >
-          <torusGeometry args={[0.042, 0.007, 8, 22, Math.PI]} />
-          <meshStandardMaterial color="#5a2418" />
-        </mesh>
-      )}
+      {/* 胴 */}
+      <mesh castShadow>
+        <latheGeometry args={[torso, 40]} />
+        <meshStandardMaterial color={colors.clothes} roughness={kind === "sweater" ? 0.97 : 0.86} />
+      </mesh>
+      <Outfit kind={kind} colors={colors} />
+
+      {/* 首 */}
+      <mesh position={[0, 1.165, 0]} castShadow>
+        <cylinderGeometry args={[0.043, 0.05, 0.09, 16]} />
+        <meshStandardMaterial color={colors.skin} roughness={0.78} />
+      </mesh>
+
+      {/* 腕 */}
+      {([
+        [leftArm, -1],
+        [rightArm, 1],
+      ] as const).map(([ref, side]) => (
+        <group key={side} ref={ref} position={[side * 0.152, 1.075, 0]} rotation={[0.04, 0, side * 0.09]}>
+          <mesh position={[0, -0.025, 0]} castShadow>
+            <sphereGeometry args={[0.048, 18, 14]} />
+            <meshStandardMaterial color={colors.clothes} roughness={0.86} />
+          </mesh>
+          <mesh position={[0, longSleeve ? -0.19 : -0.07, 0]} castShadow>
+            <capsuleGeometry args={[0.042, longSleeve ? 0.3 : 0.07, 6, 14]} />
+            <meshStandardMaterial color={colors.clothes} roughness={0.86} />
+          </mesh>
+          {longSleeve ? (
+            <mesh position={[0, -0.36, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <torusGeometry args={[0.037, 0.01, 8, 18]} />
+              <meshStandardMaterial color={kind === "shirt" ? colors.clothesLite : colors.clothesDark} roughness={0.88} />
+            </mesh>
+          ) : (
+            <mesh position={[0, -0.24, 0]} castShadow>
+              <capsuleGeometry args={[0.032, 0.2, 6, 14]} />
+              <meshStandardMaterial color={colors.skin} roughness={0.78} />
+            </mesh>
+          )}
+          {/* 手 */}
+          <mesh position={[0, -0.415, 0.004]} scale={[0.85, 1.15, 0.7]} castShadow>
+            <sphereGeometry args={[0.038, 18, 14]} />
+            <meshStandardMaterial color={colors.skin} roughness={0.78} />
+          </mesh>
+          <mesh position={[-side * 0.024, -0.395, 0.018]} castShadow>
+            <sphereGeometry args={[0.013, 10, 10]} />
+            <meshStandardMaterial color={colors.skin} roughness={0.78} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* 頭（髪・顔ごと縮めて、あごを首の上にのせる） */}
+      <group position={[0, headLift, 0]} scale={HEAD_SCALE}>
+      <HeadMesh shape={look.faceShape} skin={colors.skin} head={head} />
+      <HairMesh look={look} color={colors.hair} head={head} />
+      <Face look={look} skin={colors.skin} hair={colors.hair} />
+      </group>
     </group>
   );
 }
 
-function Hand({ side, skin }: { side: "left" | "right"; skin: string }) {
-  const mirror = side === "left" ? -1 : 1;
-  return (
-    <group position={[0, -0.28, 0.02]} rotation={[0.4, 0, mirror * 0.08]}>
-      <mesh position={[0, 0.035, 0]} castShadow>
-        <cylinderGeometry args={[0.03, 0.036, 0.035, 10]} />
-        <meshStandardMaterial color={skin} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, -0.02, 0.01]} castShadow>
-        <boxGeometry args={[0.09, 0.085, 0.035]} />
-        <meshStandardMaterial color={skin} roughness={0.55} />
-      </mesh>
-      <mesh
-        position={[mirror * 0.055, -0.005, 0.02]}
-        rotation={[0.45, 0, mirror * 0.9]}
-        castShadow
-      >
-        <capsuleGeometry args={[0.015, 0.04, 3, 8]} />
-        <meshStandardMaterial color={skin} roughness={0.55} />
-      </mesh>
-      {[
-        { x: -0.03, len: 0.04 },
-        { x: -0.01, len: 0.05 },
-        { x: 0.01, len: 0.05 },
-        { x: 0.028, len: 0.038 },
-      ].map((f, i) => (
-        <mesh key={i} position={[f.x, -0.08, 0.01]} rotation={[0.4, 0, 0]} castShadow>
-          <capsuleGeometry args={[0.012, f.len, 3, 8]} />
-          <meshStandardMaterial color={skin} roughness={0.55} />
+type Colors = {
+  skin: string;
+  clothes: string;
+  clothesDark: string;
+  clothesLite: string;
+};
+
+/** 服ごとの形（えり・ボタン・フード・ポケット・すそ） */
+function Outfit({ kind, colors }: { kind: "tee" | "shirt" | "hoodie" | "sweater"; colors: Colors }) {
+  if (kind === "shirt") {
+    return (
+      <group>
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[s * 0.038, 1.132, 0.05]} rotation={[0.5, s * 0.35, s * 0.55]} castShadow>
+            <boxGeometry args={[0.062, 0.042, 0.013]} />
+            <meshStandardMaterial color={colors.clothesLite} roughness={0.8} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.92, 0.152]} castShadow>
+          <boxGeometry args={[0.024, 0.38, 0.008]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.8} />
         </mesh>
+        {[1.05, 0.96, 0.87, 0.78].map((y) => (
+          <mesh key={y} position={[0, y, 0.158]}>
+            <sphereGeometry args={[0.009, 10, 8]} />
+            <meshStandardMaterial color="#f3efe6" roughness={0.5} />
+          </mesh>
+        ))}
+        <mesh position={[0.072, 0.99, 0.145]} rotation={[-0.1, 0.42, 0]} castShadow>
+          <boxGeometry args={[0.055, 0.05, 0.008]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.8} />
+        </mesh>
+      </group>
+    );
+  }
+  if (kind === "hoodie") {
+    return (
+      <group>
+        <mesh position={[0, 1.13, -0.065]} rotation={[1.15, 0, 0]} castShadow>
+          <torusGeometry args={[0.08, 0.042, 12, 24]} />
+          <meshStandardMaterial color={colors.clothes} roughness={0.92} />
+        </mesh>
+        {[-0.028, 0.028].map((x) => (
+          <group key={x}>
+            <mesh position={[x, 1.055, 0.135]} rotation={[0.2, 0, 0]}>
+              <cylinderGeometry args={[0.005, 0.005, 0.11, 6]} />
+              <meshStandardMaterial color="#f3efe6" />
+            </mesh>
+            <mesh position={[x, 0.997, 0.146]}>
+              <sphereGeometry args={[0.009, 8, 8]} />
+              <meshStandardMaterial color="#f3efe6" />
+            </mesh>
+          </group>
+        ))}
+        <mesh position={[0, 0.8, 0.142]} rotation={[0.05, 0, 0]} castShadow>
+          <boxGeometry args={[0.17, 0.08, 0.016]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.92} />
+        </mesh>
+        <mesh position={[0, 0.685, 0]}>
+          <cylinderGeometry args={[0.146, 0.144, 0.035, 28]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.95} />
+        </mesh>
+      </group>
+    );
+  }
+  if (kind === "sweater") {
+    return (
+      <group>
+        <mesh position={[0, 1.14, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <torusGeometry args={[0.056, 0.02, 10, 24]} />
+          <meshStandardMaterial color={colors.clothesDark} roughness={0.97} />
+        </mesh>
+        {[0.68, 0.705].map((y) => (
+          <mesh key={y} position={[0, y, 0]}>
+            <cylinderGeometry args={[0.146, 0.144, 0.018, 28]} />
+            <meshStandardMaterial color={colors.clothesDark} roughness={0.97} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.95, 0]}>
+          <cylinderGeometry args={[0.158, 0.157, 0.03, 28]} />
+          <meshStandardMaterial color="#c24a22" roughness={0.95} />
+        </mesh>
+      </group>
+    );
+  }
+  // 半袖T
+  return (
+    <mesh position={[0, 1.14, 0.004]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+      <torusGeometry args={[0.055, 0.011, 8, 24]} />
+      <meshStandardMaterial color={colors.clothesDark} roughness={0.88} />
+    </mesh>
+  );
+}
+
+/** すっきりしたスニーカー（白いアッパーに服の色のライン、グレーの靴底） */
+function Sneaker({ accent }: { accent: string }) {
+  return (
+    <group position={[0, 0, 0.03]}>
+      <mesh position={[0, 0.012, 0]} scale={[0.82, 0.5, 1.6]} castShadow>
+        <sphereGeometry args={[0.062, 20, 14]} />
+        <meshStandardMaterial color="#f4f1ea" roughness={0.75} />
+      </mesh>
+      <mesh position={[0, -0.016, 0.004]} scale={[0.85, 1, 1.62]} castShadow>
+        <cylinderGeometry args={[0.062, 0.062, 0.018, 22]} />
+        <meshStandardMaterial color="#8f8a82" roughness={0.9} />
+      </mesh>
+      <mesh position={[0.05, 0.012, -0.01]} rotation={[0, Math.PI / 2, 0]} scale={[1.6, 0.35, 1]}>
+        <torusGeometry args={[0.03, 0.006, 6, 16, Math.PI]} />
+        <meshStandardMaterial color={accent} roughness={0.7} />
+      </mesh>
+      <mesh position={[-0.05, 0.012, -0.01]} rotation={[0, -Math.PI / 2, 0]} scale={[1.6, 0.35, 1]}>
+        <torusGeometry args={[0.03, 0.006, 6, 16, Math.PI]} />
+        <meshStandardMaterial color={accent} roughness={0.7} />
+      </mesh>
+    </group>
+  );
+}
+
+/** 顔の回転体と耳 */
+function HeadMesh({ shape, skin, head }: { shape: string; skin: string; head: HeadShape }) {
+  const points = useMemo(() => buildFaceLathePoints(shape), [shape]);
+  return (
+    <group>
+      <mesh position={[0, 1.28, 0]} castShadow>
+        <latheGeometry args={[points, 96]} />
+        <meshStandardMaterial color={skin} roughness={0.78} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <group key={s} position={[s * head.rx * 0.97, 1.255, -0.01]}>
+          <mesh scale={[0.55, 1, 0.8]} castShadow>
+            <sphereGeometry args={[0.05, 16, 12]} />
+            <meshStandardMaterial color={skin} roughness={0.62} />
+          </mesh>
+          <mesh position={[s * 0.012, 0, 0.012]} scale={[0.3, 0.6, 0.5]}>
+            <sphereGeometry args={[0.05, 12, 10]} />
+            <meshStandardMaterial color={shadeHex(skin, -0.12)} roughness={0.7} />
+          </mesh>
+        </group>
       ))}
+    </group>
+  );
+}
+
+/** 顔の表面に貼りつく向き（表面の法線へ回す） */
+function surfaceRotation(x: number, z: number): [number, number, number] {
+  return [0, Math.atan2(x, z), 0];
+}
+
+function Face({ look, skin, hair }: { look: AvatarLook; skin: string; hair: string }) {
+  const shape = look.faceShape;
+  const faceH = FACE_PROFILE_HEIGHT[shape] ?? FACE_PROFILE_HEIGHT.round!;
+  const longish = shape === "long";
+  const pointed = shape === "heart" || shape === "triangle" || shape === "diamond";
+  const eyeY = 1.28 + faceH * (shape === "diamond" ? 0.015 : longish ? 0.01 : 0.03);
+  const mouthY =
+    1.28 - faceH * (shape === "square" ? 0.18 : pointed ? 0.21 : longish ? 0.27 : shape === "plump" ? 0.2 : 0.22);
+  const noseY = 1.28 - faceH * (longish ? 0.09 : 0.06);
+  const browY = eyeY + 0.072;
+  const cheekY = eyeY - 0.07;
+
+  const eyeX = Math.min(0.1, faceRadiusAtWorldY(shape, eyeY) * 0.36);
+  const eyeZ = faceSurfaceZ(shape, eyeY, eyeX);
+  const browZ = faceSurfaceZ(shape, browY, eyeX);
+  const noseZ = faceSurfaceZ(shape, noseY, 0);
+  const mouthZ = faceSurfaceZ(shape, mouthY, 0);
+  const cheekX = Math.min(0.15, faceRadiusAtWorldY(shape, cheekY) * 0.58);
+  const cheekZ = faceSurfaceZ(shape, cheekY, cheekX);
+
+  const ink = "#2a1e18";
+  const browColor = shadeHex(hair, -0.25);
+  const eyes = look.eyes;
+  // 目の形：まるい・アーモンド・シャープは黒目の縦横比、眠そうは閉じた弧
+  const eyeScale: [number, number, number] =
+    eyes === "almond" ? [0.95, 0.72, 0.3] : eyes === "sharp" ? [0.9, 0.6, 0.3] : [0.72, 0.95, 0.3];
+  const browTilt = eyes === "sharp" ? 0.32 : eyes === "sleepy" ? -0.08 : 0.06;
+
+  return (
+    <group>
+      {[-1, 1].map((s) => {
+        const x = s * eyeX;
+        const rot = surfaceRotation(x, eyeZ);
+        return (
+          <group key={s}>
+            {eyes === "sleepy" ? (
+              <mesh position={[x, eyeY - 0.005, eyeZ + 0.004]} rotation={[0, rot[1], 0]}>
+                <torusGeometry args={[0.03, 0.008, 8, 18, Math.PI]} />
+                <meshStandardMaterial color={ink} roughness={0.5} />
+              </mesh>
+            ) : (
+              <group position={[x, eyeY, eyeZ - 0.004]} rotation={rot}>
+                <mesh scale={eyeScale}>
+                  <sphereGeometry args={[0.04, 20, 16]} />
+                  <meshStandardMaterial color={ink} roughness={0.25} />
+                </mesh>
+                <mesh position={[0.008, 0.012, 0.011]}>
+                  <sphereGeometry args={[0.0075, 10, 10]} />
+                  <meshBasicMaterial color="#ffffff" />
+                </mesh>
+                {eyes === "almond" || eyes === "sharp" ? (
+                  <mesh position={[0, 0.026, 0.006]} rotation={[0, 0, Math.PI / 2 + s * (eyes === "sharp" ? -0.25 : -0.08)]}>
+                    <capsuleGeometry args={[0.006, 0.05, 4, 10]} />
+                    <meshStandardMaterial color={ink} roughness={0.5} />
+                  </mesh>
+                ) : null}
+              </group>
+            )}
+            {/* 眉 */}
+            <mesh position={[x, browY, browZ + 0.004]} rotation={[0, rot[1], s * -browTilt + Math.PI / 2]}>
+              <capsuleGeometry args={[0.0075, 0.05, 4, 10]} />
+              <meshStandardMaterial color={browColor} roughness={0.7} />
+            </mesh>
+            {/* ほお */}
+            <mesh position={[s * cheekX, cheekY, cheekZ + 0.001]} rotation={surfaceRotation(s * cheekX, cheekZ)} scale={[1.3, 0.8, 0.2]}>
+              <sphereGeometry args={[0.032, 14, 10]} />
+              <meshStandardMaterial color="#f29aa8" transparent opacity={0.18} roughness={0.9} />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* 鼻 */}
+      {look.nose === "straight" ? (
+        <mesh position={[0, noseY + 0.005, noseZ + 0.004]}>
+          <capsuleGeometry args={[0.011, 0.028, 4, 10]} />
+          <meshStandardMaterial color={shadeHex(skin, -0.1)} roughness={0.6} />
+        </mesh>
+      ) : (
+        <mesh position={[0, noseY, noseZ + 0.002]} scale={[1.1, 0.85, 0.7]}>
+          <sphereGeometry args={[look.nose === "button" ? 0.022 : 0.015, 14, 12]} />
+          <meshStandardMaterial color={shadeHex(skin, -0.1)} roughness={0.6} />
+        </mesh>
+      )}
+
+      {/* 口 */}
+      {look.mouth === "grin" ? (
+        <group position={[0, mouthY + 0.008, mouthZ + 0.002]}>
+          <mesh rotation={[0, 0, Math.PI]} scale={[1, 0.8, 1]}>
+            <circleGeometry args={[0.038, 20, 0, Math.PI]} />
+            <meshStandardMaterial color="#6b2a1e" roughness={0.6} side={THREE.DoubleSide} />
+          </mesh>
+          <mesh position={[0, -0.018, 0.001]} scale={[1, 0.5, 1]}>
+            <circleGeometry args={[0.018, 14]} />
+            <meshStandardMaterial color="#ef8f9c" roughness={0.6} />
+          </mesh>
+        </group>
+      ) : look.mouth === "open" ? (
+        <mesh position={[0, mouthY, mouthZ + 0.001]} scale={[0.8, 1, 0.35]}>
+          <sphereGeometry args={[0.022, 14, 12]} />
+          <meshStandardMaterial color="#6b2a1e" roughness={0.6} />
+        </mesh>
+      ) : look.mouth === "neutral" ? (
+        <mesh position={[0, mouthY, mouthZ + 0.003]} rotation={[0, 0, Math.PI / 2]}>
+          <capsuleGeometry args={[0.006, 0.04, 4, 8]} />
+          <meshStandardMaterial color="#6b2a1e" />
+        </mesh>
+      ) : (
+        <mesh position={[0, mouthY + 0.012, mouthZ + 0.002]} rotation={[0, 0, Math.PI]}>
+          <torusGeometry args={[0.026, 0.0055, 8, 22, Math.PI]} />
+          <meshStandardMaterial color="#6b2a1e" />
+        </mesh>
+      )}
     </group>
   );
 }
