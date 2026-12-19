@@ -143,18 +143,41 @@ function visualViewportClientBottom(): number {
   if (!vv) return window.innerHeight;
   return visualViewportClientTop() + vv.height;
 }
+/**
+ * 全画面の編集中は、ページ自体の背景も作業スペースと同じ点々にする。
+ * iOS はキーボード表示時に fixed の層より下（アクセサリ行の裏）にページの背景を見せるため、
+ * そこが白い空白にならないようにする。
+ */
+function useWorkspaceDocumentBackdrop(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const targets = [document.documentElement, document.body];
+    const prev = targets.map((el) => ({
+      backgroundColor: el.style.backgroundColor,
+      backgroundImage: el.style.backgroundImage,
+      backgroundSize: el.style.backgroundSize,
+    }));
+    for (const el of targets) {
+      el.style.backgroundColor = "#e4e4e7";
+      el.style.backgroundImage = "radial-gradient(circle, #a1a1aa 1px, transparent 1px)";
+      el.style.backgroundSize = "18px 18px";
+    }
+    return () => {
+      targets.forEach((el, k) => {
+        el.style.backgroundColor = prev[k].backgroundColor;
+        el.style.backgroundImage = prev[k].backgroundImage;
+        el.style.backgroundSize = prev[k].backgroundSize;
+      });
+    };
+  }, [active]);
+}
+
 /** position:fixed; bottom:0 の位置（クライアント座標）。iOS では innerHeight とずれることがある */
 function measureFixedLayerBottom(probe: HTMLElement): number {
   return probe.getBoundingClientRect().bottom;
 }
 /** 書式バー位置をキーボードのアニメーション中に取り直すタイミング */
 const DOCK_REMEASURE_MS = [120, 320, 650, 1000] as const;
-/**
- * 可視領域がこれ以上縮んでいたらキーボード表示中とみなす。
- * iOS はキーボード表示時にページをスクロールし、fixed の層も一緒に上へずれるため、
- * 「fixed の下端からの距離」ではなく可視領域の縮みで判定する
- */
-const DOCK_KEYBOARD_OPEN_SHRINK_PX = 120;
 /** 編集終了後、キーボード下降を待ってから iOS のレイアウトビューポートを直す */
 const REPAIR_VIEWPORT_AFTER_EDIT_MS = [60, 420] as const;
 /** 用紙エディタのピンチ拡大（作業スペースと同じ translate + scale） */
@@ -3323,6 +3346,7 @@ function SheetFullscreenEditor({
   });
   const keyboard = useVisualKeyboard();
   const { shell: workspaceCoverStyle, shadow: workspaceShadowStyle } = useFullscreenCoverStyles();
+  useWorkspaceDocumentBackdrop(true);
   const overlayDrag = useRef<
     | { kind: "shape"; startX: number; startY: number; curX: number; curY: number }
     | { kind: "pen"; points: Array<{ x: number; y: number }> }
@@ -4861,7 +4885,6 @@ function SheetFullscreenEditor({
       )}
 
       {/* 編集中は常に表示。iOS は bottom:0 でキーボード直上（transition なし） */}
-      <KeyboardDebugOverlay />
 
       {showOverlayFormatBar && editingOverlayText
         ? createPortal(
@@ -4935,67 +4958,6 @@ function SheetFullscreenEditor({
         : null}
       </div>
     </>
-  );
-}
-
-/**
- * 実機のキーボード・書式バー位置の計測値を画面左上に出す（URL に ?kbdebug=1 で ON、?kbdebug=0 で OFF。
- * ON は端末に記憶される）。表示は CSS px。
- */
-function KeyboardDebugOverlay() {
-  const [lines, setLines] = useState<string[] | null>(null);
-  /** iOS はキーボード表示時に fixed の層ごとずらすので、可視領域の上端に合わせて置く */
-  const [topPx, setTopPx] = useState(4);
-  useEffect(() => {
-    let enabled = false;
-    try {
-      const q = new URLSearchParams(window.location.search).get("kbdebug");
-      if (q === "1") window.localStorage.setItem("moni:kbdebug", "1");
-      if (q === "0") window.localStorage.removeItem("moni:kbdebug");
-      enabled = window.localStorage.getItem("moni:kbdebug") === "1";
-    } catch {
-      enabled = false;
-    }
-    if (!enabled) return;
-    const probe = document.createElement("div");
-    probe.style.cssText =
-      "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
-    document.body.appendChild(probe);
-    const timer = window.setInterval(() => {
-      const vv = window.visualViewport;
-      const r = (n: number | undefined) => (n == null ? "-" : String(Math.round(n)));
-      const bar = document.querySelector("[data-text-format-bar]")?.getBoundingClientRect();
-      const caret = (document.activeElement as HTMLElement | null)?.getBoundingClientRect();
-      const vvBottom = vv ? visualViewportClientBottom() : undefined;
-      const fixedBottom = probe.getBoundingClientRect().bottom;
-      const kbOpen = vv ? window.innerHeight - vv.height > DOCK_KEYBOARD_OPEN_SHRINK_PX : false;
-      // fixed の top:t はクライアント座標で t + (fixedBottom − innerHeight) に来る
-      setTopPx(Math.round(visualViewportClientTop() + 4 - (fixedBottom - window.innerHeight)));
-      setLines([
-        `screen ${r(window.screen?.width)}x${r(window.screen?.height)}  inner ${r(window.innerWidth)}x${r(window.innerHeight)}`,
-        `vv h ${r(vv?.height)}  top ${r(vv?.offsetTop)}  pageTop ${r(vv?.pageTop)}  bottom ${r(vvBottom)}`,
-        `scrollY ${r(window.scrollY)}  fixedBottom ${r(fixedBottom)}  kb ${kbOpen ? "open" : "closed"}`,
-        `bar top ${r(bar?.top)}  bottom ${r(bar?.bottom)}`,
-        `bar→vv下端 ${bar && vvBottom != null ? r(vvBottom - bar.bottom) : "-"}  入力欄 top ${r(caret?.top)}`,
-      ]);
-    }, 250);
-    return () => {
-      window.clearInterval(timer);
-      probe.remove();
-    };
-  }, []);
-  if (!lines) return null;
-  return createPortal(
-    <div
-      aria-hidden
-      className="pointer-events-none fixed left-1 z-[9500] rounded bg-black/75 px-2 py-1 font-mono text-[10px] leading-tight text-white"
-      style={{ top: topPx }}
-    >
-      {lines.map((line) => (
-        <div key={line}>{line}</div>
-      ))}
-    </div>,
-    document.body,
   );
 }
 
