@@ -4871,6 +4871,8 @@ function SheetFullscreenEditor({
       )}
 
       {/* 編集中は常に表示。iOS は bottom:0 でキーボード直上（transition なし） */}
+      <KeyboardDebugOverlay />
+
       {showOverlayFormatBar && editingOverlayText
         ? createPortal(
             <div className="pointer-events-none" style={keyboard.dockStyle}>
@@ -4943,6 +4945,66 @@ function SheetFullscreenEditor({
         : null}
       </div>
     </>
+  );
+}
+
+/**
+ * 実機のキーボード・書式バー位置の計測値を画面左上に出す（URL に ?kbdebug=1 で ON、?kbdebug=0 で OFF。
+ * ON は端末に記憶される）。表示は CSS px。
+ */
+function KeyboardDebugOverlay() {
+  const [lines, setLines] = useState<string[] | null>(null);
+  useEffect(() => {
+    let enabled = false;
+    try {
+      const q = new URLSearchParams(window.location.search).get("kbdebug");
+      if (q === "1") window.localStorage.setItem("moni:kbdebug", "1");
+      if (q === "0") window.localStorage.removeItem("moni:kbdebug");
+      enabled = window.localStorage.getItem("moni:kbdebug") === "1";
+    } catch {
+      enabled = false;
+    }
+    if (!enabled) return;
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;";
+    document.body.appendChild(probe);
+    const timer = window.setInterval(() => {
+      const vv = window.visualViewport;
+      const r = (n: number | undefined) => (n == null ? "-" : String(Math.round(n)));
+      const bar = document.querySelector("[data-text-format-bar]")?.getBoundingClientRect();
+      const caret = (document.activeElement as HTMLElement | null)?.getBoundingClientRect();
+      const vvBottom = vv ? vv.offsetTop + vv.height : undefined;
+      let stored = "-";
+      try {
+        stored = window.localStorage.getItem(storedDockInsetKey()) ?? "-";
+      } catch {
+        /* ignore */
+      }
+      setLines([
+        `screen ${r(window.screen?.width)}x${r(window.screen?.height)}  inner ${r(window.innerWidth)}x${r(window.innerHeight)}`,
+        `vv h ${r(vv?.height)}  top ${r(vv?.offsetTop)}  bottom ${r(vvBottom)}`,
+        `scrollY ${r(window.scrollY)}  fixedBottom ${r(probe.getBoundingClientRect().bottom)}`,
+        `bar top ${r(bar?.top)}  bottom ${r(bar?.bottom)}  stored ${stored}`,
+        `bar→vv下端 ${bar && vvBottom != null ? r(vvBottom - bar.bottom) : "-"}  入力欄 top ${r(caret?.top)}`,
+      ]);
+    }, 250);
+    return () => {
+      window.clearInterval(timer);
+      probe.remove();
+    };
+  }, []);
+  if (!lines) return null;
+  return createPortal(
+    <div
+      aria-hidden
+      className="pointer-events-none fixed left-1 top-1 z-[9500] rounded bg-black/75 px-2 py-1 font-mono text-[10px] leading-tight text-white"
+    >
+      {lines.map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+    </div>,
+    document.body,
   );
 }
 
