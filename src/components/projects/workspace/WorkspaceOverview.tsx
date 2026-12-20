@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PenLine, Plus } from "lucide-react";
+import { Flag, PenLine, Plus, Sparkles } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
-import { ProjectGoalBanner } from "@/components/projects/workspace/ProjectGoalBanner";
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
-import { StickyBelowWorkspaceHeader } from "@/components/projects/workspace/StickyBelowWorkspaceHeader";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
-import { NearHorizonRoadmapView } from "@/components/projects/workspace/roadmap/NearHorizonRoadmapView";
+import { OverviewDueSoonTasks } from "@/components/projects/workspace/OverviewDueSoonTasks";
+import { RoadmapTwoLevelTrack } from "@/components/projects/workspace/roadmap/RoadmapTwoLevelTrack";
 import { RoadmapAchieveConfirmDialog } from "@/components/projects/workspace/roadmap/RoadmapAchieveConfirmDialog";
 import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapStepCreateSheet";
 import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointPeekSheet";
@@ -60,7 +59,6 @@ export default function WorkspaceOverview() {
   const problemMotivation = projectBrief.problemMotivation.trim();
   const roadmapEditHref = `/projects/${projectId}/roadmap`;
   const [goalDetailOpen, setGoalDetailOpen] = useState(false);
-  const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [achievePhaseId, setAchievePhaseId] = useState<string | null>(null);
   const [achieveBusy, setAchieveBusy] = useState(false);
   const [achieveError, setAchieveError] = useState("");
@@ -122,12 +120,7 @@ export default function WorkspaceOverview() {
    * 全区間のステップを、表示する順（中間地点1の手前 → 1と2のあいだ → …）に並べて番号を振る。
    * 「いまのステップ」は未完了の先頭で、いつも、いま歩いている区間にある。
    */
-  const {
-    nearStepItems,
-    segmentItems,
-    currentMainIndex,
-    currentStepId,
-  } = useMemo(() => {
+  const { segmentItems, currentStepId } = useMemo(() => {
     const built = buildStepListItems(segmentPhases.flat(), {
       issues,
       assigneeUserId: uid,
@@ -142,16 +135,11 @@ export default function WorkspaceOverview() {
         .filter((item): item is NonNullable<typeof item> => Boolean(item))
         .map((item) => ({ ...item, stepNumber: ++n })),
     );
-    const flat = segs.flat();
-    const current = built.currentStepId ? flat.findIndex((item) => item.id === built.currentStepId) : -1;
-    const nearIds = new Set(nearPhases.map((p) => p.id));
     return {
-      nearStepItems: flat.filter((item) => nearIds.has(item.id)),
       segmentItems: segs,
-      currentMainIndex: Math.max(0, current),
       currentStepId: built.currentStepId,
     };
-  }, [issues, nearPhases, segmentPhases, tx, uid]);
+  }, [issues, segmentPhases, tx, uid]);
 
   const waypointItems = useMemo(
     () =>
@@ -172,6 +160,34 @@ export default function WorkspaceOverview() {
       }),
     [waypointPhases],
   );
+
+  /** 概要の道に渡す形（中間地点と、区間ごとのマス） */
+  const trackWaypoints = useMemo(
+    () => waypointPhases.map((p) => ({ id: p.id, title: p.title, completed: isPhaseCompleted(p.status) })),
+    [waypointPhases],
+  );
+  const trackSegments = useMemo(
+    () => segmentPhases.map((seg) => seg.map((p) => ({ id: p.id, completed: isPhaseCompleted(p.status) }))),
+    [segmentPhases],
+  );
+
+  /** いまのステップ（いま歩いている区間の未完了の先頭） */
+  const currentStep = useMemo(() => {
+    if (!currentStepId) return null;
+    const seg = segmentItems[activeSegment] ?? [];
+    const at = seg.findIndex((item) => item.id === currentStepId);
+    if (at < 0) return null;
+    const item = seg[at]!;
+    if (item.status === "completed") return null;
+    const stepIssues = issues.filter((issue) => issue.phaseId === item.id && issue.status !== "cancelled");
+    return {
+      id: item.id,
+      title: item.title,
+      positionInSegment: at + 1,
+      issueDone: stepIssues.filter((issue) => issue.status === "done").length,
+      issueTotal: stepIssues.length,
+    };
+  }, [activeSegment, currentStepId, issues, segmentItems]);
 
   const activeWaypointId = useMemo(
     () => firstOpenWaypoint(waypointPhases)?.id ?? null,
@@ -242,17 +258,6 @@ export default function WorkspaceOverview() {
     roadmap.phases,
     saveCoachingContext,
   ]);
-
-  /** プロジェクト切替時は開き直し */
-  useEffect(() => {
-    setExpandedIds([]);
-  }, [projectId]);
-
-  /** 今やっているステップは最初から開く（他の開いているステップは閉じない） */
-  useEffect(() => {
-    if (!currentStepId) return;
-    setExpandedIds((prev) => (prev.includes(currentStepId) ? prev : [...prev, currentStepId]));
-  }, [currentStepId]);
 
   const achievePhase = achievePhaseId
     ? sortedPhases.find((phase) => phase.id === achievePhaseId) ?? null
@@ -343,134 +348,179 @@ export default function WorkspaceOverview() {
           <div className="mb-4">
             <ProjectBriefSection />
           </div>
-          {project && problemMotivation ? (
-            <StickyBelowWorkspaceHeader>
-              <ProjectGoalBanner
-                variant="why"
-                projectName={project.name}
-                goal={problemMotivation}
-                onClick={() => setGoalDetailOpen(true)}
-              />
-            </StickyBelowWorkspaceHeader>
+          {problemMotivation ? (
+            <button
+              type="button"
+              onClick={() => setGoalDetailOpen(true)}
+              className="mb-4 flex w-full flex-col gap-0.5 text-left active:scale-[0.98] active:brightness-[0.85]"
+            >
+              <span className="text-[11px] text-[#6E5E55]">{tx("社会に与えたい影響", "The impact you want to have")}</span>
+              <span className="text-[14px] font-medium leading-relaxed text-[#2A1A12]">{problemMotivation}</span>
+            </button>
           ) : null}
-          <NearHorizonRoadmapView
-            nearSteps={nearStepItems}
-            segments={segmentItems}
-            waypoints={waypointItems}
-            currentIndex={currentMainIndex}
-            expandedIds={expandedIds}
-            onToggle={(id) =>
-              setExpandedIds((prev) =>
-                prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-              )
-            }
-            onSelectTask={(task) => {
-              if (!task.issueId) return;
-              router.push(`/projects/${projectId}/issues?task=${encodeURIComponent(task.issueId)}`);
-            }}
-            projectName={project.name}
-            projectGoal={projectGoal}
-            onGoalClick={() => setGoalDetailOpen(true)}
-            activeWaypointId={activeWaypointId}
-            onAddNextStep={
-              canEdit && roadmap.canEdit && briefReady ? () => setNextStepOpen(true) : undefined
-            }
-            onDecideWaypoint={
-              canEdit && roadmap.canEdit && briefReady ? () => setWaypointCreateOpen(true) : undefined
-            }
-            addNextStepDisabled={createBusy}
-            onSelectWaypoint={(waypoint, index) => {
-              setPeekWaypoint({
-                id: waypoint.id,
-                title: waypoint.title,
-                goal: waypoint.goal,
-                status: waypoint.status,
-                index,
-              });
-            }}
-            renderExpandedActions={(step) => {
-              if (step.status === "completed") return null;
-              if (!roadmap.canEdit) return null;
-              const phase = nearPhases.find((item) => item.id === step.id);
-              if (!phase || phase.sideOf) return null;
-              const isCurrent =
-                phase.status === "in_progress" ||
-                nearPhases.findIndex((item) => item.id === phase.id) === currentMainIndex;
-              if (!isCurrent) return null;
-              return (
+
+          {trackWaypoints.length > 0 || sortedPhases.length > 0 ? (
+            <RoadmapTwoLevelTrack
+              waypoints={trackWaypoints}
+              segments={trackSegments}
+              currentStepId={currentStep?.id ?? null}
+              listHref={roadmapEditHref}
+              onSelectWaypoint={(index) => {
+                const waypoint = waypointItems[index];
+                if (!waypoint) return;
+                setPeekWaypoint({
+                  id: waypoint.id,
+                  title: waypoint.title,
+                  goal: waypoint.goal,
+                  status: waypoint.status,
+                  index,
+                });
+              }}
+            />
+          ) : null}
+
+          {currentStep ? (
+            <div className="mt-6">
+              <p className="text-[12px] font-bold text-[#9E3A18]">
+                {tx(
+                  `いまのステップ ・ この区間の${currentStep.positionInSegment}つ目`,
+                  `Current step · #${currentStep.positionInSegment} in this section`,
+                )}
+              </p>
+              <h3 className="mt-0.5 text-[26px] font-black leading-tight tracking-[0.01em] text-[#2A1A12]">
+                {currentStep.title}
+              </h3>
+              {currentStep.issueTotal > 0 ? (
+                <div className="mt-3 flex items-center gap-2.5">
+                  <span
+                    className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1E6DD]"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={currentStep.issueTotal}
+                    aria-valuenow={currentStep.issueDone}
+                  >
+                    <span
+                      className="rounded-full bg-[#C24A22] transition-[width] duration-500"
+                      style={{ width: `${(currentStep.issueDone / currentStep.issueTotal) * 100}%` }}
+                    />
+                  </span>
+                  <span className="text-[12px] text-[#6E5E55]">
+                    {tx(
+                      `課題 ${currentStep.issueDone}/${currentStep.issueTotal} おわった`,
+                      `${currentStep.issueDone}/${currentStep.issueTotal} tasks done`,
+                    )}
+                  </span>
+                </div>
+              ) : null}
+              {roadmap.canEdit ? (
+                <div className="mt-3.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAchieveError("");
+                      setAchievePhaseId(currentStep.id);
+                    }}
+                    className="inline-flex min-h-11 items-center rounded-full bg-[#C24A22] px-4 text-[13px] font-bold text-white active:scale-[0.98] active:brightness-[0.85]"
+                  >
+                    {tx("このステップを達成する", "Mark step achieved")}
+                  </button>
+                  {canEdit && briefReady ? (
+                    <button
+                      type="button"
+                      disabled={createBusy}
+                      onClick={() => setNextStepOpen(true)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[#8A3FFC] bg-white px-4 text-[13px] font-bold text-[#6F2BD9] active:scale-[0.98] active:brightness-[0.85] disabled:opacity-50"
+                    >
+                      <Sparkles className="h-4 w-4" aria-hidden />
+                      {tx("次の一歩を決める", "Decide the next step")}
+                    </button>
+                  ) : null}
+                  {canEdit && briefReady && waypointPhases.length === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setWaypointCreateOpen(true)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#E8D6C8] bg-white px-4 text-[13px] font-medium text-[#9E3A18] active:scale-[0.98] active:brightness-[0.85]"
+                    >
+                      <Flag className="h-4 w-4" aria-hidden />
+                      {tx("中間地点を決める", "Set a waypoint")}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="mt-6">
                 <button
                   type="button"
+                  disabled={!canEdit || !roadmap.canEdit || createBusy}
                   onClick={() => {
-                    setAchieveError("");
-                    setAchievePhaseId(step.id);
+                    if (!canEdit || !roadmap.canEdit) return;
+                    if (!briefReady) {
+                      /** まず社会に与えたい影響とゴールを決める（概要の入力画面を開く） */
+                      window.dispatchEvent(new Event("moni:edit-project-brief"));
+                      return;
+                    }
+                    if (waypointPhases.length === 0) {
+                      setWaypointCreateOpen(true);
+                      return;
+                    }
+                    setCreateSheetMode("default");
+                    setCreateSheetOpen(true);
                   }}
-                  className="min-h-[44px] w-full rounded-full bg-orange-500 text-sm font-bold text-white shadow-md hover:bg-orange-600"
+                  className="flex w-full flex-col items-center gap-3 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-10 text-center transition hover:border-orange-300 hover:bg-orange-50/40 disabled:opacity-50"
                 >
-                  {tx("このステップを達成する", "Mark step achieved")}
-                </button>
-              );
-            }}
-            emptyNearSteps={
-              <button
-                type="button"
-                disabled={!canEdit || !roadmap.canEdit || createBusy}
-                onClick={() => {
-                  if (!canEdit || !roadmap.canEdit) return;
-                  if (!briefReady) {
-                    /** まず社会に与えたい影響とゴールを決める（概要の入力画面を開く） */
-                    window.dispatchEvent(new Event("moni:edit-project-brief"));
-                    return;
-                  }
-                  if (waypointPhases.length === 0) {
-                    setWaypointCreateOpen(true);
-                    return;
-                  }
-                  setCreateSheetMode("default");
-                  setCreateSheetOpen(true);
-                }}
-                className="flex w-full flex-col items-center gap-3 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-10 text-center transition hover:border-orange-300 hover:bg-orange-50/40 disabled:opacity-50"
-              >
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm">
-                  <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
-                </span>
-                <span className="text-sm font-semibold text-zinc-800">
-                  {briefReady
-                    ? waypointPhases.length === 0
-                      ? tx("まず、中間地点を決めよう", "First, set a waypoint")
-                      : activeSegment > 0
-                        ? tx("次の到達状態を追加", "Add the next arrival state")
-                        : tx("最初の到達状態を追加", "Add the first arrival state")
-                    : tx("まず、影響とゴールを決めよう", "First, set your impact and goal")}
-                </span>
-                <span className="max-w-xs text-[13px] text-zinc-500">
-                  {briefReady
-                    ? waypointPhases.length === 0
-                      ? tx(
-                          "ゴールの手前に、目印を1つ置きます。2つの質問に答えるだけ。",
-                          "Place one marker before the goal. Just two questions.",
-                        )
-                      : (activeSegment > 0
-                          ? activeSegment >= waypointPhases.length
-                            ? tx(
-                                "中間地点に着きました。ゴールに向けて「〜な状態」で書きましょう。",
-                                "You reached a waypoint. Write the next arrival states toward the goal.",
-                              )
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-orange-500 text-white shadow-sm">
+                    <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
+                  </span>
+                  <span className="text-sm font-semibold text-zinc-800">
+                    {briefReady
+                      ? waypointPhases.length === 0
+                        ? tx("まず、中間地点を決めよう", "First, set a waypoint")
+                        : activeSegment > 0
+                          ? tx("次の到達状態を追加", "Add the next arrival state")
+                          : tx("最初の到達状態を追加", "Add the first arrival state")
+                      : tx("まず、影響とゴールを決めよう", "First, set your impact and goal")}
+                  </span>
+                  <span className="max-w-xs text-[13px] text-zinc-500">
+                    {briefReady
+                      ? waypointPhases.length === 0
+                        ? tx(
+                            "ゴールの手前に、目印を1つ置きます。2つの質問に答えるだけ。",
+                            "Place one marker before the goal. Just two questions.",
+                          )
+                        : (activeSegment > 0
+                            ? activeSegment >= waypointPhases.length
+                              ? tx(
+                                  "中間地点に着きました。ゴールに向けて「〜な状態」で書きましょう。",
+                                  "You reached a waypoint. Write the next arrival states toward the goal.",
+                                )
+                              : tx(
+                                  "中間地点に着きました。次の中間地点に向けて「〜な状態」で書きましょう。",
+                                  "You reached a waypoint. Write the next arrival states toward the next one.",
+                                )
                             : tx(
-                                "中間地点に着きました。次の中間地点に向けて「〜な状態」で書きましょう。",
-                                "You reached a waypoint. Write the next arrival states toward the next one.",
-                              )
-                          : tx(
-                              "まずは最初の1〜2個から。「〜な状態」で書きましょう。",
-                              "Start with 1–2. Write them as arrival states.",
-                            ))
-                    : tx(
-                        "社会にどのような影響を与えたいかと、ゴールを決めると、最初の一歩を考えられます。",
-                        "Once you set the impact you want to have and your goal, you can plan your first step.",
-                      )}
-                </span>
-              </button>
-            }
-          />
+                                "まずは最初の1〜2個から。「〜な状態」で書きましょう。",
+                                "Start with 1–2. Write them as arrival states.",
+                              ))
+                      : tx(
+                          "社会にどのような影響を与えたいかと、ゴールを決めると、最初の一歩を考えられます。",
+                          "Once you set the impact you want to have and your goal, you can plan your first step.",
+                        )}
+                  </span>
+                </button>
+            </div>
+          )}
+
+          <div className="mt-6">
+            <OverviewDueSoonTasks
+              issues={issues}
+              userId={uid}
+              customGenres={coachingContext.customTaskGenres}
+              onSelect={(issue) =>
+                router.push(`/projects/${projectId}/issues?task=${encodeURIComponent(issue.id)}`)
+              }
+            />
+          </div>
         </section>
 
         {project && projectGoal ? (
@@ -717,7 +767,6 @@ export default function WorkspaceOverview() {
               }
               await wsReload();
               setAchievePhaseId(null);
-              setExpandedIds((prev) => prev.filter((id) => id !== achievePhase.id));
 
               /** 近視野を達成したら、枠が空くので次の一歩を決められる */
               if (achievedWasNear && canEdit) {
