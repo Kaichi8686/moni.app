@@ -77,6 +77,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
     return (readQuery().flow as FlowId) ?? null;
   });
   const [intro, setIntro] = useState<string | null>(null);
+  const [introOn, setIntroOn] = useState(false);
   const [retry, setRetry] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [blank, setBlank] = useState<"who" | "what" | "how" | null>(null);
@@ -121,6 +122,8 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
               ? SCENE_LINES.extra
               : SCENE_LINES.scene1;
       setIntro(line);
+      setIntroOn(true);
+      window.setTimeout(() => setIntroOn(false), reduceMotion ? 0 : 700);
       window.setTimeout(() => setIntro(null), reduceMotion ? 0 : 1000);
     }
   };
@@ -244,8 +247,14 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
     <div className="relative flex min-h-0 flex-1 flex-col">
       {intro && typeof document !== "undefined"
         ? createPortal(
-            <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#1E2430] px-6">
-              <p className="text-center font-[family-name:var(--font-noto-serif-jp),serif] text-[18px] text-[#F2F0EA]">
+            <div
+              className="fixed inset-0 z-[95] flex items-center justify-center bg-[#1E2430] px-6"
+              style={{
+                opacity: introOn ? 1 : 0,
+                transition: reduceMotion ? "none" : "opacity 280ms ease",
+              }}
+            >
+              <p className="text-center font-[family-name:var(--font-noto-serif-jp),serif] text-[18px] leading-relaxed text-[#F2F0EA]">
                 {intro}
               </p>
             </div>,
@@ -677,37 +686,27 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
           </p>
         )}
         <p className="mt-4 text-[12px] text-[var(--why-muted)]">貢献の言葉</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {contribPool.map((w) => (
-            <WordChip
-              key={w.wordId}
-              label={w.label}
-              selected={state.theme.contributionWordId === w.wordId}
-              onClick={() =>
-                setState((s) => ({
-                  ...s,
-                  theme: { ...s.theme, contributionWordId: w.wordId, fellBack: contribFellBack },
-                }))
-              }
-            />
-          ))}
-        </div>
+        <WhyOptionList
+          options={contribPool.map((w) => ({ id: w.wordId, label: w.label }))}
+          selectedIds={state.theme.contributionWordId ? [state.theme.contributionWordId] : []}
+          onToggle={(id) =>
+            setState((s) => ({
+              ...s,
+              theme: { ...s.theme, contributionWordId: id, fellBack: contribFellBack },
+            }))
+          }
+        />
         <p className="mt-4 text-[12px] text-[var(--why-muted)]">変化の言葉</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {changePool.map((w) => (
-            <WordChip
-              key={w.wordId}
-              label={w.label}
-              selected={state.theme.changeWordId === w.wordId}
-              onClick={() =>
-                setState((s) => ({
-                  ...s,
-                  theme: { ...s.theme, changeWordId: w.wordId, fellBack: changeFellBack },
-                }))
-              }
-            />
-          ))}
-        </div>
+        <WhyOptionList
+          options={changePool.map((w) => ({ id: w.wordId, label: w.label }))}
+          selectedIds={state.theme.changeWordId ? [state.theme.changeWordId] : []}
+          onToggle={(id) =>
+            setState((s) => ({
+              ...s,
+              theme: { ...s.theme, changeWordId: id, fellBack: changeFellBack },
+            }))
+          }
+        />
         {(contribFellBack || changeFellBack) && !state.board.extraUsed ? (
           <button
             type="button"
@@ -919,28 +918,6 @@ function Blank({
   );
 }
 
-function WordChip({
-  label,
-  selected,
-  onClick,
-}: {
-  label: string;
-  selected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`min-h-12 rounded-full border px-4 text-[14px] ${
-        selected ? "border-[var(--why-accent)] bg-[var(--why-accent)] text-white" : "border-[var(--why-line)]"
-      }`}
-    >
-      {label}
-    </button>
-  );
-}
-
 function OverlapStage({
   contrib,
   change,
@@ -972,19 +949,20 @@ function OverlapStage({
   const overlapIds = new Set([...contribOverlap, ...changeOverlap].map((w) => w.wordId));
   const words = [...contrib, ...change];
   return (
-    <div className="flex min-h-[7rem] flex-wrap items-center justify-center gap-2 py-2">
+    <div className="flex min-h-[5.5rem] flex-col items-center justify-center gap-1 py-1">
       {words.map((w) => {
         const overlap = overlapIds.has(w.wordId);
+        const settled = glowing && overlap;
         return (
           <span
             key={`${w.wordId}-${w.label}`}
-            className={`rounded-full px-3 py-1 text-[13px] transition-all duration-500 ${
-              glowing && overlap
-                ? "scale-110 bg-[var(--why-surface)] text-[var(--why-text)] shadow-[0_0_12px_rgba(238,116,48,0.55)]"
-                : glowing
-                  ? "opacity-40"
-                  : ""
-            }`}
+            className="font-[family-name:var(--font-noto-serif-jp),serif] text-[15px] leading-7"
+            style={{
+              color: settled ? "var(--why-text)" : "var(--why-muted)",
+              opacity: glowing && !overlap ? 0.45 : 1,
+              transform: settled && !reduceMotion ? "translateY(0)" : undefined,
+              transition: reduceMotion ? "none" : "opacity 500ms ease, color 500ms ease",
+            }}
           >
             {w.label}
           </span>

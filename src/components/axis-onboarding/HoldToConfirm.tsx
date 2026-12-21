@@ -58,7 +58,7 @@ export function HoldToConfirm({ disabled, reduceMotion, onConfirmed }: Props) {
       onPointerUp={stop}
       onPointerLeave={stop}
       onPointerCancel={stop}
-      className="relative mx-auto flex h-28 w-28 items-center justify-center rounded-full"
+      className="relative mx-auto flex h-24 w-24 items-center justify-center rounded-full"
       aria-label="長押しで確定する"
     >
       <svg className="absolute inset-0" viewBox="0 0 80 80" aria-hidden>
@@ -82,14 +82,14 @@ export function HoldToConfirm({ disabled, reduceMotion, onConfirmed }: Props) {
           <circle
             cx="40"
             cy="40"
-            r={reduceMotion ? r : 38}
+            r={r}
             fill="none"
             stroke="var(--why-accent)"
-            strokeWidth="2"
-            opacity={reduceMotion ? 0.4 : 0.7}
+            strokeWidth="4"
+            opacity={reduceMotion ? 0.35 : 0.55}
           >
             {reduceMotion ? null : (
-              <animate attributeName="r" from="34" to="39" dur="0.45s" fill="freeze" />
+              <animate attributeName="opacity" from="0.7" to="0" dur="0.45s" fill="freeze" />
             )}
           </circle>
         ) : null}

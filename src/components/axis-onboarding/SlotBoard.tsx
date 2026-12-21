@@ -21,16 +21,21 @@ export function SlotBoard({ remainingLabel, items, ringWords, onOpen }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col pt-1">
       <p className="text-center text-[12px] text-[var(--why-muted)]">{remainingLabel}</p>
-      <div className="mx-auto mt-1.5 flex h-10 w-10 items-center justify-center rounded-full border border-[var(--why-line)]">
-        <span className="px-1 text-center text-[9px] leading-tight text-[var(--why-muted)]">
-          {ringWords.length ? ringWords.slice(-1)[0] : "言葉"}
+      <div className="mx-auto mt-1.5 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--why-line)]">
+        <span
+          key={ringWords.slice(-1)[0] ?? "empty"}
+          className="px-0.5 text-center text-[9px] leading-tight text-[var(--why-muted)]"
+        >
+          {ringWords.length ? ringWords.slice(-1)[0] : ""}
         </span>
       </div>
       {ringWords.length ? (
         <p className="mt-1 line-clamp-1 text-center text-[11px] text-[var(--why-muted)]">
           {ringWords.join(" ・ ")}
         </p>
-      ) : null}
+      ) : (
+        <p className="mt-1 h-4" />
+      )}
       <ul className="mt-2 min-h-0 flex-1 overflow-y-auto">
         {items.map((item) => (
           <li key={item.id}>
