@@ -12,6 +12,7 @@ import {
   FileText,
   ImagePlus,
   Italic,
+  LayoutTemplate,
   Link2,
   List,
   ListOrdered,
@@ -35,8 +36,14 @@ import {
   type ReactNode,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import { DocumentFormatPicker } from "@/components/projects/DocumentFormatPicker";
 import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
 import { a4MinHeightForWidth } from "@/lib/projects/documents";
+import {
+  isBlankDocumentContent,
+  isDefaultDocumentTitle,
+  type DocumentTemplate,
+} from "@/lib/projects/documentTemplates";
 
 const PAGE_MAX_WIDTH = 680;
 const PAGE_MIN_HEIGHT = a4MinHeightForWidth(PAGE_MAX_WIDTH);
@@ -208,6 +215,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const editModeRef = useRef(false);
   const keyboardWasOpenRef = useRef(false);
   const pendingCaretAtEndRef = useRef(false);
+  /** フォーマット適用後は、最初の空欄へキャレットを置く */
+  const pendingCaretModeRef = useRef<"end" | "firstBlank">("end");
   const pinchRef = useRef<{
     startDist: number;
     startZoom: number;
@@ -237,6 +246,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [alignOpen, setAlignOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
+  const [docBlank, setDocBlank] = useState(() => {
+    const row = documents.find((d) => d.id === activeDocId);
+    return isBlankDocumentContent(initialHtmlFromStored(row?.content ?? ""));
+  });
+  const [blankFormatDismissed, setBlankFormatDismissed] = useState(false);
+  const [formatPickerOpen, setFormatPickerOpen] = useState(false);
   const [formatState, setFormatState] = useState({ bold: false, italic: false, underline: false });
   const [activeTextColor, setActiveTextColor] = useState<string>("#000000");
   const [activeFontSize, setActiveFontSize] = useState(DEFAULT_DOC_FONT_SIZE_PX);
@@ -826,9 +841,35 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     pendingCaretAtEndRef.current = true;
     setEditMode(true);
     setTypingActive(true);
+    setFormatPickerOpen(false);
     setDocZoom(1);
     setDocPan({ x: 0, y: 0 });
   }, [activeDocId, autoSave]);
+
+  const placeCaretAtFirstBlank = useCallback(
+    (el: HTMLElement) => {
+      const blocks = el.querySelectorAll("p, li");
+      for (const block of blocks) {
+        const text = block.textContent?.replace(/\u00a0/g, "").replace(/\u200b/g, "").trim() ?? "";
+        if (text) continue;
+        const sel = window.getSelection();
+        if (!sel) return;
+        const range = document.createRange();
+        const br = block.querySelector("br");
+        if (br) range.setStartBefore(br);
+        else {
+          range.selectNodeContents(block);
+          range.collapse(true);
+        }
+        sel.removeAllRanges();
+        sel.addRange(range);
+        savedRangeRef.current = range.cloneRange();
+        return;
+      }
+      placeCaretAtEnd(el);
+    },
+    [placeCaretAtEnd],
+  );
 
   /** contentEditable 有効化後にフォーカスし、末尾（右端）へキャレットを置く */
   useLayoutEffect(() => {
@@ -837,10 +878,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     const el = editorRef.current;
     if (!el) return;
     el.focus({ preventScroll: true });
-    placeCaretAtEnd(el);
+    if (pendingCaretModeRef.current === "firstBlank") placeCaretAtFirstBlank(el);
+    else placeCaretAtEnd(el);
+    pendingCaretModeRef.current = "end";
     refreshHistoryState();
     refreshFormatState();
-  }, [typingActive, placeCaretAtEnd, refreshFormatState, refreshHistoryState]);
+  }, [typingActive, placeCaretAtEnd, placeCaretAtFirstBlank, refreshFormatState, refreshHistoryState]);
 
   const canBrowseZoom = zoomUnlocked && !editMode;
 
@@ -1017,6 +1060,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     editModeRef.current = Boolean(autoSave);
     setEditMode(Boolean(autoSave));
     setTypingActive(false);
+    setDocBlank(isBlankDocumentContent(html));
+    setBlankFormatDismissed(false);
+    setFormatPickerOpen(false);
+    pendingCaretModeRef.current = "end";
     setZoomUnlocked(false);
     setDocZoom(1);
     setDocPan({ x: 0, y: 0 });
@@ -1040,16 +1087,56 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     if (visuallyEmpty) {
       el.innerHTML = initialHtmlFromStored(row.content);
       contentRef.current = sanitizeHtml(el.innerHTML);
+      setDocBlank(isBlankDocumentContent(contentRef.current));
     }
   }, [documents, activeDocId]);
 
   const onEditorInput = useCallback(() => {
     rememberSelection();
     scheduleFlush();
+    setDocBlank(isBlankDocumentContent(readEditorHtml()));
     setSaveHint("編集中…");
     refreshHistoryState();
     refreshFormatState();
-  }, [refreshFormatState, refreshHistoryState, rememberSelection, scheduleFlush]);
+  }, [readEditorHtml, refreshFormatState, refreshHistoryState, rememberSelection, scheduleFlush]);
+
+  const applyDocumentTemplate = useCallback(
+    (template: DocumentTemplate) => {
+      if (!autoSave || activeDocIdRef.current === null) return;
+      const el = editorRef.current;
+      if (!el) return;
+      const current = sanitizeHtml(el.innerHTML);
+      if (!isBlankDocumentContent(current)) {
+        const ok = window.confirm("いまの本文を、選んだフォーマットに置き換えますか？");
+        if (!ok) return;
+      }
+      const html = sanitizeHtml(template.html);
+      el.innerHTML = html;
+      contentRef.current = html;
+      onDocContentChange(html);
+      setDocBlank(false);
+      setBlankFormatDismissed(true);
+      setFormatPickerOpen(false);
+      setInsertOpen(false);
+      if (isDefaultDocumentTitle(titleRef.current)) {
+        titleRef.current = template.label;
+        onDocTitleChange(template.label);
+      }
+      dirtyRef.current = true;
+      setSaveHint("編集中…");
+      scheduleAutoSave();
+      pendingCaretModeRef.current = "firstBlank";
+      beginTyping();
+    },
+    [autoSave, beginTyping, onDocContentChange, onDocTitleChange, scheduleAutoSave],
+  );
+
+  const startBlankWriting = useCallback(() => {
+    setBlankFormatDismissed(true);
+    setFormatPickerOpen(false);
+    pendingCaretModeRef.current = "end";
+    beginTyping();
+  }, [beginTyping]);
 
   const onTitleChange = useCallback(
     (value: string) => {
@@ -1165,6 +1252,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           const url = await onUploadImage(file);
           insertImageAtCursor(url);
         }
+        setDocBlank(false);
       } catch (e) {
         setImageErr(e instanceof Error ? e.message : "画像の追加に失敗しました。");
       } finally {
@@ -1187,8 +1275,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   /** フルスクリーンはキーボード実表示中のみ。デスクトップ埋め込みは入力中なら出す */
   const paper = fullscreen && appearance === "paper";
   const showFormatBar = editing && typingActive && (!fullscreen || keyboardOpen || (paper && finePointer));
+  const showEmptyFormatPicker =
+    canEditDoc && docBlank && !blankFormatDismissed && !typingActive && !formatPickerOpen;
   /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始（ダブルタップも従来どおり） */
-  const showEditFab = paper && canEditDoc && !typingActive;
+  const showEditFab = paper && canEditDoc && !typingActive && !showEmptyFormatPicker;
   const statusText =
     activeDocId === null
       ? ""
@@ -1201,6 +1291,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             ? "ピンチで拡大 · ダブルタップで編集"
             : "ダブルタップで編集"
           : saveHint;
+  const headerStatus = showEmptyFormatPicker ? "フォーマットを選ぶ" : statusText;
 
   return (
     <section
@@ -1278,10 +1369,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               className={`flex min-w-0 items-center gap-1 truncate text-[#5f6368] ${paper ? "text-[12px]" : "text-[11px]"}`}
               aria-live="polite"
             >
-              {paper && statusText === saveHint && statusText ? (
+              {paper && headerStatus === saveHint && headerStatus ? (
                 <CloudCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
               ) : null}
-              <span className="truncate">{statusText}</span>
+              <span className="truncate">{headerStatus}</span>
             </p>
           </div>
 
@@ -1312,7 +1403,18 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 {insertOpen ? (
                   <>
                     <button type="button" className="fixed inset-0 z-40" aria-label="閉じる" onClick={() => setInsertOpen(false)} />
-                    <div className="absolute right-0 top-full z-50 mt-1 min-w-[160px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
+                    <div className="absolute right-0 top-full z-50 mt-1 min-w-[188px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] text-[#202124] hover:bg-[#f1f3f4]"
+                        onClick={() => {
+                          setInsertOpen(false);
+                          setFormatPickerOpen(true);
+                        }}
+                      >
+                        <LayoutTemplate className="h-4 w-4 text-[#5f6368]" />
+                        フォーマットを選ぶ
+                      </button>
                       <button
                         type="button"
                         className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] text-[#202124] hover:bg-[#f1f3f4] disabled:opacity-40"
@@ -1436,7 +1538,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   if (!touch) return;
                   tryBeginTypingFromTap(touch.clientX, touch.clientY);
                 }}
-                className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"}`}
+                className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"} ${
+                  showEmptyFormatPicker ? "hidden" : ""
+                }`}
                 style={{
                   minHeight: fullscreen ? "100%" : PAGE_MIN_HEIGHT,
                   // 用紙モードは下に余白（右下の編集ボタン・書式バーに本文が隠れないように）
@@ -1450,7 +1554,14 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   touchAction: canBrowseZoom ? "none" : "manipulation",
                 }}
               />
-              {showTypingShield ? (
+              {showEmptyFormatPicker ? (
+                <DocumentFormatPicker
+                  variant="empty"
+                  onPick={applyDocumentTemplate}
+                  onBlank={startBlankWriting}
+                />
+              ) : null}
+              {showTypingShield && !showEmptyFormatPicker ? (
                 <div
                   className="absolute inset-0 z-10 touch-pan-y"
                   aria-hidden
@@ -1473,6 +1584,15 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             </div>
           )}
         </div>
+
+        {formatPickerOpen && canEditDoc ? (
+          <DocumentFormatPicker
+            variant="sheet"
+            onPick={applyDocumentTemplate}
+            onBlank={startBlankWriting}
+            onClose={() => setFormatPickerOpen(false)}
+          />
+        ) : null}
 
         {paper && canBrowseZoom && docZoom > 1.01 ? (
           <button
