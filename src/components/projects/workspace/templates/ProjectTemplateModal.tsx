@@ -278,7 +278,7 @@ export function ProjectTemplateModal({
             <div className="mb-4 rounded-md border border-rose-200 bg-rose-50/60 px-3 py-2.5">
               <p className="text-[12px] font-medium text-rose-900">いまのロードマップの形を消す</p>
               <p className="mt-1 text-[11px] leading-relaxed text-rose-800/90">
-                適用済みのフェーズ {phases.length} 件をまとめて削除します（課題は残ります）。
+                適用済みのフェーズ {phases.length} 件をまとめて削除します（ミッションは残ります）。
               </p>
               <button
                 type="button"

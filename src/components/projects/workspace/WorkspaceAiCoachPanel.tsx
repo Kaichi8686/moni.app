@@ -190,7 +190,7 @@ export function WorkspaceAiCoachPanel({
           fallback: item.fallback,
         })),
       );
-      setAiNote(tx("課題に追加しました。", "Added to issues."));
+      setAiNote(tx("ミッションに追加しました。", "Added to issues."));
     } catch (e) {
       setAiNote(e instanceof Error ? e.message : tx("追加に失敗しました", "Failed to add"));
     } finally {
@@ -212,7 +212,7 @@ export function WorkspaceAiCoachPanel({
           fallback: s.fallback,
         })),
       );
-      setAiNote(tx("課題に追加しました。", "Added to issues."));
+      setAiNote(tx("ミッションに追加しました。", "Added to issues."));
     } catch (e) {
       setAiNote(e instanceof Error ? e.message : tx("追加に失敗しました", "Failed to add"));
     } finally {
@@ -258,7 +258,7 @@ export function WorkspaceAiCoachPanel({
             onClick={() => void fetchTaskSuggestions()}
             className="min-h-[40px] rounded-lg bg-[#FF5C35] px-3 text-xs font-bold text-white disabled:opacity-50"
           >
-            {aiLoading ? tx("考え中…", "Thinking…") : tx("課題をAI提案", "Suggest issues with AI")}
+            {aiLoading ? tx("考え中…", "Thinking…") : tx("ミッションをAI提案", "Suggest issues with AI")}
           </button>
         ) : (
           <button
@@ -277,7 +277,7 @@ export function WorkspaceAiCoachPanel({
             onClick={() => void fetchTaskSuggestions()}
             className="min-h-[40px] rounded-lg border border-orange-300 bg-white px-3 text-xs font-bold text-orange-950 disabled:opacity-50"
           >
-            {aiLoading ? tx("考え中…", "Thinking…") : tx("課題をAI提案", "Suggest issues with AI")}
+            {aiLoading ? tx("考え中…", "Thinking…") : tx("ミッションをAI提案", "Suggest issues with AI")}
           </button>
         ) : null}
       </div>
@@ -359,7 +359,7 @@ export function WorkspaceAiCoachPanel({
           onClick={() => void addTodayAsIssues()}
           className="mt-3 min-h-[40px] w-full rounded-lg border border-orange-300 bg-white text-xs font-bold text-orange-950 disabled:opacity-50"
         >
-          {adding ? tx("追加中…", "Adding…") : tx("提案を課題に追加", "Add suggestions as issues")}
+          {adding ? tx("追加中…", "Adding…") : tx("提案をミッションに追加", "Add suggestions as issues")}
         </button>
       ) : null}
 
@@ -370,7 +370,7 @@ export function WorkspaceAiCoachPanel({
           onClick={() => void addSuggestionsAsIssues()}
           className="mt-3 min-h-[40px] w-full rounded-lg border border-orange-300 bg-white text-xs font-bold text-orange-950 disabled:opacity-50"
         >
-          {adding ? tx("追加中…", "Adding…") : tx("提案を課題に追加", "Add suggestions as issues")}
+          {adding ? tx("追加中…", "Adding…") : tx("提案をミッションに追加", "Add suggestions as issues")}
         </button>
       ) : null}
     </section>

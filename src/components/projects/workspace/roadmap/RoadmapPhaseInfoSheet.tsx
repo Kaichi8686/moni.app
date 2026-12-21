@@ -224,7 +224,7 @@ export function RoadmapPhaseInfoSheet({
             {!editable && showTasks ? (
               <div>
                 <p className="mb-2 text-xs font-semibold text-zinc-600">
-                  {tx("今やるべき課題", "What to do now")}
+                  {tx("今やるべきミッション", "What to do now")}
                 </p>
                 {previewTasks.length > 0 ? (
                   <div className="space-y-2.5">
@@ -249,7 +249,7 @@ export function RoadmapPhaseInfoSheet({
                   </div>
                 ) : (
                   <p className="rounded-2xl border border-dashed border-orange-200 bg-orange-50/40 px-3 py-3 text-sm text-zinc-500">
-                    {tx("このマスに紐づく課題はまだありません", "No tasks linked to this step yet")}
+                    {tx("このマスに紐づくミッションはまだありません", "No tasks linked to this step yet")}
                   </p>
                 )}
               </div>

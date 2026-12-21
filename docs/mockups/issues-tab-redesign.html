@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>課題タブ 改善モック v3（ゲーム風・DuoButton準拠）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+<style>
+  /* ===== DuoButton / RoadmapPathNode / IdeaStreakBadge と同じ値 ===== */
+  :root {
+    --orange: #FF9600;  --orange-lip: #D97706;   /* tone orange */
+    --peach: #FFE0A8;   --peach-lip: #F0B85A;  --peach-text: #9A5B1F;  /* tone peach */
+    --lime: #C8E86A;    --lime-lip: #9BC23E;   --lime-text: #3F6212;   /* tone lime */
+    --zinc: #E5E5E5;    --zinc-lip: #AFAFAF;   --zinc-text: #3C3C3C;   /* tone zinc */
+    --streak-bg: #FFF4E0;
+    --ink: #18181b; --sub: #71717a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Noto Sans JP", "IPAPGothic", system-ui, sans-serif; background: #ececee; color: var(--ink); padding: 40px 40px 48px; letter-spacing: -0.01em; }
+  svg.i { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
+  svg.i.fill { fill: currentColor; stroke: none; }
+
+  .page-title { font-size: 26px; font-weight: 900; margin-bottom: 6px; }
+  .page-sub { color: #52525b; font-size: 14px; margin-bottom: 28px; line-height: 1.6; }
+  .row { display: flex; gap: 36px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 12px; width: 360px; }
+  .label { font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px; }
+  .tag { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+  .tag.before { background: #fff; color: #52525b; border: 1px solid #d4d4d8; }
+  .tag.after { background: var(--orange); color: #fff; box-shadow: 0 2px 0 var(--orange-lip); }
+  .notes { font-size: 12.5px; line-height: 1.7; color: #3f3f46; padding-left: 16px; }
+  .notes b { color: var(--ink); }
+  code { font-size: 12px; }
+
+  /* ===== phone ===== */
+  .phone { width: 360px; height: 740px; border-radius: 40px; background: #111; padding: 10px; box-shadow: 0 20px 40px -12px rgba(0,0,0,.25); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 31px; overflow: hidden; background: linear-gradient(135deg, #fff 0%, #E3F2FD 100%); }
+  .status { height: 34px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 12px; font-weight: 700; }
+  .content { padding: 6px 14px 0; display: flex; flex-direction: column; gap: 12px; }
+
+  /* ===== 実物のボトムナビ（すりガラスのピル・アイコンのみ） ===== */
+  .bnav { position: absolute; left: 10px; right: 10px; bottom: 12px; display: flex; gap: 8.8px; align-items: center; z-index: 20; }
+  .pill { display: flex; align-items: center; min-height: 58px; padding: 4.5px 5px; border-radius: 999px; background: rgba(255,255,255,.92); backdrop-filter: blur(18px);
+    box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 8px 28px rgba(15,23,42,.12), inset 0 0 0 1px rgba(255,255,255,.7); }
+  .pill.project { flex: 1; }
+  .pill.profile { width: 57px; justify-content: center; }
+  .nitem { flex: 1; height: 46px; border-radius: 999px; display: grid; place-items: center; color: #71717a; font-size: 21.6px; }
+  .nitem.home { flex: 0 0 50px; }
+  .nitem.on { background: rgba(24,24,27,.08); color: #18181b; }
+  .nitem svg.i { stroke-width: 1.75; }
+  .ntoggle { width: 25px; color: #71717a; font-size: 16px; display: grid; place-items: center; }
+  .orb { width: 44px; height: 44px; border-radius: 999px; background: linear-gradient(135deg,#fcd9b6,#e9a37a); }
+
+  /* ===== DuoButton ===== */
+  .duo { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; letter-spacing: -.02em; border-radius: 16px; white-space: nowrap; }
+  .duo.md { padding: 14px 24px; font-size: 16px; line-height: 1; }
+  .duo.sm { padding: 10px 14px; font-size: 14px; line-height: 1; border-radius: 14px; }
+  .duo.orange { background: var(--orange); color: #fff; box-shadow: 0 4px 0 var(--orange-lip); }
+  .duo.zinc { background: var(--zinc); color: var(--zinc-text); box-shadow: 0 4px 0 var(--zinc-lip); }
+  .duo.white { background: #fff; color: var(--orange-lip); box-shadow: 0 4px 0 var(--orange-lip); }
+  .duo.block { width: 100%; }
+  .duo svg.i { font-size: 18px; stroke-width: 2.75; }
+
+  /* ===== いま ===== */
+  .b-top { display: flex; justify-content: space-between; align-items: center; }
+  .circle-btn { width: 40px; height: 40px; border-radius: 999px; border: 1px solid #e4e4e7; background: #fff; display: grid; place-items: center; color: var(--orange); font-size: 20px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .pill-orange { display: inline-flex; gap: 4px; align-items: center; background: var(--orange); color: #fff; font-weight: 800; font-size: 13px; border-radius: 999px; padding: 10px 12px; }
+  .b-step { display: flex; align-items: center; gap: 10px; }
+  .b-step .nav { width: 44px; height: 44px; border-radius: 999px; border: 1px solid #e4e4e7; background: #fff; display: grid; place-items: center; color: #3f3f46; font-size: 20px; }
+  .b-step .mid { flex: 1; text-align: center; }
+  .cap { font-size: 11px; font-weight: 800; letter-spacing: .12em; color: #a1a1aa; }
+  .h1 { font-size: 18px; font-weight: 800; }
+  .xs { font-size: 12px; color: var(--sub); }
+  .genre { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid #e4e4e7; border-radius: 16px; padding: 13px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .gicon { width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; display: grid; place-items: center; color: #fff; font-size: 16px; }
+  .genre .t { flex: 1; }
+  .genre .t b { font-size: 14px; display: block; }
+  .genre .t small { font-size: 11px; color: var(--sub); font-weight: 600; }
+  .redbadge { background: #FF4B4B; color: #fff; font-size: 12px; font-weight: 900; border-radius: 999px; min-width: 24px; height: 24px; display: grid; place-items: center; padding: 0 6px; }
+  .chev { color: #a1a1aa; font-size: 20px; }
+  .callout { position: absolute; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; line-height: 1.35; padding: 5px 8px; border-radius: 8px; box-shadow: 0 4px 10px rgba(220,38,38,.3); z-index: 25; }
+  .callout::before { content: attr(data-n); display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: #fff; color: #dc2626; font-size: 10px; margin-right: 5px; }
+
+  /* ===== 改善案 ===== */
+  .a-head { display: flex; align-items: center; gap: 8px; }
+  .a-head .mid { flex: 1; min-width: 0; }
+  .a-head .cap { letter-spacing: .08em; }
+  .a-head .h1 { font-size: 18px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .roundbtn { width: 36px; height: 36px; border-radius: 999px; background: var(--zinc); color: var(--zinc-text); display: grid; place-items: center; font-size: 17px; box-shadow: 0 3px 0 var(--zinc-lip); }
+  .roundbtn.off { opacity: .4; }
+  .roundbtn.memo { background: #fff; color: var(--orange); box-shadow: 0 3px 0 var(--zinc); border: 2px solid var(--zinc); }
+
+  .progress { display: flex; align-items: center; gap: 10px; }
+  .bar { flex: 1; height: 16px; border-radius: 999px; background: var(--zinc); overflow: hidden; position: relative; }
+  .bar > div { height: 100%; border-radius: 999px; background: var(--orange); position: relative; }
+  .bar > div::after { content: ""; position: absolute; left: 8px; right: 8px; top: 4px; height: 4px; border-radius: 999px; background: rgba(255,255,255,.35); }
+  .ptext { font-size: 14px; font-weight: 900; color: var(--orange-lip); white-space: nowrap; }
+  .ptext small { font-size: 12px; color: var(--sub); font-weight: 700; }
+
+  .streak { display: inline-flex; align-items: center; gap: 8px; border: 3px solid rgba(255,150,0,.4); background: var(--streak-bg); border-radius: 999px; padding: 4px 12px 4px 4px; }
+  .streak .f { width: 32px; height: 32px; border-radius: 999px; background: var(--orange); color: #fff; display: grid; place-items: center; font-size: 18px; box-shadow: 0 3px 0 var(--orange-lip); }
+  .streak b { font-size: 20px; font-weight: 800; color: var(--orange-lip); line-height: 1; }
+  .streak small { font-size: 11px; font-weight: 700; color: var(--peach-text); display: block; }
+
+  .next { border-radius: 20px; padding: 14px 14px 16px; color: #fff; background: var(--orange); box-shadow: 0 6px 0 var(--orange-lip); margin-bottom: 6px; }
+  .next .eyebrow { font-size: 12px; font-weight: 900; display: flex; align-items: center; gap: 5px; opacity: .95; }
+  .next .eyebrow svg.i { font-size: 12px; }
+  .next .title { font-size: 19px; font-weight: 900; margin: 4px 0 8px; line-height: 1.35; }
+  .next .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .mchip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.25); }
+  .mchip svg.i { font-size: 12px; stroke-width: 2.5; }
+
+  .sec { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 800; color: #3f3f46; margin-top: 2px; }
+  .gsq { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 12px; }
+  .gsq svg.i { stroke-width: 2.5; }
+  .task small.g { display: flex; align-items: center; gap: 5px; }
+  .gsq.mini { width: 16px; height: 16px; border-radius: 5px; font-size: 9px; }
+  .sec .count { margin-left: auto; color: #a1a1aa; font-weight: 700; font-size: 12px; }
+  .task { display: flex; align-items: center; gap: 11px; background: #fff; border: 2px solid var(--zinc); border-radius: 16px; padding: 11px 12px; box-shadow: 0 4px 0 var(--zinc); }
+  .check { width: 28px; height: 28px; border-radius: 999px; border: 3px solid var(--zinc); flex-shrink: 0; background: #fff; }
+  .task .t { flex: 1; min-width: 0; }
+  .task .t b { font-size: 15px; font-weight: 800; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task .t small { font-size: 11px; color: var(--sub); font-weight: 700; }
+  .due { font-size: 11px; font-weight: 800; color: var(--peach-text); background: var(--peach); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+  .due.calm { color: #52525b; background: #f4f4f5; }
+  .doneline { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--lime-text); background: var(--lime); border-radius: 16px; padding: 11px 14px; box-shadow: 0 4px 0 var(--lime-lip); }
+  .doneline .ck { width: 22px; height: 22px; border-radius: 999px; background: var(--lime-text); color: var(--lime); display: grid; place-items: center; font-size: 13px; }
+  .doneline .ck svg.i { stroke-width: 3.5; }
+  .doneline .r { margin-left: auto; font-size: 18px; }
+  .fab-wrap { position: absolute; left: 14px; right: 14px; bottom: 86px; z-index: 15; }
+  .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; z-index: 10; background: linear-gradient(180deg, rgba(232,243,252,0) 0%, rgba(228,241,252,.97) 45%); }
+
+  /* sheet */
+  .dim { position: absolute; inset: 0; background: rgba(15,23,42,.45); z-index: 30; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 26px 26px 0 0; padding: 10px 16px 22px; display: flex; flex-direction: column; gap: 13px; }
+  .grab { width: 40px; height: 5px; border-radius: 99px; background: #d4d4d8; margin: 0 auto 2px; }
+  .sheet h3 { font-size: 18px; font-weight: 900; }
+  .input { border: 2px solid var(--orange); border-radius: 16px; padding: 13px 14px; font-size: 15px; font-weight: 700; background: #fff; box-shadow: 0 4px 0 var(--peach); }
+  .input .caret { display: inline-block; width: 2px; height: 17px; background: var(--orange); vertical-align: -3px; margin-left: 1px; }
+  .lbl { font-size: 12px; font-weight: 800; color: #a1a1aa; margin-bottom: 7px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .opt { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 800; border: 2px solid var(--zinc); border-radius: 12px; padding: 6px 10px; color: #52525b; background: #fff; box-shadow: 0 3px 0 var(--zinc); }
+  .opt .gsq { width: 18px; height: 18px; border-radius: 5px; font-size: 10px; }
+  .opt.sel { border-color: var(--orange); background: var(--streak-bg); color: var(--orange-lip); box-shadow: 0 3px 0 var(--orange); }
+  .opt svg.i { font-size: 14px; stroke-width: 2.5; }
+  .suggest { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; border-radius: 14px; padding: 10px 12px; background: #F5F3FF; color: #6F2BD9; border: 2px solid #DDD6FE; box-shadow: 0 3px 0 #DDD6FE; }
+  .optional { font-size: 11px; color: #a1a1aa; text-align: center; font-weight: 700; }
+
+  /* celebration */
+  .confetti i { position: absolute; width: 8px; height: 13px; border-radius: 2px; z-index: 32; }
+  .cele { position: absolute; left: 20px; right: 20px; top: 136px; z-index: 31; background: #fff; border-radius: 26px; padding: 26px 18px 20px; text-align: center; box-shadow: 0 20px 40px -10px rgba(0,0,0,.35); }
+  .cele .badge { width: 76px; height: 76px; margin: 0 auto; border-radius: 999px; background: var(--orange); color: #fff; display: grid; place-items: center; font-size: 40px; box-shadow: 0 6px 0 var(--orange-lip); outline: 6px solid #FFD84D; outline-offset: 3px; }
+  .cele .badge svg.i { stroke-width: 3.5; }
+  .cele h3 { font-size: 24px; font-weight: 900; margin: 18px 0 4px; }
+  .cele p { font-size: 13px; color: var(--sub); font-weight: 700; }
+  .cele .progress { margin: 16px 0 0; }
+  .cele .streak { margin-top: 14px; }
+  .cele .btns { display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
+</style>
+</head>
+<body>
+  <div class="page-title">課題タブ 改善モック v3 ── ゲーム風（アプリの立体ボタンに合わせた版）</div>
+  <div class="page-sub">立体の見た目は <code>DuoButton</code>・ロードマップのマス（<code>RoadmapPathNode</code>）・連続記録（<code>IdeaStreakBadge</code>）と同じ値です。<br>
+    オレンジ <code>#FF9600</code> に下帯 <code>#D97706</code>、角丸16px、極太の文字、押すと沈む。グラデーションと絵文字はやめ、下のナビは実物のまま。</div>
+
+  <div class="row">
+
+    <!-- ============ いま ============ -->
+    <div class="col">
+      <div class="label"><span class="tag before">いま</span>ステップ画面</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="content">
+          <div class="b-top">
+            <div class="circle-btn"><i data-i="sticky-note"></i></div>
+            <div class="pill-orange"><i data-i="plus"></i>ジャンルを追加</div>
+          </div>
+          <div class="b-step">
+            <div class="nav"><i data-i="chevron-left"></i></div>
+            <div class="mid"><div class="cap">ステップ2</div><div class="h1">文化祭の企画を固める</div><div class="xs">未提出 4件</div></div>
+            <div class="nav"><i data-i="chevron-right"></i></div>
+          </div>
+          <div class="genre"><div class="gicon" style="background:#f97316"><i data-i="hammer"></i></div><div class="t"><b>つくる</b><small>デザイン・工作・試作品など</small></div><div class="redbadge">2</div></div>
+          <div class="genre"><div class="gicon" style="background:#6366f1"><i data-i="pen-line"></i></div><div class="t"><b>考える・書く</b><small>企画書・台本・リサーチなど</small></div><div class="redbadge">1</div></div>
+          <div class="genre"><div class="gicon" style="background:#10b981"><i data-i="megaphone"></i></div><div class="t"><b>広める</b><small>SNS投稿・チラシ・案内など</small></div><div class="redbadge">1</div></div>
+          <div class="genre"><div class="gicon" style="background:#0ea5e9"><i data-i="messages-square"></i></div><div class="t"><b>話す・つなぐ</b><small>相談・予約・ドアリングなど</small></div><span class="chev"><i data-i="chevron-right"></i></span></div>
+          <div class="genre"><div class="gicon" style="background:#8b5cf6"><i data-i="clipboard-list"></i></div><div class="t"><b>運営する</b><small>予算・スケジュール・役割分担</small></div><span class="chev"><i data-i="chevron-right"></i></span></div>
+        </div>
+        <div class="bnav">
+          <div class="pill project"><span class="nitem home"><i data-i="house"></i></span><span class="nitem"><i data-i="mail"></i></span><span class="nitem on"><i data-i="list-todo"></i></span><span class="nitem"><i data-i="sparkles"></i></span><span class="ntoggle"><i data-i="chevron-left"></i></span></div>
+          <div class="pill profile"><span class="orb"></span></div>
+        </div>
+        <div class="callout" data-n="1" style="top:42px; right:20px;">一番目立つのが<br>「整理」のボタン</div>
+        <div class="callout" data-n="3" style="top:150px; right:14px;">赤バッジ＝催促感</div>
+        <div class="callout" data-n="2" style="top:596px; left:52px;">ここまで来ても課題名が1つも見えない<br>（中身はあと2タップ先）</div>
+      </div></div>
+      <ol class="notes">
+        <li><b>やることが見えない</b>：ジャンル → 一覧 → 課題と進まないと中身がわからない</li>
+        <li><b>メインの操作が「ジャンルを追加」</b>：課題の追加はジャンルの奥の小さな＋</li>
+        <li><b>減点の言葉と色</b>：「未提出」・赤い数字</li>
+        <li><b>進んだ実感がない</b>：進捗バーも達成の演出もない</li>
+      </ol>
+    </div>
+
+    <!-- ============ ① ============ -->
+    <div class="col">
+      <div class="label"><span class="tag after">改善案</span>① 開いた瞬間「次これ」</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="content">
+          <div class="a-head">
+            <div class="roundbtn"><i data-i="chevron-left"></i></div>
+            <div class="mid" style="text-align:center"><div class="cap">ステップ 2 / 4</div><div class="h1">文化祭の企画を固める</div></div>
+            <div class="roundbtn"><i data-i="chevron-right"></i></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="progress" style="flex:1"><div class="bar"><div style="width:43%"></div></div><span class="ptext">3/7</span></div>
+            <div class="roundbtn memo" title="メモ"><i data-i="sticky-note"></i></div>
+          </div>
+
+          <div class="next">
+            <div class="eyebrow"><i data-i="play" class="fill"></i>次にやること</div>
+            <div class="title">ポスターのラフを3案描く</div>
+            <div class="meta"><span class="mchip"><i data-i="hammer"></i>つくる</span><span class="mchip">あと2日</span><span class="mchip"><i data-i="user"></i>あなた</span></div>
+            <span class="duo md white block">はじめる</span>
+          </div>
+
+          <div class="sec">のこりの課題<span class="count">あと2つ</span></div>
+          <div class="task"><div class="check"></div><div class="t"><b>企画書の「ねらい」を書く</b><small class="g"><span class="gsq mini" style="background:#6366f1"><i data-i="pen-line"></i></span>考える・書く · あなた・さくら</small></div><span class="due">明日</span></div>
+          <div class="task"><div class="check"></div><div class="t"><b>当日の看板サイズを測る</b><small class="g"><span class="gsq mini" style="background:#f97316"><i data-i="hammer"></i></span>つくる · ゆいと</small></div><span class="due calm">12/26</span></div>
+          <div class="doneline"><span class="ck"><i data-i="check"></i></span>おわった 3つ<span class="r"><i data-i="chevron-right"></i></span></div>
+        </div>
+        <div class="fade"></div>
+        <div class="fab-wrap"><span class="duo md orange block"><i data-i="plus"></i>課題を追加</span></div>
+        <div class="bnav">
+          <div class="pill project"><span class="nitem home"><i data-i="house"></i></span><span class="nitem"><i data-i="mail"></i></span><span class="nitem on"><i data-i="list-todo"></i></span><span class="nitem"><i data-i="sparkles"></i></span><span class="ntoggle"><i data-i="chevron-left"></i></span></div>
+          <div class="pill profile"><span class="orb"></span></div>
+        </div>
+      </div></div>
+      <ul class="notes">
+        <li><b>「次にやること」</b>はロードマップのマスと同じ <b>オレンジの立体カード</b>。中の「はじめる」は白い立体ボタン</li>
+        <li>のこりの課題は期限が近い順に1列で並べ、ジャンルは行の中に小さく出す</li>
+        <li>課題の行は <b>白い面＋グレーの下帯</b>（DuoButton の zinc と同じ考え方）。押すと沈む</li>
+        <li>進捗バーは太めで、ロードマップと同じオレンジ。数字は「3/7」</li>
+        <li>おわった課題は DuoButton の <b>lime</b>（提出済み用の色）でまとめて表示</li>
+        <li>「＋ 課題を追加」は DuoButton そのまま。ジャンル管理は奥へ移す</li>
+      </ul>
+    </div>
+
+    <!-- ============ ② ============ -->
+    <div class="col">
+      <div class="label"><span class="tag after">改善案</span>② すぐ追加できるシート</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="content" style="filter: blur(1px)">
+          <div class="a-head"><div class="roundbtn"><i data-i="chevron-left"></i></div><div class="mid" style="text-align:center"><div class="cap">ステップ 2 / 4</div><div class="h1">文化祭の企画を固める</div></div><div class="roundbtn"><i data-i="chevron-right"></i></div></div>
+          <div class="progress"><div class="bar"><div style="width:43%"></div></div><span class="ptext">3/7</span></div>
+          <div class="next"><div class="eyebrow">次にやること</div><div class="title">ポスターのラフを3案描く</div><span class="duo md white block">はじめる</span></div>
+        </div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <h3>課題を追加</h3>
+          <div class="input">クラスのインスタで告知する<span class="caret"></span></div>
+          <div>
+            <div class="lbl">ジャンル（自動で提案）</div>
+            <div class="chips">
+              <span class="opt sel"><span class="gsq" style="background:#10b981"><i data-i="megaphone"></i></span>広める</span>
+              <span class="opt"><span class="gsq" style="background:#f97316"><i data-i="hammer"></i></span>つくる</span>
+              <span class="opt"><span class="gsq" style="background:#6366f1"><i data-i="pen-line"></i></span>考える・書く</span>
+            </div>
+          </div>
+          <div>
+            <div class="lbl">だれがやる？</div>
+            <div class="chips"><span class="opt sel"><i data-i="user"></i>自分</span><span class="opt">さくら</span><span class="opt">ゆいと</span><span class="opt"><i data-i="plus"></i></span></div>
+          </div>
+          <div>
+            <div class="lbl">いつまで？</div>
+            <div class="chips"><span class="opt">今日</span><span class="opt sel">今週中</span><span class="opt">来週</span><span class="opt"><i data-i="calendar"></i>日付</span></div>
+          </div>
+          <div class="suggest"><i data-i="sparkles"></i>迷ったら AI に課題を3つ提案してもらう</div>
+          <span class="duo md orange block">追加する</span>
+          <div class="optional">くわしい説明やファイルは あとから追加できます</div>
+        </div>
+      </div></div>
+      <ul class="notes">
+        <li>選択肢も <b>小さな立体ボタン</b>。選んだものはオレンジの下帯に変わる</li>
+        <li>ジャンルは絵文字ではなく、今と同じ <b>色つきの四角＋線のアイコン</b></li>
+        <li>タイトルだけ必須。ジャンル・担当・期限はタップで選ぶだけ</li>
+        <li>AI提案は既存の「課題をAI提案」をここから呼ぶ</li>
+      </ul>
+    </div>
+
+    <!-- ============ ③ ============ -->
+    <div class="col">
+      <div class="label"><span class="tag after">改善案</span>③ やったら気持ちいい</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="content" style="filter: blur(1.5px)">
+          <div class="a-head"><div class="roundbtn"><i data-i="chevron-left"></i></div><div class="mid" style="text-align:center"><div class="cap">ステップ 2 / 4</div><div class="h1">文化祭の企画を固める</div></div><div class="roundbtn"><i data-i="chevron-right"></i></div></div>
+          <div class="progress"><div class="bar"><div style="width:57%"></div></div><span class="ptext">4/7</span></div>
+          <div class="task"><div class="check"></div><div class="t"><b>当日の看板サイズを測る</b></div></div>
+          <div class="task"><div class="check"></div><div class="t"><b>企画書の「ねらい」を書く</b></div></div>
+        </div>
+        <div class="dim" style="background:rgba(15,23,42,.35)"></div>
+        <div class="confetti">
+          <i style="left:40px;top:84px;background:#FF9600;transform:rotate(20deg)"></i>
+          <i style="left:90px;top:56px;background:#C8E86A;transform:rotate(-30deg)"></i>
+          <i style="left:150px;top:96px;background:#1CB0F6;transform:rotate(60deg)"></i>
+          <i style="left:210px;top:52px;background:#FFD84D;transform:rotate(15deg)"></i>
+          <i style="left:270px;top:92px;background:#FF9600;transform:rotate(-50deg)"></i>
+          <i style="left:305px;top:122px;background:#1CB0F6;transform:rotate(35deg)"></i>
+          <i style="left:20px;top:130px;background:#FFD84D;transform:rotate(-15deg)"></i>
+          <i style="left:120px;top:120px;background:#C8E86A;transform:rotate(75deg)"></i>
+          <i style="left:250px;top:128px;background:#FF9600;transform:rotate(-70deg)"></i>
+          <i style="left:60px;top:640px;background:#1CB0F6;transform:rotate(40deg)"></i>
+          <i style="left:280px;top:655px;background:#FFD84D;transform:rotate(-25deg)"></i>
+          <i style="left:180px;top:675px;background:#FF9600;transform:rotate(10deg)"></i>
+        </div>
+        <div class="cele">
+          <div class="badge"><i data-i="check"></i></div>
+          <h3>ナイス！おわった！</h3>
+          <p>「ポスターのラフを3案描く」</p>
+          <div class="progress"><div class="bar"><div style="width:57%"></div></div><span class="ptext">4/7</span></div>
+          <div class="streak"><span class="f"><i data-i="flame-solid" class="fill"></i></span><span style="text-align:left"><b>3</b><small>日つづけて進めてる</small></span></div>
+          <div class="btns">
+            <span class="duo md orange block">次の課題へ</span>
+            <span class="duo md zinc block"><i data-i="users"></i>チームに知らせる</span>
+          </div>
+        </div>
+      </div></div>
+      <ul class="notes">
+        <li>真ん中の丸はロードマップのマスと同じ <b>オレンジの立体＋黄色のキラキラ枠</b></li>
+        <li>連続日数は、アイデアの連続記録（<code>IdeaStreakBadge</code>）と <b>同じ部品</b>をそのまま使う</li>
+        <li>紙吹雪は <code>canvas-confetti</code>（導入済み）。バーが伸びるのを見せる</li>
+        <li>ボタンは DuoButton の orange（主）＋ zinc（副）</li>
+      </ul>
+    </div>
+
+  </div>
+
+<script>
+  const ICONS = {
+    "house": '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    "mail": '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>',
+    "list-todo": '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/>',
+    "sparkles": '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>',
+    "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+    "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+    "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    "sticky-note": '<path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/>',
+    "check": '<path d="M20 6 9 17l-5-5"/>',
+    "calendar": '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
+    "hammer": '<path d="m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
+    "pen-line": '<path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+    "megaphone": '<path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"/><path d="M8 6v8"/>',
+    "messages-square": '<path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><path d="M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/>',
+    "clipboard-list": '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/>',
+    "play": '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+    "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
+    /* IdeaStreakBadge の塗りの炎 */
+    "flame-solid": '<path d="M12 2c1.5 3.2-.2 5.2-1.4 6.6C9.2 10.2 8 11.6 8 14a4 4 0 0 0 8 0c0-2.8-1.6-4.6-2.8-6C11.8 6.5 12 4.2 12 2zm0 18a2.5 2.5 0 0 1-2.5-2.5c0-1.2.7-2 1.5-2.8.3.9.9 1.5 1.7 1.8.5.2 1 .7 1 1.5A2.5 2.5 0 0 1 12 20z"/>'
+  };
+  document.querySelectorAll("i[data-i]").forEach((el) => {
+    const cls = "i" + (el.classList.contains("fill") ? " fill" : "");
+    el.outerHTML = '<svg class="' + cls + '" viewBox="0 0 24 24">' + (ICONS[el.dataset.i] || "") + "</svg>";
+  });
+</script>
+</body>
+</html>

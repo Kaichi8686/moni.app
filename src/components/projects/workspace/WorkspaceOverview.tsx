@@ -406,7 +406,7 @@ export default function WorkspaceOverview() {
                   </span>
                   <span className="text-[12px] text-[#6E5E55]">
                     {tx(
-                      `課題 ${currentStep.issueDone}/${currentStep.issueTotal} おわった`,
+                      `ミッション ${currentStep.issueDone}/${currentStep.issueTotal} おわった`,
                       `${currentStep.issueDone}/${currentStep.issueTotal} tasks done`,
                     )}
                   </span>

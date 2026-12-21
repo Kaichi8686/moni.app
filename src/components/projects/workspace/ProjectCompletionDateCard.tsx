@@ -57,7 +57,7 @@ export function ProjectCompletionDateCard({
       const { issuesUpdated } = await onSave(targetYmd, { startDateYmd: startYmd || undefined });
       onNotice?.(
         issuesUpdated > 0
-          ? `完成日を保存し、課題 ${issuesUpdated} 件の期限を合わせました`
+          ? `完成日を保存し、ミッション ${issuesUpdated} 件の期限を合わせました`
           : "完成日を保存しました",
       );
     } catch (e) {
@@ -99,7 +99,7 @@ export function ProjectCompletionDateCard({
             <span className="text-[11px] text-[#9CA3AF]">· 未完了 {openIssueCount}件</span>
           ) : null}
         </div>
-        <p className="text-[11px] text-[#9CA3AF]">保存すると未完了課題の期限を配分します</p>
+        <p className="text-[11px] text-[#9CA3AF]">保存すると未完了のミッションの期限を配分します</p>
       </div>
 
       <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-end">

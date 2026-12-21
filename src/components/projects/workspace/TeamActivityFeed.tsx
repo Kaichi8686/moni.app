@@ -53,7 +53,7 @@ function kindMeta(kind: ProjectActivityKind): {
       return {
         Icon: CheckCircle2,
         tone: "bg-emerald-50 text-emerald-700",
-        labelJa: "課題",
+        labelJa: "ミッション",
         labelEn: "Issue",
       };
     case "phase":
@@ -139,7 +139,7 @@ export function TeamActivityFeed({ projectId, fullPage = false }: Props) {
         </p>
         <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-zinc-500">
           {tx(
-            "メンバーの参加、課題の完了、ロードマップの達成があるとここに表示されます。",
+            "メンバーの参加、ミッションの完了、ロードマップの達成があるとここに表示されます。",
             "Member joins, completed issues, and roadmap achievements will show up here.",
           )}
         </p>

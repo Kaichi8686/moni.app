@@ -240,7 +240,7 @@ export function ProjectsLinearHome() {
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-4 py-3">
           <div>
             <h1 className="text-lg font-semibold">プロジェクト</h1>
-            <p className="text-[12px] text-[#6B7280]">一覧・進捗・ロードマップ・課題をまとめて管理</p>
+            <p className="text-[12px] text-[#6B7280]">一覧・進捗・ロードマップ・ミッションをまとめて管理</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button

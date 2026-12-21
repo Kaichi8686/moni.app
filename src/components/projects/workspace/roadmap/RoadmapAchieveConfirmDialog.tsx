@@ -124,7 +124,7 @@ export function RoadmapAchieveConfirmDialog({
               role="status"
             >
               {tx(
-                `この中間地点の課題がまだ ${unfinishedIssueCount} 件終わっていません。それでも達成してよいですか？`,
+                `この中間地点のミッションがまだ ${unfinishedIssueCount} 件終わっていません。それでも達成してよいですか？`,
                 `${unfinishedIssueCount} issue${unfinishedIssueCount === 1 ? "" : "s"} on this waypoint are still unfinished. Mark as achieved anyway?`,
               )}
             </p>

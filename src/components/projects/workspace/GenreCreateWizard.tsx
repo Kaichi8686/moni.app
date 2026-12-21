@@ -216,7 +216,7 @@ export function GenreCreateWizard({
               onBlur={resetViewportZoom}
               maxLength={60}
               rows={3}
-              placeholder={tx("どんな課題を入れるか（任意）", "What kinds of tasks (optional)")}
+              placeholder={tx("どんなミッションを入れるか（任意）", "What kinds of tasks (optional)")}
               className="w-full resize-y rounded-2xl border border-zinc-200 px-3 py-2.5 text-[16px] outline-none focus:border-[#FF9600]"
             />
           </label>

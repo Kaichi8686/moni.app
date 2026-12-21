@@ -202,7 +202,7 @@ export function TemplateGallery({ projectId }: Props) {
         issuesCreated = r.issuesCreated;
       }
       if (issuesCreated > 0) {
-        setMessage(`適用しました。課題を ${issuesCreated} 件作成しました（各課題に解決ステップ付き）。`);
+        setMessage(`適用しました。ミッションを ${issuesCreated} 件作成しました（各ミッションに解決ステップ付き）。`);
       }
       setSelected(null);
       router.push(`/projects/${projectId}/roadmap`);

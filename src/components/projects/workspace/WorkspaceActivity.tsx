@@ -31,7 +31,7 @@ export default function WorkspaceActivity() {
           <h1 className="text-2xl font-bold tracking-tight text-zinc-950">{tx("活動", "Activity")}</h1>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
             {tx(
-              "メンバーの参加・課題の完了・ロードマップ達成を時系列で確認できます。",
+              "メンバーの参加・ミッションの完了・ロードマップ達成を時系列で確認できます。",
               "Member joins, completed issues, and roadmap achievements — in order.",
             )}
           </p>

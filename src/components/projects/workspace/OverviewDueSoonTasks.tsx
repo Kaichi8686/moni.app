@@ -49,7 +49,7 @@ export function OverviewDueSoonTasks({ issues, userId, customGenres = [], onSele
 
   return (
     <section>
-      <h3 className="mb-1 text-[13px] font-bold text-[#2A1A12]">{tx("期限が近い課題", "Due soon")}</h3>
+      <h3 className="mb-1 text-[13px] font-bold text-[#2A1A12]">{tx("期限が近いミッション", "Due soon")}</h3>
       <ul className="flex flex-col">
         {items.map((issue, index) => {
           const meta = resolveGenreMeta(issue.genre, customGenres);

@@ -96,7 +96,7 @@ export function KanbanBoard({
         <div className="flex flex-col gap-2">
           {mobileIssues.length === 0 ? (
             <p className="rounded-md border border-dashed border-[#E5E7EB] px-4 py-8 text-center text-sm text-[#6B7280]">
-              {tx("この状態の課題はまだありません", "No issues in this status")}
+              {tx("この状態のミッションはまだありません", "No issues in this status")}
             </p>
           ) : (
             mobileIssues.map((i) => (

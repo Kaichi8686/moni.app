@@ -170,7 +170,7 @@ export function formatWorkspaceNotificationBody(type: string, body: string): str
     case "recruitment_applied":
       return "プロジェクトの募集に応募がありました。";
     case "issue_submitted":
-      return "課題が提出されました。";
+      return "ミッションが提出されました。";
     case "roadmap_achieved":
       return "ロードマップが達成されました。";
     default:
