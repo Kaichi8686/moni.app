@@ -312,7 +312,7 @@ export function ProjectScheduleCalendar({
       out.push({
         id: iss.id,
         title: iss.title,
-        subtitle: `課題 · ${due.toLocaleDateString("ja-JP", { month: "short", day: "numeric" })}`,
+        subtitle: `ミッション · ${due.toLocaleDateString("ja-JP", { month: "short", day: "numeric" })}`,
         kind: "issue",
       });
     }

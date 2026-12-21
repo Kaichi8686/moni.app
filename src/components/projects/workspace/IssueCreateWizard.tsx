@@ -466,7 +466,7 @@ export function IssueCreateWizard({
       setExiting(true);
       window.setTimeout(() => onClose(), 180);
     } catch (e) {
-      setError(e instanceof Error ? e.message : tx("課題を追加できませんでした", "Couldn’t add the task"));
+      setError(e instanceof Error ? e.message : tx("ミッションを追加できませんでした", "Couldn’t add the mission"));
       setSaving(false);
     }
   }
@@ -483,7 +483,7 @@ export function IssueCreateWizard({
       }`}
       role="dialog"
       aria-modal="true"
-      aria-label={tx("課題を作成", "Create task")}
+      aria-label={tx("ミッションを作成", "Create mission")}
     >
       <div className="flex shrink-0 items-center gap-3 border-b border-zinc-100 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <button
@@ -496,7 +496,7 @@ export function IssueCreateWizard({
           <ArrowLeft className="h-5 w-5" strokeWidth={2.5} aria-hidden />
         </button>
         <h1 className="min-w-0 flex-1 truncate text-[20px] font-extrabold leading-tight text-zinc-900">
-          {step === "details" ? tx("課題を作成", "Create task") : tx("ファイルを用意", "Prepare files")}
+          {step === "details" ? tx("ミッションを作成", "Create mission") : tx("ファイルを用意", "Prepare files")}
         </h1>
       </div>
 
@@ -520,7 +520,7 @@ export function IssueCreateWizard({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={resetViewportZoom}
-                placeholder={tx("課題名", "Task name")}
+                placeholder={tx("ミッション名", "Mission name")}
                 className="min-h-[48px] w-full rounded-2xl border border-zinc-200 px-3 text-[16px] outline-none focus:border-[#FF9600]"
                 autoFocus={step === "details"}
               />
@@ -532,7 +532,7 @@ export function IssueCreateWizard({
                 onChange={(e) => setDescription(e.target.value)}
                 onBlur={resetViewportZoom}
                 rows={4}
-                placeholder={tx("何をする課題か（任意）", "What should be done (optional)")}
+                placeholder={tx("何をするミッションか（任意）", "What should be done (optional)")}
                 className="w-full resize-y rounded-2xl border border-zinc-200 px-3 py-2.5 text-[16px] outline-none focus:border-[#FF9600]"
               />
             </label>

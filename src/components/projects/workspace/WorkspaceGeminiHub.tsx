@@ -93,7 +93,7 @@ export default function WorkspaceGeminiHub() {
             .slice(0, 8)
             .map((i) => `- [${i.status}] ${i.title}`)
             .join("\n")}`
-        : "未完了の課題はまだありません。",
+        : "未完了のミッションはまだありません。",
     ]
       .filter(Boolean)
       .join("\n");

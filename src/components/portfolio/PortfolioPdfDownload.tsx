@@ -38,7 +38,7 @@ function PortfolioDocument({ data }: { data: PortfolioData }) {
           <Text style={styles.heading}>プロジェクト</Text>
           {data.projects.map((p) => (
             <Text key={p.id} style={styles.line}>
-              {p.name}（未完了課題 {p.openIssueCount}）
+              {p.name}（未完了のミッション {p.openIssueCount}）
             </Text>
           ))}
         </View>

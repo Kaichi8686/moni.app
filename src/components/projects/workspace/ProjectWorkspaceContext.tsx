@@ -514,7 +514,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           projectId,
           userId: uid,
           kind: "issue_done",
-          body: `課題を完了: ${issue.title}`,
+          body: `ミッションを完了: ${issue.title}`,
         });
         void recordUserActivity(supabase, uid).catch(() => undefined);
         void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
@@ -891,7 +891,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           projectId,
           userId: uid,
           kind: "issue_done",
-          body: `課題を完了: ${issue.title}`,
+          body: `ミッションを完了: ${issue.title}`,
         });
         void recordUserActivity(supabase, uid).catch(() => undefined);
         void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
@@ -1065,7 +1065,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         void notifyProjectMembers(supabase, {
           projectId,
           type: "issue_submitted",
-          body: `課題「${issue.title}」が提出されました。`,
+          body: `ミッション「${issue.title}」が提出されました。`,
           excludeUserId: uid,
         });
       }
