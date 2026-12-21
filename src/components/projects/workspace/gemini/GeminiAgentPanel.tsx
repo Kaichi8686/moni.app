@@ -6,7 +6,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
@@ -46,14 +45,6 @@ import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const AI_CHAT_IMMERSIVE_CLASS = "moni-ai-chat-immersive";
-
-function isIOSLikeUa() {
-  if (typeof navigator === "undefined") return false;
-  return (
-    /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
-}
 
 function conversationsKey(projectId: string, mode: GeminiAgentMode) {
   return `moni-gemini-conversations.v1:${projectId}:${mode}`;
@@ -164,11 +155,6 @@ export function GeminiAgentPanel({
   const keyboardWasOccludingRef = useRef(false);
   const fullscreen = variant === "fullscreen";
   const keyboardOpen = useVirtualKeyboardOpen();
-  const iosLike = useSyncExternalStore(
-    () => () => {},
-    () => isIOSLikeUa(),
-    () => false,
-  );
   const handoffAppliedRef = useRef(false);
   /** Only persist to the store key that this panel instance last hydrated for (per project). */
   const persistKeyRef = useRef("");
@@ -325,9 +311,10 @@ export function GeminiAgentPanel({
       el.style.zIndex = "60";
       el.style.transition = "none";
       if (docked) {
-        // iOS: fixed bottom:0 rides the visualViewport with the keyboard (ChatGPT-like).
-        // Others: set bottom to the live inset every frame (bypass React lag).
-        el.style.bottom = iosLike ? "0px" : `${inset}px`;
+        // Keyboard overlays the layout viewport (interactive-widget=overlays-content),
+        // so fixed bottom:0 sits BEHIND the keyboard on iOS too. Always lift by the
+        // measured occlusion (bypass React lag).
+        el.style.bottom = `${inset}px`;
       } else {
         el.style.removeProperty("bottom");
       }
@@ -341,9 +328,9 @@ export function GeminiAgentPanel({
         setKeyboardInset(0);
         return;
       }
-      // Occlusion height — message padding + non-iOS dock bottom.
-      // iOS docks with fixed bottom:0 (VV-tracked); do not double-offset.
-      const inset = Math.max(0, Math.round(window.innerHeight - vv.height));
+      // Occlusion height (keyboard) in layout-viewport coords: the part of the layout
+      // viewport below the visible area. Accounts for iOS panning (vv.offsetTop).
+      const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       const next = inset < 8 ? 0 : inset;
       paintDock(next);
       setKeyboardInset((prev) => (prev === next ? prev : next));
@@ -361,7 +348,7 @@ export function GeminiAgentPanel({
       window.removeEventListener("resize", sync);
       window.removeEventListener("scroll", lockScrollTop);
     };
-  }, [fullscreen, iosLike, portalReady]);
+  }, [fullscreen, portalReady]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -651,7 +638,7 @@ export function GeminiAgentPanel({
                     el.style.left = "0px";
                     el.style.right = "0px";
                     el.style.top = "auto";
-                    el.style.bottom = "0px";
+                    if (!el.style.bottom) el.style.bottom = "0px";
                     el.style.zIndex = "60";
                     el.style.transition = "none";
                   }
