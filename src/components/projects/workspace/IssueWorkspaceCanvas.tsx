@@ -62,13 +62,15 @@ import {
   queryInlineFormatState,
   rememberEditorSelection,
   restoreEditorSelection,
+  logicalRichHtmlFromEditor,
   richHtmlForTextBox,
   sanitizeRichHtml,
+  scaleRichHtmlFontSizes,
+  sheetTextScale,
   type InlineFormatCommand,
   SHAPE_COLORS,
   SHEET_COLOR_ORDER,
   SHEET_COLORS,
-  SHEET_TEXT_REF_WIDTH,
   TEXT_COLOR_ORDER,
   isConnectorArrow,
   isFreeformArrow,
@@ -2212,7 +2214,13 @@ export function IssueWorkspaceCanvas({
       ref={shellRef}
       data-board-shell
       className={shellClass}
-      style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" }}
+      style={{
+        WebkitTouchCallout: "none",
+        WebkitUserSelect: "none",
+        userSelect: "none",
+        fontFamily: 'var(--font-noto-jp), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif',
+        letterSpacing: 0,
+      }}
       onContextMenu={(event) => event.preventDefault()}
     >
       <div
@@ -2492,6 +2500,8 @@ export function IssueWorkspaceCanvas({
                       fontSize: style.fontSize,
                       color: style.color,
                       textAlign: style.textAlign,
+                      overflowWrap: "break-word",
+                      letterSpacing: 0,
                     }}
                   >
                     <span className="w-full shrink-0 select-none">
@@ -2536,15 +2546,17 @@ export function IssueWorkspaceCanvas({
                         </svg>
                         {node.overlays!.map((ov) => {
                           if (ov.kind === "text") {
-                            // カード編集と同じ見た目（基準幅に対する相対サイズ）
-                            const previewFontPx = Math.max(
-                              6,
-                              ov.fontSize * (node.w / SHEET_TEXT_REF_WIDTH),
-                            );
+                            // カード編集と同じ相対サイズ（基準幅 360 に対する倍率）
+                            const previewScale = sheetTextScale(node.w);
+                            const previewFontPx = Math.max(6, ov.fontSize * previewScale);
                             const hasRich = Boolean(ov.html);
+                            const previewHtml = hasRich
+                              ? scaleRichHtmlFontSizes(richHtmlForTextBox(ov), previewScale)
+                              : "";
                             return (
                               <div
                                 key={ov.id}
+                                data-sheet-text
                                 className="absolute select-none overflow-hidden leading-tight"
                                 style={{
                                   left: `${ov.x}%`,
@@ -2554,6 +2566,12 @@ export function IssueWorkspaceCanvas({
                                   color: ov.textColor,
                                   textAlign: ov.align,
                                   fontSize: previewFontPx,
+                                  padding: `${Math.max(1, 4 * previewScale)}px`,
+                                  boxSizing: "border-box",
+                                  whiteSpace: "pre-wrap",
+                                  overflowWrap: "break-word",
+                                  wordBreak: "normal",
+                                  lineHeight: 1.25,
                                   fontWeight: hasRich ? undefined : ov.bold ? 700 : 400,
                                   fontStyle: hasRich ? undefined : ov.italic ? "italic" : "normal",
                                   textDecoration: hasRich ? undefined : ov.underline ? "underline" : "none",
@@ -2562,7 +2580,7 @@ export function IssueWorkspaceCanvas({
                                   userSelect: "none",
                                 }}
                                 {...(hasRich
-                                  ? { dangerouslySetInnerHTML: { __html: richHtmlForTextBox(ov) } }
+                                  ? { dangerouslySetInnerHTML: { __html: previewHtml } }
                                   : {})}
                               >
                                 {!hasRich ? ov.text : null}
@@ -2652,7 +2670,16 @@ export function IssueWorkspaceCanvas({
                         suppressContentEditableWarning
                         role="textbox"
                         aria-multiline
-                        onInput={() => {
+                        onCompositionEnd={() => {
+                          const el = textEditRef.current;
+                          if (!el) return;
+                          const html = sanitizeRichHtml(el.innerHTML);
+                          const text = plainTextFromRichHtml(html);
+                          updateItem(node.id, { text, html });
+                          setWorkspaceInlineFormat(queryInlineFormatState());
+                        }}
+                        onInput={(event) => {
+                          if (event.nativeEvent.isComposing) return;
                           const el = textEditRef.current;
                           if (!el) return;
                           const html = sanitizeRichHtml(el.innerHTML);
@@ -2675,8 +2702,8 @@ export function IssueWorkspaceCanvas({
                             }
                           }, 40);
                         }}
-                        className="h-full w-full bg-transparent px-1 py-0.5 outline-none"
-                        style={textStyle}
+                        className="h-full w-full whitespace-pre-wrap bg-transparent px-1 py-0.5 outline-none"
+                        style={{ ...textStyle, overflowWrap: "break-word", letterSpacing: 0 }}
                         onPointerDown={(e) => e.stopPropagation()}
                       />
                   ) : (
@@ -2684,6 +2711,8 @@ export function IssueWorkspaceCanvas({
                       className="h-full w-full select-none whitespace-pre-wrap px-1 py-0.5"
                       style={{
                         ...textStyle,
+                        overflowWrap: "break-word",
+                        letterSpacing: 0,
                         WebkitUserSelect: "none",
                         WebkitTouchCallout: "none",
                         userSelect: "none",
@@ -3339,6 +3368,7 @@ function SheetFullscreenEditor({
   const [editingOverlayId, setEditingOverlayId] = useState<string | null>(null);
   const [overlayHandlesVisible, setOverlayHandlesVisible] = useState(false);
   const overlayTextRef = useRef<HTMLDivElement | null>(null);
+  const overlayTextScaleRef = useRef(1);
   const [overlayInlineFormat, setOverlayInlineFormat] = useState({
     bold: false,
     italic: false,
@@ -3380,7 +3410,25 @@ function SheetFullscreenEditor({
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const overlays = sheet.overlays ?? [];
   const overlaysRef = useRef(overlays);
-  overlaysRef.current = overlays;
+  const overlaysPropRef = useRef(overlays);
+  // 親の再描画より先にローカル更新した分を、古い props で上書きしない
+  if (overlaysPropRef.current !== overlays) {
+    overlaysPropRef.current = overlays;
+    overlaysRef.current = overlays;
+  }
+
+  function setOverlays(next: SheetOverlay[]) {
+    overlaysRef.current = next;
+    onPatch({ overlays: next.length > 0 ? next : undefined });
+  }
+
+  function patchOverlay(id: string, patch: Partial<SheetOverlay>) {
+    // 描画時点の overlays だと、文字保存の直後に高さを伸ばす更新が本文を消してしまう
+    setOverlays(
+      overlaysRef.current.map((o) => (o.id === id ? ({ ...o, ...patch } as SheetOverlay) : o)),
+    );
+  }
+
   const selectedOverlay = overlays.find((o) => o.id === selectedOverlayId) ?? null;
 
   /**
@@ -3454,12 +3502,49 @@ function SheetFullscreenEditor({
       Date.now() - overlayFormatBarGuardRef.current < FORMAT_BAR_GUARD_MS
     );
   }
+  const overlayTextScale = sheetTextScale(cardSize.w);
+  overlayTextScaleRef.current = overlayTextScale;
+
+  function readOverlayEditorHtml(el: HTMLElement) {
+    return logicalRichHtmlFromEditor(el.innerHTML, overlayTextScaleRef.current);
+  }
+
+  const flushOverlayEditorRef = useRef(() => {});
+  flushOverlayEditorRef.current = () => {
+    const el = overlayTextRef.current;
+    const id = editingOverlayIdRef.current;
+    if (!el || !id) return;
+    const html = readOverlayEditorHtml(el);
+    const text = plainTextFromRichHtml(html);
+    if (!text.trim()) return;
+    patchOverlay(id, { text, html });
+  };
+
+  useEffect(() => {
+    // Escape や「戻る」で編集欄が消えても、入力中の文字を残す
+    return () => {
+      flushOverlayEditorRef.current();
+    };
+  }, []);
+
+  function growEditingOverlayToFit() {
+    const el = overlayTextRef.current;
+    const id = editingOverlayIdRef.current;
+    if (!el || !id || cardSize.h <= 0) return;
+    if (el.scrollHeight <= el.clientHeight + 1) return;
+    const ov = overlaysRef.current.find((o) => o.id === id);
+    if (!ov || ov.kind !== "text") return;
+    const extraPct = ((el.scrollHeight - el.clientHeight) / cardSize.h) * 100;
+    const nextH = Math.min(100 - ov.y, Math.max(ov.h, ov.h + extraPct + 0.8));
+    if (nextH > ov.h + 0.15) patchOverlay(id, { h: nextH });
+  }
+
   function applyOverlayStyleDom(patch: Partial<{ fontSize: number; align: TextAlign; textColor: string }>) {
     const el = overlayTextRef.current;
     if (!el) return;
-    // 作業スペースのテキストと同じく fontSize を px そのまま使う
+    // 保存値は基準 px。画面上はカード幅に合わせて拡大する
     if (typeof patch.fontSize === "number") {
-      el.style.fontSize = `${patch.fontSize}px`;
+      el.style.fontSize = `${Math.round(patch.fontSize * overlayTextScaleRef.current * 10) / 10}px`;
     }
     if (patch.align) el.style.textAlign = patch.align;
     // 文字色は選択／次入力のインライン span のみ。コンテナ全体色は触らない
@@ -3480,7 +3565,7 @@ function SheetFullscreenEditor({
         ...(pendingHtml ?? {}),
       } as SheetOverlay;
     });
-    onPatch({ overlays: next.length > 0 ? next : undefined });
+    setOverlays(next);
   }
 
   useLayoutEffect(() => {
@@ -3489,7 +3574,9 @@ function SheetFullscreenEditor({
     if (!el) return;
     const ov = overlaysRef.current.find((o) => o.id === editingOverlayId);
     el.innerHTML =
-      ov && ov.kind === "text" ? richHtmlForTextBox(ov) : "";
+      ov && ov.kind === "text"
+        ? scaleRichHtmlFontSizes(richHtmlForTextBox(ov), overlayTextScaleRef.current)
+        : "";
     el.focus({ preventScroll: true });
     placeCaretAtEnd(el);
     setOverlayInlineFormat(queryInlineFormatState());
@@ -3515,6 +3602,14 @@ function SheetFullscreenEditor({
       overlayFormatBarFlushTimerRef.current = null;
     }
     flushPendingOverlayEdits();
+    const editingEl = overlayTextRef.current;
+    const editingId = editingOverlayIdRef.current;
+    let editedText: string | null = null;
+    if (editingEl && editingId) {
+      const html = readOverlayEditorHtml(editingEl);
+      editedText = plainTextFromRichHtml(html);
+      patchOverlay(editingId, { text: editedText, html });
+    }
     clearVisualKeyboardHold();
     overlayFormatBarPointerDownRef.current = false;
     overlayFormatBarGuardRef.current = 0;
@@ -3525,9 +3620,10 @@ function SheetFullscreenEditor({
     overlayTextRef.current?.blur();
     if (!id) return;
     const ov = overlaysRef.current.find((o) => o.id === id);
-    if (ov?.kind === "text" && !ov.text.trim()) {
+    const textNow = editedText ?? (ov?.kind === "text" ? ov.text : "");
+    if (ov?.kind === "text" && !textNow.trim()) {
       const next = overlaysRef.current.filter((o) => o.id !== id);
-      onPatch({ overlays: next.length > 0 ? next : undefined });
+      setOverlays(next);
       setSelectedOverlayIds((ids) => ids.filter((x) => x !== id));
       setOverlayHandlesVisible(false);
     }
@@ -3988,14 +4084,6 @@ function SheetFullscreenEditor({
     });
   }
 
-  function setOverlays(next: SheetOverlay[]) {
-    onPatch({ overlays: next.length > 0 ? next : undefined });
-  }
-
-  function patchOverlay(id: string, patch: Partial<SheetOverlay>) {
-    setOverlays(overlays.map((o) => (o.id === id ? ({ ...o, ...patch } as SheetOverlay) : o)));
-  }
-
   function cardLocalPoint(clientX: number, clientY: number) {
     const rect = cardRef.current?.getBoundingClientRect();
     if (!rect || cardSize.w <= 0) return { x: 0, y: 0 };
@@ -4010,16 +4098,16 @@ function SheetFullscreenEditor({
     const overlay: SheetOverlay = {
       id,
       kind: "text",
-      x: Math.max(0, Math.min(70, xPct - 15)),
-      y: Math.max(0, Math.min(80, yPct - 6)),
-      w: 30,
-      h: 14,
+      x: Math.max(0, Math.min(100 - 72, xPct - 36)),
+      y: Math.max(0, Math.min(100 - 28, yPct - 14)),
+      w: 72,
+      h: 28,
       text: "",
       fontSize: 18,
       textColor: "#1A1A1A",
       align: "left",
     };
-    setOverlays([...overlays, overlay]);
+    setOverlays([...overlaysRef.current, overlay]);
     setSelectedOverlayIds([id]);
     setOverlayHandlesVisible(false);
     // 1つ置いたら挿入ツールの選択を外す
@@ -4270,7 +4358,7 @@ function SheetFullscreenEditor({
         h: tap ? 16 : Math.max(4, h),
         color: shapeColor,
       };
-      setOverlays([...overlays, overlay]);
+      setOverlays([...overlaysRef.current, overlay]);
       setSelectedOverlayIds([id]);
       setOverlayHandlesVisible(true);
       // 1つ置いたら挿入ツールの選択を外す
@@ -4281,7 +4369,7 @@ function SheetFullscreenEditor({
     if (drag.kind === "pen" && drag.points.length >= 2) {
       if (penEraser) {
         setOverlays(
-          overlays.filter((o) => {
+          overlaysRef.current.filter((o) => {
             if (o.kind !== "pen") return true;
             return !strokesNear(o.points, drag.points, 3.2);
           }),
@@ -4289,7 +4377,7 @@ function SheetFullscreenEditor({
       } else {
         const id = newBoardId("ovp");
         setOverlays([
-          ...overlays,
+          ...overlaysRef.current,
           { id, kind: "pen", points: drag.points, color: penColor, width: 2.2 },
         ]);
       }
@@ -4356,7 +4444,11 @@ function SheetFullscreenEditor({
       <div
         data-board-ui
         className="fixed left-0 right-0 top-0 z-[600] flex flex-col bg-zinc-200"
-        style={workspaceCoverStyle}
+        style={{
+          ...workspaceCoverStyle,
+          fontFamily: 'var(--font-noto-jp), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif',
+          letterSpacing: 0,
+        }}
         role="dialog"
         aria-modal="true"
         aria-label={tx("用紙を編集", "Edit sheet")}
@@ -4581,17 +4673,23 @@ function SheetFullscreenEditor({
                   const displayFontSize = pendingStyle.fontSize ?? ov.fontSize;
                   const displayAlign = pendingStyle.align ?? ov.align;
                   const displayColor = pendingStyle.textColor ?? ov.textColor;
-                  // 作業スペースのテキストボックスと同じ px（倍率なし）
-                  const fontPx = displayFontSize;
+                  // 基準 px を、表示中のカード幅に合わせて拡大する（キャンバスと同じ相対サイズ）
+                  const fontPx = Math.max(6, displayFontSize * overlayTextScale);
                   const hasRich = Boolean(ov.html);
                   const textStyle: CSSProperties = {
                     color: displayColor,
                     textAlign: displayAlign,
                     fontSize: fontPx,
+                    lineHeight: 1.25,
+                    overflowWrap: "break-word",
+                    letterSpacing: 0,
                     fontWeight: hasRich ? undefined : ov.bold ? 700 : 400,
                     fontStyle: hasRich ? undefined : ov.italic ? "italic" : "normal",
                     textDecoration: hasRich ? undefined : ov.underline ? "underline" : "none",
                   };
+                  const displayHtml = hasRich
+                    ? scaleRichHtmlFontSizes(richHtmlForTextBox(ov), overlayTextScale)
+                    : "";
                   return (
                     <div key={ov.id} className="pointer-events-none absolute inset-0 overflow-visible">
                       <div
@@ -4638,16 +4736,30 @@ function SheetFullscreenEditor({
                             suppressContentEditableWarning
                             role="textbox"
                             aria-multiline
-                            onInput={() => {
+                            onCompositionEnd={() => {
                               const el = overlayTextRef.current;
                               if (!el) return;
-                              const html = sanitizeRichHtml(el.innerHTML);
+                              const html = readOverlayEditorHtml(el);
                               const text = plainTextFromRichHtml(html);
                               const pendingStyle = pendingOverlayStyleRef.current;
                               pendingOverlayStyleRef.current = {};
                               pendingOverlayHtmlRef.current = null;
                               patchOverlay(ov.id, { text, html, ...pendingStyle });
                               setOverlayInlineFormat(queryInlineFormatState());
+                              window.requestAnimationFrame(() => growEditingOverlayToFit());
+                            }}
+                            onInput={(event) => {
+                              if (event.nativeEvent.isComposing) return;
+                              const el = overlayTextRef.current;
+                              if (!el) return;
+                              const html = readOverlayEditorHtml(el);
+                              const text = plainTextFromRichHtml(html);
+                              const pendingStyle = pendingOverlayStyleRef.current;
+                              pendingOverlayStyleRef.current = {};
+                              pendingOverlayHtmlRef.current = null;
+                              patchOverlay(ov.id, { text, html, ...pendingStyle });
+                              setOverlayInlineFormat(queryInlineFormatState());
+                              window.requestAnimationFrame(() => growEditingOverlayToFit());
                             }}
                             onBlur={() => {
                               // 遅延なし。書式バー以外への blur は即編集終了。
@@ -4672,16 +4784,24 @@ function SheetFullscreenEditor({
                                 finishOverlayTextEdit();
                               });
                             }}
-                            className="h-full w-full bg-transparent px-1 outline-none"
-                            style={textStyle}
+                            className="h-full w-full whitespace-pre-wrap bg-transparent outline-none"
+                            style={{
+                              ...textStyle,
+                              padding: `${Math.max(1, 4 * overlayTextScale)}px`,
+                              boxSizing: "border-box",
+                            }}
                             onPointerDown={(e) => e.stopPropagation()}
                           />
                         ) : (
                           <div
-                            className="h-full w-full overflow-hidden whitespace-pre-wrap px-1"
-                            style={textStyle}
+                            className="h-full w-full overflow-hidden whitespace-pre-wrap"
+                            style={{
+                              ...textStyle,
+                              padding: `${Math.max(1, 4 * overlayTextScale)}px`,
+                              boxSizing: "border-box",
+                            }}
                             {...(hasRich
-                              ? { dangerouslySetInnerHTML: { __html: richHtmlForTextBox(ov) } }
+                              ? { dangerouslySetInnerHTML: { __html: displayHtml } }
                               : {})}
                           >
                             {!hasRich ? ov.text || tx("テキスト", "Text") : null}
@@ -4715,7 +4835,7 @@ function SheetFullscreenEditor({
               const wPct = 42;
               const hPct = Math.min(70, Math.max(12, (wPct * size.h) / Math.max(1, size.w)));
               setOverlays([
-                ...overlays,
+                ...overlaysRef.current,
                 {
                   id,
                   kind: "image",
@@ -4916,11 +5036,11 @@ function SheetFullscreenEditor({
                   rememberOverlaySelection();
                   touchOverlayFormatBar();
                   restoreOverlaySelection();
-                  applyInlineFormat(command, value);
+                  applyInlineFormat(command, value, { fontScale: overlayTextScaleRef.current });
                   rememberOverlaySelection();
                   const el = overlayTextRef.current;
                   if (el) {
-                    const html = sanitizeRichHtml(el.innerHTML);
+                    const html = readOverlayEditorHtml(el);
                     const text = plainTextFromRichHtml(html);
                     pendingOverlayHtmlRef.current = { text, html };
                     // foreColor / 選択 fontSize はインラインのみ（ボックス全体は変えない）
