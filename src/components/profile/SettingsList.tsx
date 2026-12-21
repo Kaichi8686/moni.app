@@ -15,6 +15,7 @@ import {
 import { AppAdminDashboard } from "@/components/admin/AppAdminDashboard";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { NotificationSettings } from "@/components/settings/NotificationSettings";
+import { WhyRebuildPanel } from "@/components/settings/WhyRebuildPanel";
 import { SettingsRow, type SettingsItem } from "@/components/settings/SettingsRow";
 import { isAppAdminUser } from "@/lib/auth/appAdmin";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -230,6 +231,8 @@ export function SettingsList() {
             </li>
           ) : null}
         </ul>
+
+        <WhyRebuildPanel />
 
         <div className="mt-auto space-y-3 px-4 py-5 sm:px-6">
           {session ? (

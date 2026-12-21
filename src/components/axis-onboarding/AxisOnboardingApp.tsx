@@ -1,20 +1,21 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AxisClearCeremony } from "@/components/axis-onboarding/AxisClearCeremony";
-import { WhyHistorySheet } from "@/components/why/WhyHistorySheet";
+import { WhyBoardFlow } from "@/components/axis-onboarding/WhyBoardFlow";
 import { WhyOptionList } from "@/components/why/WhyOptionList";
 import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
 import { RoadmapPathNode } from "@/components/projects/workspace/roadmap/RoadmapPathNode";
 import {
   axisLineOf,
   clearMasu,
-  confirmWhy,
   emptyAxisState,
   loadBestAxisState,
+  recordWhyReview,
   saveAxisState,
 } from "@/lib/axis-onboarding/storage";
+import { isWhyConfirmed, rereadDue } from "@/lib/axis-onboarding/whyLock";
 import {
   HEARING_QUESTIONS,
   HEARING_REQUEST_TEMPLATE,
@@ -29,33 +30,15 @@ import {
   methodsForForm,
 } from "@/lib/axis-onboarding/howFixed";
 import {
-  changeTags,
-  contributionTags,
-  midOverlapAfterStory2,
-  overlappingWords,
-} from "@/lib/axis-onboarding/themes";
-import {
   AXIS_MASU_META,
   type AxisMasuId,
   type AxisOnboardingState,
-  type AxisStoryId,
   type AxisWhatCandidate,
 } from "@/lib/axis-onboarding/types";
 import { pickFixedWhatCandidates } from "@/lib/axis-onboarding/whatFixed";
-import { Q0_OPTIONS } from "@/lib/why/questions";
-import {
-  STORY_ACTION_OPTIONS,
-  STORY_CANT_REMEMBER_ID,
-  STORY_FORGIVE_OPTIONS,
-  STORY_OUTCOME_OPTIONS,
-  STORY_RETRY_HINTS,
-  STORY_WANT_OPTIONS,
-  STORIES,
-} from "@/lib/why/stories";
-import { CHANGE_WORDS, CONTRIBUTION_WORDS, wordLabel } from "@/lib/why/words";
+import { CONTRIBUTION_WORDS } from "@/lib/why/words";
 import { SHAPE_FORM_LABEL } from "@/lib/shape/options";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
-import type { WhyPersistedState } from "@/lib/why/types";
 
 type Props = {
   onExit: () => void;
@@ -84,87 +67,25 @@ function FreeText({
   );
 }
 
-/** WhyHistorySheet 互換の薄いアダプタ */
-function toWhyCompat(state: AxisOnboardingState): WhyPersistedState {
-  return {
-    version: 3,
-    sessionId: state.sessionId,
-    startedAt: state.startedAt,
-    completedAt: state.completedAt,
-    currentStepId: "axis",
-    resumeStepId: null,
-    phase: state.phase === "complete" ? "complete" : "in_progress",
-    answers: {},
-    stories: {
-      "1": {
-        storyId: "1",
-        primaryOptionId: state.stories["1"].primaryOptionId,
-        note: state.stories["1"].note,
-        secondaryOptionId: state.stories["1"].secondaryOptionId,
-        feelingOptionId: null,
-        retryHintId: state.stories["1"].retryHintId,
-        skipped: state.stories["1"].skipped,
-        updatedAt: state.stories["1"].updatedAt,
-      },
-      "2": {
-        storyId: "2",
-        primaryOptionId: state.stories["2"].primaryOptionId,
-        note: state.stories["2"].note,
-        secondaryOptionId: state.stories["2"].secondaryOptionId,
-        feelingOptionId: null,
-        retryHintId: state.stories["2"].retryHintId,
-        skipped: state.stories["2"].skipped,
-        updatedAt: state.stories["2"].updatedAt,
-      },
-      "3": {
-        storyId: "3",
-        primaryOptionId: state.stories["3"].primaryOptionId,
-        note: state.stories["3"].note,
-        secondaryOptionId: state.stories["3"].secondaryOptionId,
-        feelingOptionId: null,
-        retryHintId: state.stories["3"].retryHintId,
-        skipped: state.stories["3"].skipped,
-        updatedAt: state.stories["3"].updatedAt,
-      },
-    },
-    theme: state.theme,
-    statement: state.why
-      ? {
-          contribution: state.why.contribution,
-          impact: state.why.impact,
-          who: state.why.who,
-          avoid: state.why.avoid,
-          confirmedAt: state.why.confirmedAt,
-          version: state.why.version,
-          history: state.why.history,
-          rereadAt: state.why.rereadAt,
-          rereadResponse: state.why.rereadResponse,
-        }
-      : null,
-    beneficiaries: state.beneficiaries,
-  };
-}
-
 export function AxisOnboardingApp({ onExit }: Props) {
   const reduceMotion = useReducedMotion();
   const [ownerId, setOwnerId] = useState<string | null>(null);
-  const [state, setState] = useState<AxisOnboardingState>(() => {
-    if (typeof window === "undefined") return emptyAxisState();
-    return loadBestAxisState(null);
-  });
+  const [hydrated, setHydrated] = useState(false);
+  const [state, setState] = useState<AxisOnboardingState>(() => emptyAxisState());
   const [draftMulti, setDraftMulti] = useState<string[]>([]);
   const [draftText, setDraftText] = useState("");
   const [draftContribution, setDraftContribution] = useState("");
   const [draftImpact, setDraftImpact] = useState("");
   const [draftWho, setDraftWho] = useState("");
-  const [draftAvoid, setDraftAvoid] = useState("");
-  const [axisConfirm, setAxisConfirm] = useState<string[]>([]);
-  const [storyPhase, setStoryPhase] = useState<"primary" | "secondary" | "note" | "retry">(
-    "primary",
-  );
-  const [midHint, setMidHint] = useState<string | null>(null);
   const [loadingAi, setLoadingAi] = useState(false);
   const [rejectReasons, setRejectReasons] = useState<string[]>([]);
+  const [rereadNote, setRereadNote] = useState("");
+  const [rereadPick, setRereadPick] = useState<"yes" | "different" | null>(null);
+
+  useEffect(() => {
+    setState(loadBestAxisState(null));
+    setHydrated(true);
+  }, []);
 
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
@@ -174,11 +95,7 @@ export function AxisOnboardingApp({ onExit }: Props) {
       const uid = data.session?.user?.id ?? null;
       setOwnerId(uid);
       if (!uid) return;
-      setState((cur) => {
-        const loaded = loadBestAxisState(uid);
-        if (cur.why?.confirmedAt || cur.overviewSeen) return cur;
-        return loaded;
-      });
+      setState(loadBestAxisState(uid));
     });
     return () => {
       cancelled = true;
@@ -186,12 +103,13 @@ export function AxisOnboardingApp({ onExit }: Props) {
   }, []);
 
   useEffect(() => {
+    if (!hydrated) return;
     saveAxisState(state, ownerId);
-  }, [state, ownerId]);
+  }, [state, ownerId, hydrated]);
 
   const masuId = state.currentMasu;
   const stepId = state.masu[masuId].stepId;
-  const stickyWhy = masuId >= 2 ? axisLineOf(state) : "";
+  const stickyWhy = masuId >= 2 && isWhyConfirmed(state) ? axisLineOf(state) : "";
 
   const setStep = useCallback((masu: AxisMasuId, step: string) => {
     setState((s) => ({
@@ -269,12 +187,6 @@ export function AxisOnboardingApp({ onExit }: Props) {
     });
   }, []);
 
-  const contribCounts = useMemo(() => contributionTags(state), [state]);
-  const changeCounts = useMemo(() => changeTags(state), [state]);
-  const contribOverlap = overlappingWords(contribCounts);
-  const changeOverlap = overlappingWords(changeCounts);
-  const themesFellBack = contribOverlap.length === 0 || changeOverlap.length === 0;
-
   let body: ReactNode = null;
   let footer: ReactNode = null;
   let onBack: (() => void) | undefined;
@@ -302,7 +214,7 @@ export function AxisOnboardingApp({ onExit }: Props) {
       <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto py-6">
         <WhyQuestionTitle>軸づくりロードマップ</WhyQuestionTitle>
         <p className="mt-3 text-center text-[13px] text-[var(--why-muted)]">
-          今日は①だけでも大丈夫です。仮の答えで進められます。
+          まず①で軸の一文を確定します。下書きの書き直しは自由です。
         </p>
         <div className="mt-8 flex flex-col items-center gap-5">
           {AXIS_MASU_META.map((m) => (
@@ -328,420 +240,39 @@ export function AxisOnboardingApp({ onExit }: Props) {
             ...s,
             overviewSeen: true,
             currentMasu: 1,
-            masu: { ...s.masu, 1: { ...s.masu[1], stepId: "who", status: "in_progress" } },
+            masu: { ...s.masu, 1: { ...s.masu[1], stepId: "board", status: "in_progress" } },
           }))
         }
       />
     );
-  } else if (masuId === 1 && stepId === "who") {
+  } else if (masuId === 1 && !isWhyConfirmed(state)) {
+    hideChrome = false;
     body = (
-      <div className="flex min-h-0 flex-1 flex-col pt-2">
-        <WhyQuestionTitle>あなたは、誰のためになりたい？</WhyQuestionTitle>
-        <p className="mt-2 text-center text-[12px] text-[var(--why-muted)]">仮でOKです。3つまで選べます。</p>
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
-          <WhyOptionList
-            options={Q0_OPTIONS}
-            selectedIds={draftMulti.length ? draftMulti : state.beneficiaries.optionIds}
-            multi
-            maxSelect={3}
-            onToggle={(id) =>
-              setDraftMulti((prev) => {
-                const base = prev.length ? prev : state.beneficiaries.optionIds;
-                if (base.includes(id)) return base.filter((x) => x !== id);
-                if (base.length >= 3) return base;
-                return [...base, id];
-              })
-            }
-          />
-        </div>
-      </div>
-    );
-    footer = (
-      <WhyPrimaryButton
-        label="次へ"
-        disabled={!(draftMulti.length || state.beneficiaries.optionIds.length)}
-        onClick={() => {
-          const ids = draftMulti.length ? draftMulti : state.beneficiaries.optionIds;
-          setState((s) => ({
-            ...s,
-            beneficiaries: { optionIds: ids, otherText: "" },
-          }));
-          setDraftMulti([]);
-          setStep(1, "story:1");
-          setStoryPhase("primary");
-        }}
+      <WhyBoardFlow
+        state={state}
+        setState={setState}
+        ownerId={ownerId}
+        reduceMotion={Boolean(reduceMotion)}
+        onExit={onExit}
       />
     );
-  } else if (masuId === 1 && stepId.startsWith("story:")) {
-    const storyId = stepId.split(":")[1] as AxisStoryId;
-    const storyDef = STORIES.find((s) => s.id === storyId)!;
-    const record = state.stories[storyId];
-    const isRegret = storyDef.kind === "regret";
-    const primaryOpts = isRegret ? STORY_FORGIVE_OPTIONS : STORY_ACTION_OPTIONS;
-    const secondaryOpts = isRegret ? STORY_WANT_OPTIONS : STORY_OUTCOME_OPTIONS;
-    const primaryPrompt = isRegret ? "何が許せなかった？" : "何をしていた？";
-    const secondaryPrompt = isRegret ? "本当はどうなってほしかった？" : "周りはどうなった？";
-
+  } else if (masuId >= 2 && !isWhyConfirmed(state)) {
     body = (
-      <div className="flex min-h-0 flex-1 flex-col pt-2">
-        <p className="text-center text-[12px] text-[var(--why-muted)]">
-          {storyId === "3" ? "物語3" : `物語${storyId} / 2`}
-        </p>
-        <WhyQuestionTitle>{storyDef.title}</WhyQuestionTitle>
-        <p className="mt-2 text-center text-[13px] text-[var(--why-muted)]">
-          {storyPhase === "primary"
-            ? primaryPrompt
-            : storyPhase === "secondary"
-              ? secondaryPrompt
-              : storyPhase === "note"
-                ? "一言（任意）"
-                : "きっかけを変えて、もう一度"}
-        </p>
-        {midHint && storyId === "2" && storyPhase === "primary" ? (
-          <p className="mt-3 text-center text-[13px] text-[var(--why-accent)]">
-            重なった言葉が見つかりました: {midHint}
-          </p>
-        ) : null}
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto">
-          {storyPhase === "primary" ? (
-            <WhyOptionList
-              options={primaryOpts}
-              selectedIds={
-                record.primaryOptionId && record.primaryOptionId !== STORY_CANT_REMEMBER_ID
-                  ? [record.primaryOptionId]
-                  : []
-              }
-              onToggle={(id) => {
-                if (id === STORY_CANT_REMEMBER_ID) {
-                  setState((s) => ({
-                    ...s,
-                    stories: {
-                      ...s.stories,
-                      [storyId]: { ...s.stories[storyId], primaryOptionId: id },
-                    },
-                  }));
-                  setStoryPhase("retry");
-                  return;
-                }
-                setState((s) => ({
-                  ...s,
-                  stories: {
-                    ...s.stories,
-                    [storyId]: {
-                      ...s.stories[storyId],
-                      primaryOptionId: id,
-                      skipped: false,
-                      updatedAt: new Date().toISOString(),
-                    },
-                  },
-                }));
-                setStoryPhase("secondary");
-              }}
-            />
-          ) : null}
-          {storyPhase === "secondary" ? (
-            <WhyOptionList
-              options={secondaryOpts}
-              selectedIds={
-                record.secondaryOptionId && record.secondaryOptionId !== STORY_CANT_REMEMBER_ID
-                  ? [record.secondaryOptionId]
-                  : []
-              }
-              onToggle={(id) => {
-                if (id === STORY_CANT_REMEMBER_ID) {
-                  setStoryPhase("retry");
-                  return;
-                }
-                setState((s) => ({
-                  ...s,
-                  stories: {
-                    ...s.stories,
-                    [storyId]: {
-                      ...s.stories[storyId],
-                      secondaryOptionId: id,
-                      skipped: false,
-                      updatedAt: new Date().toISOString(),
-                    },
-                  },
-                }));
-                if (isRegret) {
-                  setStep(1, "themes");
-                  setStoryPhase("primary");
-                } else {
-                  setStoryPhase("note");
-                }
-              }}
-            />
-          ) : null}
-          {storyPhase === "note" ? (
-            <div>
-              <FreeText
-                label="どんな場面だった？（任意）"
-                value={draftText || record.note}
-                onChange={setDraftText}
-              />
-              <div className="mt-6">
-                <WhyPrimaryButton
-                  label="次へ"
-                  onClick={() => {
-                    const note = (draftText || record.note).trim();
-                    setState((s) => {
-                      const next = {
-                        ...s,
-                        stories: {
-                          ...s.stories,
-                          [storyId]: {
-                            ...s.stories[storyId],
-                            note,
-                            updatedAt: new Date().toISOString(),
-                          },
-                        },
-                      };
-                      if (storyId === "1") {
-                        return next;
-                      }
-                      const hint = midOverlapAfterStory2(next);
-                      if (hint) setMidHint(hint.label);
-                      return next;
-                    });
-                    setDraftText("");
-                    if (storyId === "1") {
-                      setStep(1, "story:2");
-                      setStoryPhase("primary");
-                    } else {
-                      setStep(1, "story:3");
-                      setStoryPhase("primary");
-                    }
-                  }}
-                />
-              </div>
-            </div>
-          ) : null}
-          {storyPhase === "retry" ? (
-            <WhyOptionList
-              options={STORY_RETRY_HINTS}
-              selectedIds={record.retryHintId ? [record.retryHintId] : []}
-              onToggle={(id) => {
-                setState((s) => ({
-                  ...s,
-                  stories: {
-                    ...s.stories,
-                    [storyId]: {
-                      ...s.stories[storyId],
-                      retryHintId: id,
-                      primaryOptionId: null,
-                      secondaryOptionId: null,
-                      note: "",
-                    },
-                  },
-                }));
-                setStoryPhase("primary");
-              }}
-            />
-          ) : null}
-        </div>
+      <div className="flex flex-1 flex-col items-center justify-center text-center">
+        <WhyQuestionTitle>先に軸の一文を確定してください</WhyQuestionTitle>
+        <p className="mt-3 text-[13px] text-[var(--why-muted)]">マス①が確定するまで、次のマスは開けません。</p>
       </div>
     );
     footer = (
-      <button
-        type="button"
-        className="min-h-12 w-full text-[13px] text-[var(--why-muted)]"
-        onClick={() => {
+      <WhyPrimaryButton
+        label="マス①へ戻る"
+        onClick={() =>
           setState((s) => ({
             ...s,
-            stories: {
-              ...s.stories,
-              [storyId]: { ...s.stories[storyId], skipped: true },
-            },
-          }));
-          if (storyId === "1") setStep(1, "story:2");
-          else if (storyId === "2") setStep(1, "story:3");
-          else setStep(1, "themes");
-          setStoryPhase("primary");
-        }}
-      >
-        あとで続ける
-      </button>
-    );
-  } else if (masuId === 1 && stepId === "themes") {
-    const contribPool =
-      contribOverlap.length > 0
-        ? contribOverlap
-        : contribCounts.length
-          ? contribCounts
-          : CONTRIBUTION_WORDS.map((w) => ({
-              wordId: w.id,
-              label: w.label,
-              count: 0,
-              kind: "contribution" as const,
-              sources: [] as string[],
-            }));
-    const changePool =
-      changeOverlap.length > 0
-        ? changeOverlap
-        : changeCounts.length
-          ? changeCounts
-          : CHANGE_WORDS.map((w) => ({
-              wordId: w.id,
-              label: w.label,
-              count: 0,
-              kind: "change" as const,
-              sources: [] as string[],
-            }));
-    body = (
-      <div className="flex min-h-0 flex-1 flex-col pt-2">
-        <WhyQuestionTitle>共通する言葉を見つける</WhyQuestionTitle>
-        <p className="mt-2 text-center text-[13px] text-[var(--why-muted)]">
-          {themesFellBack
-            ? "重なりは見つかりませんでした。いちばん近いと感じるものを選んでください"
-            : "重なった言葉です。それぞれ1つ選んでください。"}
-        </p>
-        <div className="mt-6 min-h-0 flex-1 overflow-y-auto">
-          <p className="mb-2 text-[12px] text-[var(--why-muted)]">貢献の言葉</p>
-          <div className="mb-6 flex flex-wrap justify-center gap-2">
-            {contribPool.map((w) => (
-              <button
-                key={w.wordId}
-                type="button"
-                onClick={() =>
-                  setState((s) => ({
-                    ...s,
-                    theme: { ...s.theme, contributionWordId: w.wordId, fellBack: themesFellBack },
-                  }))
-                }
-                className={`min-h-12 rounded-full border px-4 text-[14px] ${
-                  state.theme.contributionWordId === w.wordId
-                    ? "border-[var(--why-accent)] bg-[var(--why-accent)] text-white"
-                    : "border-[var(--why-line)]"
-                }`}
-              >
-                {w.label}
-              </button>
-            ))}
-          </div>
-          <p className="mb-2 text-[12px] text-[var(--why-muted)]">変化の言葉</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {changePool.map((w) => (
-              <button
-                key={w.wordId}
-                type="button"
-                onClick={() =>
-                  setState((s) => ({
-                    ...s,
-                    theme: { ...s.theme, changeWordId: w.wordId, fellBack: themesFellBack },
-                  }))
-                }
-                className={`min-h-12 rounded-full border px-4 text-[14px] ${
-                  state.theme.changeWordId === w.wordId
-                    ? "border-[var(--why-accent)] bg-[var(--why-accent)] text-white"
-                    : "border-[var(--why-line)]"
-                }`}
-              >
-                {w.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-    footer = (
-      <WhyPrimaryButton
-        label="次へ"
-        disabled={!state.theme.contributionWordId || !state.theme.changeWordId}
-        onClick={() => {
-          setDraftContribution(
-            state.theme.contributionWordId
-              ? wordLabel("contribution", state.theme.contributionWordId)
-              : "",
-          );
-          setDraftImpact(
-            state.theme.changeWordId ? wordLabel("change", state.theme.changeWordId) : "",
-          );
-          setDraftWho(
-            state.beneficiaries.optionIds
-              .map((id) => Q0_OPTIONS.find((o) => o.id === id)?.label)
-              .filter(Boolean)
-              .join("・"),
-          );
-          setDraftAvoid(
-            STORY_FORGIVE_OPTIONS.find((o) => o.id === state.stories["3"].primaryOptionId)?.label ??
-              "",
-          );
-          setStep(1, "axis");
-        }}
-      />
-    );
-  } else if (masuId === 1 && stepId === "axis") {
-    body = (
-      <div className="relative flex min-h-0 flex-1 flex-col pt-2 md:pr-[240px]">
-        <WhyQuestionTitle>軸の一文を、自分の言葉で書いてください</WhyQuestionTitle>
-        <p className="mt-2 text-center text-[12px] text-[var(--why-muted)]">
-          仮でOKです。あとで何度でも書き直せます。
-        </p>
-        <div className="mt-6 space-y-3">
-          <input
-            value={draftContribution}
-            onChange={(e) => setDraftContribution(e.target.value.slice(0, 80))}
-            className="min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 font-[family-name:var(--font-noto-serif-jp),serif] text-[18px] outline-none focus:border-[var(--why-accent)]"
-          />
-          <p className="text-center text-[14px] text-[var(--why-muted)]">ことで、</p>
-          <input
-            value={draftImpact}
-            onChange={(e) => setDraftImpact(e.target.value.slice(0, 80))}
-            className="min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 font-[family-name:var(--font-noto-serif-jp),serif] text-[18px] outline-none focus:border-[var(--why-accent)]"
-          />
-          <p className="text-center text-[14px] text-[var(--why-muted)]">になってほしい</p>
-        </div>
-        <FreeText label="誰のために（任意）" value={draftWho} onChange={setDraftWho} />
-        <FreeText label="やらないこと（任意）" value={draftAvoid} onChange={setDraftAvoid} />
-        <p className="mt-6 text-center text-[13px] text-[var(--why-muted)]">
-          声に出して読んで、自分の言葉だと感じる？
-        </p>
-        <div className="mt-3">
-          <WhyOptionList
-            options={[
-              { id: "yes", label: "はい" },
-              { id: "somewhat", label: "少し違う" },
-              { id: "rewrite", label: "書き直す" },
-              { id: "draft", label: "仮のまま進む" },
-            ]}
-            selectedIds={axisConfirm}
-            onToggle={(id) => setAxisConfirm([id])}
-          />
-        </div>
-        <WhyHistorySheet state={toWhyCompat(state)} trigger="inline" />
-      </div>
-    );
-    footer = (
-      <WhyPrimaryButton
-        label="Whyを保存する"
-        disabled={
-          axisConfirm[0] === "rewrite"
-            ? false
-            : !draftContribution.trim() || !draftImpact.trim() || !axisConfirm.length
+            currentMasu: 1,
+            masu: { ...s.masu, 1: { ...s.masu[1], stepId: "board", status: "in_progress" } },
+          }))
         }
-        onClick={() => {
-          if (axisConfirm[0] === "rewrite") {
-            setDraftContribution("");
-            setDraftImpact("");
-            setAxisConfirm([]);
-            return;
-          }
-          const isDraft = axisConfirm[0] === "draft" || axisConfirm[0] === "somewhat";
-          const fields = {
-            contribution: draftContribution.trim(),
-            impact: draftImpact.trim(),
-            who: draftWho.trim(),
-            avoid: draftAvoid.trim(),
-          };
-          setState((s) => {
-            const withWhy = confirmWhy(s, fields, isDraft, s.why);
-            const mark =
-              wordLabel("contribution", s.theme.contributionWordId ?? "") ||
-              fields.contribution.slice(0, 8);
-            return clearMasu(withWhy, 1, mark);
-          });
-        }}
       />
     );
   } else if (masuId === 2 && (stepId === "target" || state.masu[2].status === "available")) {
@@ -1190,7 +721,6 @@ export function AxisOnboardingApp({ onExit }: Props) {
               <p className="text-[11px] text-[var(--why-accent)]">Why</p>
               <p className="mt-1 font-[family-name:var(--font-noto-serif-jp),serif] text-[16px]">
                 {axisLineOf(state) || "—"}
-                {state.why?.isDraft ? "（仮）" : ""}
               </p>
             </div>
             <div>
@@ -1297,7 +827,7 @@ export function AxisOnboardingApp({ onExit }: Props) {
           if (masuId === 2) setStep(2, "target");
           else if (masuId === 3) setStep(3, "candidates");
           else if (masuId === 4) setStep(4, "process");
-          else setStep(1, "who");
+          else setStep(1, "board");
         }}
       />
     );
@@ -1317,24 +847,26 @@ export function AxisOnboardingApp({ onExit }: Props) {
           hideChrome
             ? undefined
             : () => {
-                if (masuId === 1 && stepId === "who") onExit();
+                const params = new URLSearchParams(window.location.search);
+                if (params.get("slot") || params.get("flow")) {
+                  window.history.back();
+                  return;
+                }
+                if (masuId === 1) onExit();
                 else onBack?.();
               }
         }
         onPause={hideChrome || state.clearingMasu ? undefined : pause}
         footer={footer}
-        footerNote={
-          stickyWhy ? (
-            <p className="mb-2 line-clamp-2 text-[11px] text-[var(--why-muted)]">
-              軸: {stickyWhy}
-              {state.why?.isDraft ? "（仮）" : ""}
-            </p>
-          ) : null
-        }
       >
+        {stickyWhy ? (
+          <p className="shrink-0 pt-1 text-center text-[11px] leading-snug text-[var(--why-muted)]">
+            軸: {stickyWhy}
+          </p>
+        ) : null}
         <AnimatePresence mode="wait">
           <motion.div
-            key={`${masuId}-${stepId}-${storyPhase}`}
+            key={`${masuId}-${stepId}`}
             className="flex min-h-0 flex-1 flex-col"
             {...(reduceMotion ? {} : fade)}
           >
@@ -1348,6 +880,48 @@ export function AxisOnboardingApp({ onExit }: Props) {
           clearingMasu={state.clearingMasu}
           onDone={finishClear}
         />
+      ) : null}
+      {rereadDue(state) && !state.clearingMasu ? (
+        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="w-full max-w-[520px] rounded-2xl bg-[var(--why-bg,#F8F8F5)] p-5">
+            <WhyQuestionTitle>今も本当ですか?</WhyQuestionTitle>
+            <p className="mt-3 text-center font-[family-name:var(--font-noto-serif-jp),serif] text-[16px]">
+              {axisLineOf(state)}
+            </p>
+            <div className="mt-4">
+              <WhyOptionList
+                options={[
+                  { id: "yes", label: "はい" },
+                  { id: "different", label: "少し違う" },
+                ]}
+                selectedIds={rereadPick ? [rereadPick] : []}
+                onToggle={(id) => setRereadPick(id === "yes" ? "yes" : "different")}
+              />
+            </div>
+            {rereadPick === "different" ? (
+              <label className="mt-3 block">
+                <span className="text-[12px] text-[var(--why-muted)]">補足メモ（任意）</span>
+                <input
+                  value={rereadNote}
+                  onChange={(e) => setRereadNote(e.target.value.slice(0, 200))}
+                  className="mt-1 min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 text-[15px] outline-none"
+                />
+              </label>
+            ) : null}
+            <div className="mt-4">
+              <WhyPrimaryButton
+                label="記録する"
+                disabled={!rereadPick}
+                onClick={() => {
+                  if (!rereadPick) return;
+                  setState((s) => recordWhyReview(s, rereadPick, rereadNote));
+                  setRereadPick(null);
+                  setRereadNote("");
+                }}
+              />
+            </div>
+          </div>
+        </div>
       ) : null}
     </>
   );

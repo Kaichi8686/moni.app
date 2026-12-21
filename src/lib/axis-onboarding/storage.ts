@@ -1,3 +1,5 @@
+import { emptyBoard } from "@/lib/axis-onboarding/board";
+import { FORGIVE_OPTIONS } from "@/lib/axis-onboarding/boardData";
 import type {
   AxisMasuId,
   AxisOnboardingState,
@@ -5,7 +7,12 @@ import type {
   AxisStoryRecord,
   AxisWhyFields,
   AxisWhyStatement,
+  WhyArchiveEntry,
+  WhyBoard,
+  WhyReview,
+  WhyStatus,
 } from "@/lib/axis-onboarding/types";
+import { rejectConfirmedWhyMutation } from "@/lib/axis-onboarding/whyLock";
 
 export function axisStorageKey(ownerId: string | null | undefined): string {
   const id = (ownerId ?? "").trim() || "guest";
@@ -30,7 +37,7 @@ function emptyMasu(stepId: string, status: AxisOnboardingState["masu"][1]["statu
 
 export function emptyAxisState(): AxisOnboardingState {
   return {
-    version: 1,
+    version: 2,
     sessionId: crypto.randomUUID(),
     startedAt: new Date().toISOString(),
     completedAt: null,
@@ -38,7 +45,7 @@ export function emptyAxisState(): AxisOnboardingState {
     currentMasu: 1,
     clearingMasu: null,
     masu: {
-      1: emptyMasu("intro", "available"),
+      1: emptyMasu("board", "available"),
       2: emptyMasu("target", "locked"),
       3: emptyMasu("candidates", "locked"),
       4: emptyMasu("process", "locked"),
@@ -50,7 +57,12 @@ export function emptyAxisState(): AxisOnboardingState {
       "3": emptyStory("3"),
     },
     theme: { contributionWordId: null, changeWordId: null, fellBack: false },
+    board: emptyBoard(),
     why: null,
+    whyReview: null,
+    whyArchive: [],
+    whyNotifyTomorrow: false,
+    rebuildRequestedAt: null,
     target: null,
     researchMethods: [],
     researchRecords: [],
@@ -66,16 +78,128 @@ export function emptyAxisState(): AxisOnboardingState {
   };
 }
 
+function migrateWhy(raw: Partial<AxisWhyStatement> | null | undefined): AxisWhyStatement | null {
+  if (!raw || typeof raw.contribution !== "string") return null;
+  let status: WhyStatus = raw.status ?? "draft";
+  if (!raw.status) {
+    if (raw.isDraft) status = "draft";
+    else if (raw.confirmedAt) status = "confirmed";
+  }
+  const reread =
+    raw.rereadResponse === "yes"
+      ? "yes"
+      : raw.rereadResponse === "different" || raw.rereadResponse === ("somewhat" as never)
+        ? "different"
+        : null;
+  return {
+    contribution: raw.contribution ?? "",
+    impact: raw.impact ?? "",
+    who: raw.who ?? "",
+    avoid: raw.avoid ?? "",
+    status,
+    isDraft: status !== "confirmed",
+    pendingFrom: raw.pendingFrom ?? null,
+    confirmedAt: raw.confirmedAt ?? null,
+    version: raw.version ?? 1,
+    history: [],
+    rereadAt: raw.rereadAt ?? null,
+    rereadResponse: reread,
+    rereadNote: raw.rereadNote ?? "",
+  };
+}
+
+function migrateBoard(parsed: Partial<AxisOnboardingState>, why: AxisWhyStatement | null): WhyBoard {
+  const base = emptyBoard();
+  if (parsed.board) {
+    return {
+      ...base,
+      ...parsed.board,
+      scene1: { ...base.scene1, ...(parsed.board.scene1 ?? {}) },
+      scene2: { ...base.scene2, ...(parsed.board.scene2 ?? {}) },
+      scene3: { ...base.scene3, ...(parsed.board.scene3 ?? {}) },
+      extraScene: parsed.board.extraScene
+        ? { ...base.scene1, ...parsed.board.extraScene }
+        : null,
+      draft: { ...base.draft, ...(parsed.board.draft ?? {}) },
+    };
+  }
+  const s1 = parsed.stories?.["1"];
+  const s2 = parsed.stories?.["2"];
+  const s3 = parsed.stories?.["3"];
+  if (s1?.primaryOptionId?.startsWith("act_")) {
+    base.scene1.wordIds = [s1.primaryOptionId.replace("act_", "")];
+    base.scene1.note = s1.note ?? "";
+  }
+  if (s2?.primaryOptionId?.startsWith("act_")) {
+    base.scene2.contributionId = s2.primaryOptionId.replace("act_", "");
+  }
+  if (s2?.secondaryOptionId?.startsWith("out_")) {
+    base.scene2.changeWordId = s2.secondaryOptionId.replace("out_", "");
+  }
+  if (s3?.primaryOptionId) {
+    const fg = FORGIVE_OPTIONS.find((o) => o.id === s3.primaryOptionId);
+    base.scene3.forgiveOptionId = s3.primaryOptionId;
+    base.scene3.changeWordId = fg?.changeWordId || null;
+    base.scene3.note = s3.note ?? "";
+  }
+  if (why) {
+    base.draft = {
+      contribution: why.contribution,
+      impact: why.impact,
+      who: why.who,
+      avoid: why.avoid,
+      updatedAt: why.confirmedAt,
+    };
+  }
+  return base;
+}
+
+function applyLockGate(state: AxisOnboardingState): AxisOnboardingState {
+  if (state.why?.status === "confirmed") return state;
+  const laterProgress =
+    state.masu[2].status !== "locked" ||
+    state.masu[3].status !== "locked" ||
+    state.masu[4].status !== "locked" ||
+    Boolean(state.target) ||
+    state.researchRecords.length > 0;
+  if (state.why && laterProgress && state.masu[1].status === "cleared") {
+    return {
+      ...state,
+      why: {
+        ...state.why,
+        status: "confirmed",
+        isDraft: false,
+        confirmedAt: state.why.confirmedAt ?? new Date().toISOString(),
+      },
+    };
+  }
+  const masu = { ...state.masu };
+  if (masu[1].status === "cleared") {
+    masu[1] = { ...masu[1], status: "in_progress", clearedAt: null };
+  }
+  masu[2] = { ...masu[2], status: "locked" };
+  masu[3] = { ...masu[3], status: "locked" };
+  masu[4] = { ...masu[4], status: "locked" };
+  return {
+    ...state,
+    masu,
+    currentMasu: state.currentMasu > 1 ? 1 : state.currentMasu,
+  };
+}
+
 function parseState(raw: string | null): AxisOnboardingState | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as Partial<AxisOnboardingState>;
-    if (!parsed || parsed.version !== 1 || typeof parsed.sessionId !== "string") return null;
+    const parsed = JSON.parse(raw) as Partial<AxisOnboardingState> & { version?: number };
+    if (!parsed || typeof parsed.sessionId !== "string") return null;
+    const version = parsed.version as number | undefined;
+    if (version !== 1 && version !== 2) return null;
     const base = emptyAxisState();
-    return {
+    const why = migrateWhy(parsed.why as Partial<AxisWhyStatement> | null);
+    const merged: AxisOnboardingState = {
       ...base,
       ...parsed,
-      version: 1,
+      version: 2,
       sessionId: parsed.sessionId,
       masu: { ...base.masu, ...(parsed.masu as AxisOnboardingState["masu"]) },
       stories: {
@@ -85,6 +209,12 @@ function parseState(raw: string | null): AxisOnboardingState | null {
       },
       theme: { ...base.theme, ...(parsed.theme ?? {}) },
       beneficiaries: parsed.beneficiaries ?? base.beneficiaries,
+      board: migrateBoard(parsed, why),
+      why,
+      whyReview: parsed.whyReview ?? null,
+      whyArchive: Array.isArray(parsed.whyArchive) ? parsed.whyArchive : [],
+      whyNotifyTomorrow: Boolean(parsed.whyNotifyTomorrow),
+      rebuildRequestedAt: parsed.rebuildRequestedAt ?? null,
       researchMethods: Array.isArray(parsed.researchMethods) ? parsed.researchMethods : [],
       researchRecords: Array.isArray(parsed.researchRecords) ? parsed.researchRecords : [],
       researchSources: Array.isArray(parsed.researchSources) ? parsed.researchSources : [],
@@ -92,6 +222,7 @@ function parseState(raw: string | null): AxisOnboardingState | null {
       whatCandidates: Array.isArray(parsed.whatCandidates) ? parsed.whatCandidates : [],
       whatRejectRounds: typeof parsed.whatRejectRounds === "number" ? parsed.whatRejectRounds : 0,
     };
+    return applyLockGate(merged);
   } catch {
     return null;
   }
@@ -111,8 +242,11 @@ export function loadBestAxisState(ownerId?: string | null): AxisOnboardingState 
     (s) =>
       s.overviewSeen ||
       s.why?.confirmedAt ||
+      s.why?.status === "pending" ||
       s.masu[1].status === "cleared" ||
-      s.phase === "paused",
+      s.phase === "paused" ||
+      s.beneficiaries.optionIds.length > 0 ||
+      s.board.scene1.wordIds.length > 0,
   );
   return progressed ?? candidates[0] ?? emptyAxisState();
 }
@@ -132,8 +266,9 @@ export function formatAxisLine(contribution: string, impact: string): string {
   return `${a || "……"}ことで、${b || "……"}になってほしい`;
 }
 
+/** マス②〜④の固定表示は、確定済みの本文だけを返す */
 export function axisLineOf(state: AxisOnboardingState): string {
-  if (!state.why) return "";
+  if (!state.why || state.why.status !== "confirmed") return "";
   return formatAxisLine(state.why.contribution, state.why.impact);
 }
 
@@ -143,49 +278,154 @@ export function emptyWhyDraft(): AxisWhyStatement {
     impact: "",
     who: "",
     avoid: "",
+    status: "draft",
     isDraft: true,
+    pendingFrom: null,
     confirmedAt: null,
     version: 0,
     history: [],
     rereadAt: null,
     rereadResponse: null,
+    rereadNote: "",
+  };
+}
+
+export function saveWhyDraft(state: AxisOnboardingState, fields: AxisWhyFields): AxisOnboardingState {
+  if (state.why?.status === "confirmed") return state;
+  const now = new Date().toISOString();
+  return {
+    ...state,
+    board: {
+      ...state.board,
+      draft: { ...fields, updatedAt: now },
+      overlapPrompt: false,
+    },
+    why: {
+      ...(state.why ?? emptyWhyDraft()),
+      ...fields,
+      status: state.why?.status === "pending" ? "pending" : "draft",
+      isDraft: true,
+      history: [],
+    },
+  };
+}
+
+export function setWhyPending(
+  state: AxisOnboardingState,
+  fields: AxisWhyFields,
+  notify: boolean,
+): AxisOnboardingState {
+  if (state.why?.status === "confirmed") return state;
+  const now = new Date().toISOString();
+  return {
+    ...state,
+    whyNotifyTomorrow: notify,
+    board: { ...state.board, draft: { ...fields, updatedAt: now } },
+    why: {
+      ...(state.why ?? emptyWhyDraft()),
+      ...fields,
+      status: "pending",
+      isDraft: true,
+      pendingFrom: state.why?.pendingFrom ?? now,
+      confirmedAt: null,
+      history: [],
+    },
   };
 }
 
 export function confirmWhy(
   state: AxisOnboardingState,
   fields: AxisWhyFields,
-  isDraft: boolean,
-  previous?: AxisWhyFields | null,
 ): AxisOnboardingState {
+  const gate = rejectConfirmedWhyMutation(state, fields);
+  if (!gate.ok && state.why) return state;
   const now = new Date();
   const reread = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
   const base = state.why ?? emptyWhyDraft();
-  let history = base.history;
-  if (previous && base.confirmedAt) {
-    const keys: Array<keyof AxisWhyFields> = ["contribution", "impact", "who", "avoid"];
-    const extra = keys
-      .filter((k) => previous[k] !== fields[k])
-      .map((k) => ({
-        id: crypto.randomUUID(),
-        field: k,
-        before: previous[k],
-        after: fields[k],
-        changedAt: now.toISOString(),
-      }));
-    if (extra.length) history = [...history, ...extra];
-  }
   return {
     ...state,
+    board: {
+      ...state.board,
+      draft: { ...fields, updatedAt: now.toISOString() },
+      overlapPrompt: false,
+    },
     why: {
       ...base,
       ...fields,
-      isDraft,
+      status: "confirmed",
+      isDraft: false,
+      pendingFrom: null,
       confirmedAt: now.toISOString(),
       version: base.version + 1,
-      history,
+      history: [],
       rereadAt: reread.toISOString(),
       rereadResponse: null,
+      rereadNote: "",
+    },
+  };
+}
+
+export function tryUpdateConfirmedWhy(
+  state: AxisOnboardingState,
+  fields: AxisWhyFields,
+): { state: AxisOnboardingState; rejected: boolean } {
+  const gate = rejectConfirmedWhyMutation(state, fields);
+  if (!gate.ok) return { state, rejected: true };
+  if (state.why?.status === "confirmed") return { state, rejected: false };
+  return { state: saveWhyDraft(state, fields), rejected: false };
+}
+
+export function recordWhyReview(
+  state: AxisOnboardingState,
+  answer: "yes" | "different",
+  note: string,
+): AxisOnboardingState {
+  if (!state.why || state.why.status !== "confirmed") return state;
+  const review: WhyReview = {
+    checkedAt: new Date().toISOString(),
+    answer,
+    note: answer === "different" ? note.trim() : "",
+  };
+  return {
+    ...state,
+    whyReview: review,
+    why: {
+      ...state.why,
+      rereadResponse: answer,
+      rereadNote: review.note,
+    },
+  };
+}
+
+export function archiveAndResetWhy(state: AxisOnboardingState): AxisOnboardingState {
+  if (!state.why || state.why.status !== "confirmed") return state;
+  const archived: WhyArchiveEntry = {
+    whyId: `${state.sessionId}:${state.why.version}`,
+    text: formatAxisLine(state.why.contribution, state.why.impact),
+    contribution: state.why.contribution,
+    impact: state.why.impact,
+    who: state.why.who,
+    avoid: state.why.avoid,
+    confirmedAt: state.why.confirmedAt ?? new Date().toISOString(),
+    archivedAt: new Date().toISOString(),
+  };
+  return {
+    ...state,
+    whyArchive: [...state.whyArchive, archived],
+    why: null,
+    whyReview: null,
+    rebuildRequestedAt: new Date().toISOString(),
+    board: emptyBoard(),
+    beneficiaries: { optionIds: [], otherText: "" },
+    theme: { contributionWordId: null, changeWordId: null, fellBack: false },
+    currentMasu: 1,
+    clearingMasu: null,
+    masu: {
+      ...state.masu,
+      1: { status: "available", stepId: "board", clearedAt: null, markLabel: null },
+      2: { ...state.masu[2], status: "locked" },
+      3: { ...state.masu[3], status: "locked" },
+      4: { ...state.masu[4], status: "locked" },
     },
   };
 }
@@ -195,6 +435,7 @@ export function clearMasu(
   masuId: AxisMasuId,
   markLabel: string,
 ): AxisOnboardingState {
+  if (masuId > 1 && state.why?.status !== "confirmed") return state;
   const nextMasu = Math.min(4, (masuId + 1) as AxisMasuId) as AxisMasuId;
   const masu = { ...state.masu };
   masu[masuId] = {
@@ -224,7 +465,12 @@ export function hasIncompleteAxis(state: AxisOnboardingState): boolean {
   if (state.phase === "complete" && [1, 2, 3, 4].every((id) => state.masu[id as AxisMasuId].status === "cleared")) {
     return false;
   }
-  if (!state.overviewSeen && state.currentMasu === 1 && state.masu[1].stepId === "intro") {
+  if (
+    !state.overviewSeen &&
+    state.currentMasu === 1 &&
+    state.beneficiaries.optionIds.length === 0 &&
+    !state.why
+  ) {
     return false;
   }
   return (
@@ -232,7 +478,9 @@ export function hasIncompleteAxis(state: AxisOnboardingState): boolean {
     state.overviewSeen ||
     state.masu[1].status === "cleared" ||
     Boolean(state.why?.confirmedAt) ||
-    state.beneficiaries.optionIds.length > 0
+    state.why?.status === "pending" ||
+    state.beneficiaries.optionIds.length > 0 ||
+    state.board.scene1.wordIds.length > 0
   );
 }
 

@@ -44,13 +44,77 @@ export type AxisWhyHistoryEntry = {
   changedAt: string;
 };
 
+export type WhyStatus = "draft" | "pending" | "confirmed";
+
 export type AxisWhyStatement = AxisWhyFields & {
+  status: WhyStatus;
+  /** @deprecated status に統合。互換のため残す */
   isDraft: boolean;
+  pendingFrom: string | null;
   confirmedAt: string | null;
   version: number;
+  /** 確定後の本文変更履歴は持たない */
   history: AxisWhyHistoryEntry[];
   rereadAt: string | null;
-  rereadResponse: "yes" | "somewhat" | "rewrite" | null;
+  rereadResponse: "yes" | "different" | null;
+  rereadNote: string;
+};
+
+export type WhyScene1 = {
+  wordIds: string[];
+  note: string;
+  skipped: boolean;
+  retryHintId: string | null;
+};
+
+export type WhyScene2 = {
+  whoOptionId: string | null;
+  whoOther: string;
+  contributionId: string | null;
+  changeWordId: string | null;
+};
+
+export type WhyScene3 = {
+  forgiveOptionId: string | null;
+  changeWordId: string | null;
+  note: string;
+  skipped: boolean;
+  retryHintId: string | null;
+};
+
+export type WhyDraft = {
+  contribution: string;
+  impact: string;
+  who: string;
+  avoid: string;
+  updatedAt: string | null;
+};
+
+export type WhyReview = {
+  checkedAt: string;
+  answer: "yes" | "different";
+  note: string;
+};
+
+export type WhyArchiveEntry = {
+  whyId: string;
+  text: string;
+  contribution: string;
+  impact: string;
+  who: string;
+  avoid: string;
+  confirmedAt: string;
+  archivedAt: string;
+};
+
+export type WhyBoard = {
+  scene1: WhyScene1;
+  scene2: WhyScene2;
+  scene3: WhyScene3;
+  extraScene: WhyScene1 | null;
+  extraUsed: boolean;
+  draft: WhyDraft;
+  overlapPrompt: boolean;
 };
 
 export type AxisTarget = {
@@ -122,7 +186,7 @@ export type AxisMasuProgress = {
 };
 
 export type AxisOnboardingState = {
-  version: 1;
+  version: 2;
   sessionId: string;
   startedAt: string;
   completedAt: string | null;
@@ -135,7 +199,12 @@ export type AxisOnboardingState = {
   beneficiaries: { optionIds: string[]; otherText: string };
   stories: Record<AxisStoryId, AxisStoryRecord>;
   theme: AxisThemeSelection;
+  board: WhyBoard;
   why: AxisWhyStatement | null;
+  whyReview: WhyReview | null;
+  whyArchive: WhyArchiveEntry[];
+  whyNotifyTomorrow: boolean;
+  rebuildRequestedAt: string | null;
   target: AxisTarget | null;
   researchMethods: string[];
   researchRecords: AxisResearchRecord[];
@@ -155,8 +224,10 @@ export const AXIS_MASU_META: Array<{
   title: string;
   minutes: string;
 }> = [
-  { id: 1, title: "Whyを決める", minutes: "約7分" },
+  { id: 1, title: "Whyを決める", minutes: "約5分" },
   { id: 2, title: "情報収集", minutes: "約15分" },
   { id: 3, title: "Whatを決める", minutes: "約5分" },
   { id: 4, title: "Howを決める", minutes: "約5分" },
 ];
+
+export type WhySlotId = "who" | "scene1" | "scene2" | "scene3" | "overlap" | "draft";
