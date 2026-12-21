@@ -47,6 +47,41 @@ export function ymd(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** 取り組み日は日本の日付で判定する（begin_at は +09:00 で保存される） */
+function tokyoDateKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === "year")?.value ?? "";
+  const month = parts.find((part) => part.type === "month")?.value ?? "";
+  const day = parts.find((part) => part.type === "day")?.value ?? "";
+  return `${year}-${month}-${day}`;
+}
+
+function tokyoDateKeyFromIso(iso: string): string {
+  const parsed = new Date(iso);
+  if (!Number.isNaN(parsed.getTime())) return tokyoDateKey(parsed);
+  return iso.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? "";
+}
+
+/**
+ * やり始める日が来ているか。
+ * 日付が無いミッションは、いつでも一覧からクリアできる。
+ * 取り組み日の当日になったらクリアできる。
+ */
+export function hasMissionStartArrived(
+  beginAt: string | undefined | null,
+  now = new Date(),
+): boolean {
+  if (!beginAt) return true;
+  const startKey = tokyoDateKeyFromIso(beginAt);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startKey)) return true;
+  return tokyoDateKey(now) >= startKey;
+}
+
 export type DuePreset = "today" | "thisWeek" | "nextWeek";
 
 /** 期限プリセット → YYYY-MM-DD（週末は日曜日） */

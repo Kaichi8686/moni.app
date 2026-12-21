@@ -15,7 +15,7 @@ import { IssueCreateWizard } from "@/components/projects/workspace/IssueCreateWi
 import { IssueTaskFilesPanel } from "@/components/projects/workspace/IssueTaskFilesPanel";
 import { assigneeNames, isIssueAssignedTo } from "@/lib/workspace/issueAssignees";
 import { requiredFilesReady } from "@/lib/workspace/issueWorkFiles";
-import { dueLabel, missionStreakDays, pickNextMission } from "@/lib/workspace/missionHelpers";
+import { dueLabel, hasMissionStartArrived, missionStreakDays, pickNextMission } from "@/lib/workspace/missionHelpers";
 import { resolveUserSituation } from "@/lib/projects/coachingContext";
 import { shouldResumeGenreCreate } from "@/lib/workspace/genreCreateDraft";
 import { readIssueCreateDraft, readIssueCreateOpen } from "@/lib/workspace/issueCreateDraft";
@@ -515,9 +515,14 @@ export default function WorkspaceIssues() {
     setScreen({ kind: "task", phaseId: phaseKeyOf(issue), genre: issue.genre, issueId: issue.id });
   }
 
-  /** 一覧からクリア。必須ファイルが残っていれば中を開いて提出してもらう */
+  /** 一覧からクリア。取り組み日前、または必須ファイルが残っていれば中を開く */
   async function completeMission(issue: Issue) {
     if (!canEdit || completingId) return;
+    // 取り組み日が来る前に丸だけで提出すると取り消せないので、中を開くだけにする
+    if (!hasMissionStartArrived(issue.beginAt)) {
+      openMission(issue);
+      return;
+    }
     if (!requiredFilesReady(issue.workFiles ?? [])) {
       openMission(issue);
       return;
