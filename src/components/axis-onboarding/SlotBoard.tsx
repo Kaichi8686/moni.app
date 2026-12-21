@@ -31,7 +31,7 @@ export function SlotBoard({
   reduceMotion = false,
   hint = null,
 }: Props) {
-  const shown = ringWords.slice(-6);
+  const shown = [...new Set(ringWords)].slice(-6);
   const top = shown.slice(0, 2);
   const left = shown[2] ? [shown[2]] : [];
   const right = shown[3] ? [shown[3]] : [];
@@ -50,7 +50,7 @@ export function SlotBoard({
           {leadLines.map((line) => (
             <p
               key={line}
-              className="text-[13px] leading-5 text-[var(--why-text)]"
+              className="text-[12px] leading-5 text-[var(--why-text)]"
             >
               {line}
             </p>
@@ -63,7 +63,7 @@ export function SlotBoard({
         <div className="flex items-center justify-center gap-2">
           <WordCol words={left} reduceMotion={reduceMotion} />
           <div
-            className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border border-[var(--why-line)]"
+            className="flex h-[84px] w-[84px] shrink-0 items-center justify-center rounded-full border-2 border-[var(--why-muted)]"
             style={{
               filter: `blur(${blurPx}px)`,
               transition: reduceMotion ? "none" : "filter 300ms ease",

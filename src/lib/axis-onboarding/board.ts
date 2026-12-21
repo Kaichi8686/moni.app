@@ -112,7 +112,7 @@ export function openingFilledCount(state: AxisOnboardingState): number {
 export function axisRingBlurPx(state: AxisOnboardingState): number {
   if (overlapFilled(state)) return 0;
   const answered = openingFilledCount(state);
-  return [8, 6, 4, 2, 0.8][answered] ?? 8;
+  return [5, 3.6, 2.4, 1.2, 0.5][answered] ?? 5;
 }
 
 /** 枠2と枠3の貢献語が一致するか。タグIDだけを見る */

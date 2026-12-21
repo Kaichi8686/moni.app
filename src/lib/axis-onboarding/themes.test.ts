@@ -82,7 +82,7 @@ describe("axis onboarding mechanics", () => {
 
   it("preview overlap uses tag match only and ring blur drops with answers", () => {
     const state = emptyAxisState();
-    assert.equal(axisRingBlurPx(state), 8);
+    assert.equal(axisRingBlurPx(state), 5);
     state.beneficiaries.optionIds = ["children"];
     state.board.scene1.wordIds = ["teach"];
     state.board.scene2.whoOptionId = "children";
@@ -94,7 +94,7 @@ describe("axis onboarding mechanics", () => {
     state.board.scene3.forgiveOptionId = "fg_respect";
     state.board.scene3.changeWordId = "respect";
     assert.equal(scene23ChangeOverlap(state), true);
-    assert.equal(axisRingBlurPx(state), 0.8);
+    assert.equal(axisRingBlurPx(state), 0.5);
     state.theme.contributionWordId = "teach";
     state.theme.changeWordId = "respect";
     assert.equal(axisRingBlurPx(state), 0);

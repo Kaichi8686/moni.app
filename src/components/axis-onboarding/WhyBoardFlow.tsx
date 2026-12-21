@@ -639,6 +639,12 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
             }}
           />
         ) : (
+          <>
+          {FORGIVE_OPTIONS.find((o) => o.id === state.board.scene3.forgiveOptionId)?.after ? (
+            <p className="mb-3 text-[12px] leading-5 text-[var(--why-muted)]">
+              → {FORGIVE_OPTIONS.find((o) => o.id === state.board.scene3.forgiveOptionId)?.after}
+            </p>
+          ) : null}
           <WhyOptionList
             options={FORGIVE_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
             selectedIds={
@@ -668,12 +674,8 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
               );
             }}
           />
+          </>
         )}
-        {FORGIVE_OPTIONS.find((o) => o.id === state.board.scene3.forgiveOptionId)?.after ? (
-          <p className="mt-3 text-[12px] leading-5 text-[var(--why-muted)]">
-            → {FORGIVE_OPTIONS.find((o) => o.id === state.board.scene3.forgiveOptionId)?.after}
-          </p>
-        ) : null}
         <button type="button" className="mt-2 min-h-12 text-[13px] text-[var(--why-muted)]" onClick={() => setNoteOpen(true)}>
           ひと言足す
         </button>
