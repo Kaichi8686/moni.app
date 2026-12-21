@@ -10,6 +10,8 @@ type Props = {
   maxSelect?: number;
   /** pair 用の大きめ2列グリッド */
   variant?: "list" | "grid";
+  /** 問い画面向け。既定の16pxは変えない */
+  labelSize?: "md" | "lg";
 };
 
 /** カードではなく区切り線付きの大きな行（または pair グリッド） */
@@ -20,6 +22,7 @@ export function WhyOptionList({
   multi = false,
   maxSelect,
   variant = "list",
+  labelSize = "md",
 }: Props) {
   if (variant === "grid") {
     return (
@@ -81,7 +84,9 @@ export function WhyOptionList({
               </span>
               <span className="min-w-0 flex-1">
                 <span
-                  className={`block font-[family-name:var(--font-noto-jp),sans-serif] text-[16px] font-medium leading-snug text-[var(--why-text)]`}
+                  className={`block font-[family-name:var(--font-noto-jp),sans-serif] font-medium leading-snug text-[var(--why-text)] ${
+                    labelSize === "lg" ? "text-[17px]" : "text-[16px]"
+                  }`}
                 >
                   {opt.label}
                 </span>

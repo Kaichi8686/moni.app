@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { emptyAxisState } from "@/lib/axis-onboarding/storage";
+import { axisRingBlurPx, scene12ContributionOverlap, scene23ChangeOverlap } from "@/lib/axis-onboarding/board";
+import { FORGIVE_OPTIONS, SCENE1_OPTIONS } from "@/lib/axis-onboarding/boardData";
 import {
   changeTags,
   contributionTags,
@@ -60,5 +62,41 @@ describe("axis onboarding mechanics", () => {
     const respect = changeTags(state).find((c) => c.wordId === "respect");
     assert.ok(respect);
     assert.ok((respect?.count ?? 0) >= 2);
+  });
+
+  it("keeps scene1 and forgive tag ids while labels change", () => {
+    assert.deepEqual(
+      SCENE1_OPTIONS.filter((o) => o.tag).map((o) => o.id),
+      ["teach", "make", "connect", "arrange", "research", "listen", "convey", "draw"],
+    );
+    assert.equal(SCENE1_OPTIONS.find((o) => o.id === "teach")?.label, "つい、人に教えてしまう");
+    assert.equal(
+      FORGIVE_OPTIONS.find((o) => o.id === "fg_respect")?.changeWordId,
+      "respect",
+    );
+    assert.equal(
+      FORGIVE_OPTIONS.find((o) => o.id === "fg_respect")?.label,
+      "人が軽く扱われているのを見ると、耐えられない",
+    );
+  });
+
+  it("preview overlap uses tag match only and ring blur drops with answers", () => {
+    const state = emptyAxisState();
+    assert.equal(axisRingBlurPx(state), 8);
+    state.beneficiaries.optionIds = ["children"];
+    state.board.scene1.wordIds = ["teach"];
+    state.board.scene2.whoOptionId = "children";
+    state.board.scene2.contributionId = "teach";
+    state.board.scene2.changeWordId = "respect";
+    assert.equal(scene12ContributionOverlap(state), true);
+    state.board.scene2.contributionId = "make";
+    assert.equal(scene12ContributionOverlap(state), false);
+    state.board.scene3.forgiveOptionId = "fg_respect";
+    state.board.scene3.changeWordId = "respect";
+    assert.equal(scene23ChangeOverlap(state), true);
+    assert.equal(axisRingBlurPx(state), 0.8);
+    state.theme.contributionWordId = "teach";
+    state.theme.changeWordId = "respect";
+    assert.equal(axisRingBlurPx(state), 0);
   });
 });

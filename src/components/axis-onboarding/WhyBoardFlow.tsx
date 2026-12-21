@@ -8,6 +8,7 @@ import { SlotSheet } from "@/components/axis-onboarding/SlotSheet";
 import { WhyOptionList } from "@/components/why/WhyOptionList";
 import { WhyPrimaryButton } from "@/components/why/WhyShell";
 import {
+  axisRingBlurPx,
   changeLabelOf,
   chosenWordsForDraft,
   contributionLabelOf,
@@ -17,6 +18,8 @@ import {
   overlapUnlocked,
   remainingMinutes,
   ringWords,
+  scene12ContributionOverlap,
+  scene23ChangeOverlap,
   slotFilled,
   slotPreview,
 } from "@/lib/axis-onboarding/board";
@@ -85,6 +88,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
   const [overlapPlayed, setOverlapPlayed] = useState(false);
   const [holdDone, setHoldDone] = useState(false);
   const [notify, setNotify] = useState(state.whyNotifyTomorrow);
+  const [overlapHint, setOverlapHint] = useState(false);
 
   const applyQuery = useCallback(() => {
     const q = readQuery();
@@ -109,6 +113,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
     writeSheetUrl(id, null);
     setSlot(id);
     setFlow(null);
+    setOverlapHint(false);
     setRetry(false);
     setNoteOpen(false);
     setBlank(null);
@@ -135,6 +140,12 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
   };
 
   const closeSheet = () => {
+    const answeredScene2 = slot === "scene2" && slotFilled(state, "scene2");
+    const answeredScene3 = slot === "scene3" && slotFilled(state, "scene3");
+    const showHint =
+      (answeredScene2 && scene12ContributionOverlap(state)) ||
+      (answeredScene3 && scene23ChangeOverlap(state));
+    setOverlapHint(showHint);
     if (window.history.state?.axisSheet) {
       window.history.back();
       return;
@@ -272,6 +283,10 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
         remainingLabel={remain > 0 ? `あと約${remain}分` : "枠はすべて埋まっています"}
         items={items}
         ringWords={ringWords(state)}
+        leadLines={["ここで決めるのは、これから作るものすべての軸です。", "4つの質問、約4分。"]}
+        blurPx={axisRingBlurPx(state)}
+        reduceMotion={reduceMotion}
+        hint={overlapHint ? "もう1つ、重なっています" : null}
         onOpen={(id) => {
           if (id === "overlap" && !overlapUnlocked(state)) return;
           if (id === "draft" && !draftUnlocked(state)) return;
@@ -328,6 +343,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
         open={slot === "who"}
         position="場面 1/4"
         title="あなたは、誰のためになりたい？"
+        tone="question"
         onClose={closeSheet}
         footer={
           <WhyPrimaryButton
@@ -343,6 +359,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
           selectedIds={state.beneficiaries.optionIds}
           multi
           maxSelect={3}
+          labelSize="lg"
           onToggle={(id) =>
             setState((s) => {
               const base = s.beneficiaries.optionIds;
@@ -379,7 +396,12 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
       <SlotSheet
         open={slot === "scene1" || slot === "extra"}
         position={slot === "extra" ? "追加の場面" : "場面 2/4"}
-        title="時間を忘れて動いていた、あの日。あなたは何をしていた？"
+        title={
+          slot === "extra"
+            ? "時間を忘れて動いていた、あの日。あなたは何をしていた？"
+            : "気づくと、つい手を出してしまうのは？"
+        }
+        tone="question"
         onClose={closeSheet}
         footer={
           <WhyPrimaryButton
@@ -397,6 +419,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
           <WhyOptionList
             options={STORY_RETRY_HINTS}
             selectedIds={[]}
+            labelSize="lg"
             onToggle={(id) => {
               patchBoard((s) => {
                 if (slot === "extra") {
@@ -417,11 +440,16 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
             }}
           />
         ) : (
+          <>
+          {slot === "scene1" ? (
+            <p className="mb-3 text-center text-[12px] text-[var(--why-muted)]">1〜2個選ぶ</p>
+          ) : null}
           <WhyOptionList
             options={SCENE1_OPTIONS}
             selectedIds={slot === "extra" ? state.board.extraScene?.wordIds ?? [] : state.board.scene1.wordIds}
             multi
             maxSelect={2}
+            labelSize="lg"
             onToggle={(id) => {
               if (id === STORY_CANT_REMEMBER_ID) {
                 setRetry(true);
@@ -443,6 +471,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
               }, true);
             }}
           />
+          </>
         )}
         {retry ? (
           <button
@@ -496,7 +525,8 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
       <SlotSheet
         open={slot === "scene2"}
         position="場面 3/4"
-        title="胸が熱くなった日を、文にしてみてください。"
+        title="一番うれしかった『ありがとう』を、文にしてください。"
+        tone="question"
         onClose={closeSheet}
         footer={
           <WhyPrimaryButton
@@ -528,6 +558,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
             <WhyOptionList
               options={WHO_OPTIONS.filter((o) => o.id !== "unsure")}
               selectedIds={state.board.scene2.whoOptionId ? [state.board.scene2.whoOptionId] : []}
+              labelSize="lg"
               onToggle={(id) => {
                 patchBoard(
                   (s) => ({ ...s, board: { ...s.board, scene2: { ...s.board.scene2, whoOptionId: id } } }),
@@ -554,6 +585,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
           <WhyOptionList
             options={CONTRIBUTION_OPTIONS}
             selectedIds={state.board.scene2.contributionId ? [state.board.scene2.contributionId] : []}
+            labelSize="lg"
             onToggle={(id) => {
               patchBoard(
                 (s) => ({ ...s, board: { ...s.board, scene2: { ...s.board.scene2, contributionId: id } } }),
@@ -567,6 +599,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
           <WhyOptionList
             options={CHANGE_OPTIONS}
             selectedIds={state.board.scene2.changeWordId ? [state.board.scene2.changeWordId] : []}
+            labelSize="lg"
             onToggle={(id) => {
               patchBoard(
                 (s) => ({ ...s, board: { ...s.board, scene2: { ...s.board.scene2, changeWordId: id } } }),
@@ -581,7 +614,8 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
       <SlotSheet
         open={slot === "scene3"}
         position="場面 4/4"
-        title="何が許せなかった？"
+        title="これだけは、見過ごせない。どれ？"
+        tone="question"
         onClose={closeSheet}
         footer={
           <WhyPrimaryButton
@@ -595,6 +629,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
           <WhyOptionList
             options={STORY_RETRY_HINTS}
             selectedIds={[]}
+            labelSize="lg"
             onToggle={(id) => {
               patchBoard((s) => ({
                 ...s,
@@ -609,6 +644,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
             selectedIds={
               state.board.scene3.forgiveOptionId ? [state.board.scene3.forgiveOptionId] : []
             }
+            labelSize="lg"
             onToggle={(id) => {
               if (id === STORY_CANT_REMEMBER_ID) {
                 setRetry(true);
@@ -633,6 +669,11 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
             }}
           />
         )}
+        {FORGIVE_OPTIONS.find((o) => o.id === state.board.scene3.forgiveOptionId)?.after ? (
+          <p className="mt-3 text-[12px] leading-5 text-[var(--why-muted)]">
+            → {FORGIVE_OPTIONS.find((o) => o.id === state.board.scene3.forgiveOptionId)?.after}
+          </p>
+        ) : null}
         <button type="button" className="mt-2 min-h-12 text-[13px] text-[var(--why-muted)]" onClick={() => setNoteOpen(true)}>
           ひと言足す
         </button>
@@ -654,6 +695,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
         open={slot === "overlap"}
         position="言葉"
         title="重なった言葉"
+        tone="question"
         onClose={closeSheet}
         footer={
           <WhyPrimaryButton
@@ -689,6 +731,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
         <WhyOptionList
           options={contribPool.map((w) => ({ id: w.wordId, label: w.label }))}
           selectedIds={state.theme.contributionWordId ? [state.theme.contributionWordId] : []}
+          labelSize="lg"
           onToggle={(id) =>
             setState((s) => ({
               ...s,
@@ -700,6 +743,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
         <WhyOptionList
           options={changePool.map((w) => ({ id: w.wordId, label: w.label }))}
           selectedIds={state.theme.changeWordId ? [state.theme.changeWordId] : []}
+          labelSize="lg"
           onToggle={(id) =>
             setState((s) => ({
               ...s,
@@ -722,6 +766,7 @@ export function WhyBoardFlow({ state, setState, ownerId, reduceMotion }: Props) 
         open={slot === "draft"}
         position="一文"
         title="軸の一文を、自分の言葉で書いてください"
+        tone="question"
         onClose={closeSheet}
         footer={
           <WhyPrimaryButton
@@ -960,8 +1005,8 @@ function OverlapStage({
             style={{
               color: settled ? "var(--why-text)" : "var(--why-muted)",
               opacity: glowing && !overlap ? 0.45 : 1,
-              transform: settled && !reduceMotion ? "translateY(0)" : undefined,
-              transition: reduceMotion ? "none" : "opacity 500ms ease, color 500ms ease",
+              textShadow: settled ? "0 0 8px color-mix(in srgb, var(--why-accent) 42%, transparent)" : undefined,
+              transition: reduceMotion ? "none" : "opacity 500ms ease, color 500ms ease, text-shadow 500ms ease",
             }}
           >
             {w.label}
