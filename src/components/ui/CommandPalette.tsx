@@ -70,7 +70,7 @@ export function CommandPalette({ projectId }: { projectId?: string }) {
                     setOpen(false);
                   }}
                 >
-                  課題一覧を開く
+                  ミッション一覧を開く
                 </Command.Item>
                 <Command.Item
                   className="cursor-pointer rounded-md px-2 py-2 text-[13px] aria-selected:bg-[#F7F8F8]"
@@ -92,7 +92,7 @@ export function CommandPalette({ projectId }: { projectId?: string }) {
                 setOpen(false);
               }}
             >
-              課題を作成（課題タブで有効）
+              ミッションを作成（ミッションタブで有効）
             </Command.Item>
           </Command.Group>
         </Command.List>

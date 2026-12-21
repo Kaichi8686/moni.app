@@ -189,7 +189,7 @@ export function RoadmapStepList({
                     {showTasks ? (
                       <div>
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
-                          {tx("今やるべき課題", "Tasks to do now")}
+                          {tx("今やるべきミッション", "Tasks to do now")}
                         </p>
                         {tasks.length > 0 ? (
                           <ul className="mt-2 space-y-2">
@@ -246,7 +246,7 @@ export function RoadmapStepList({
                           </ul>
                         ) : (
                           <p className="mt-1 text-[13px] text-zinc-500">
-                            {tx("今やるべき課題はまだありません。", "No tasks to do right now.")}
+                            {tx("今やるべきミッションはまだありません。", "No tasks to do right now.")}
                           </p>
                         )}
                       </div>

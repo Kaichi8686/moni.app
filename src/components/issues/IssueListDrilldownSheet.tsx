@@ -59,7 +59,7 @@ export function IssueListDrilldownSheet({
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {issues.length === 0 ? (
             <p className="rounded-md border border-dashed border-[#E5E7EB] bg-[#FAFAFA] px-4 py-8 text-center text-sm text-[#6B7280]">
-              {tx("該当する課題はありません", "No matching issues")}
+              {tx("該当するミッションはありません", "No matching issues")}
             </p>
           ) : (
             <IssueList issues={issues} nameByUserId={nameByUserId} onRowClick={onOpenIssue} />

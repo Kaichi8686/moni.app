@@ -1202,7 +1202,7 @@ export function IssueTaskFilesPanel({
             <button
               type="button"
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50"
-              aria-label={tx("課題の操作", "Issue options")}
+              aria-label={tx("ミッションの操作", "Mission options")}
               aria-expanded={issueMenuOpen}
               onClick={() => setIssueMenuOpen((open) => !open)}
             >
@@ -1230,7 +1230,7 @@ export function IssueTaskFilesPanel({
                     <Pin className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden strokeWidth={2.25} />
                     {issue.pinnedAt
                       ? tx("ピン留めを解除", "Unpin")
-                      : tx("この課題をピン留め", "Pin this task")}
+                      : tx("このミッションをピン留め", "Pin this mission")}
                   </button>
                   {onDelete ? (
                     <button
@@ -1291,7 +1291,7 @@ export function IssueTaskFilesPanel({
             <span className="min-w-0 flex-1 truncate text-[14px] text-[#5f6368]">
               {isMemo
                 ? tx("メモのファイル", "Files in this memo")
-                : tx("この課題のファイル", "Files in this task")}
+                : tx("このミッションのファイル", "Files in this mission")}
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between px-1">
@@ -1690,7 +1690,7 @@ export function IssueTaskFilesPanel({
             className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
           >
             <h3 id="issue-delete-title" className="text-base font-semibold text-[#202124]">
-              {tx("課題を削除しますか？", "Delete this task?")}
+              {tx("ミッションを削除しますか？", "Delete this mission?")}
             </h3>
             <p className="mt-2 text-sm text-[#5f6368]">
               {tx(

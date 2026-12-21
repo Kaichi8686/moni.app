@@ -68,7 +68,7 @@ const STEP_BLUEPRINTS: Omit<IssueWorkflowStep, "done" | "note">[] = [
     prompts: [
       "学んだことを2行でまとめる",
       "次にやることを1つ書く",
-      "課題を「完了」にする",
+      "ミッションを「完了」にする",
     ],
   },
 ];

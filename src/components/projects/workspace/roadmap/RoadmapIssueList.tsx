@@ -46,14 +46,14 @@ export function RoadmapIssueList({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-6">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm font-medium text-gray-700">
-          課題 ({done}/{sorted.length})
+          ミッション ({done}/{sorted.length})
         </span>
         <div className="flex items-center gap-2">
           <Link
             href={`/projects/${projectId}/issues`}
             className="inline-flex items-center gap-0.5 text-[11px] text-violet-600 hover:underline"
           >
-            課題タブ
+            ミッションタブ
             <ExternalLink className="h-3 w-3" />
           </Link>
           {canEdit ? (
@@ -69,7 +69,7 @@ export function RoadmapIssueList({
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="課題名"
+            placeholder="ミッション名"
             className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none ring-violet-500 focus:ring-2"
           />
           <button type="submit" className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white">
@@ -82,10 +82,10 @@ export function RoadmapIssueList({
         <p className="text-sm text-gray-500">
           {canEdit ? (
             <button type="button" onClick={() => setAdding(true)} className="text-violet-600 hover:underline">
-              + 課題を追加
+              + ミッションを追加
             </button>
           ) : (
-            "このフェーズの課題はまだありません"
+            "このフェーズのミッションはまだありません"
           )}
         </p>
       ) : null}

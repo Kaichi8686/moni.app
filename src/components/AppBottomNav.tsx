@@ -686,9 +686,9 @@ function AppBottomNavInner({ className }: { className?: string }) {
   const projectLabel = t(PROJECT_ITEM.labelKey);
   const profileLabel = t(PROFILE_ITEM.labelKey);
   const expandLabel =
-    locale === "ja" ? "メッセージ・課題・AIを表示" : "Show messages, issues, and AI";
+    locale === "ja" ? "メッセージ・ミッション・AIを表示" : "Show messages, missions, and AI";
   const collapseLabel =
-    locale === "ja" ? "メッセージ・課題・AIを隠す" : "Hide messages, issues, and AI";
+    locale === "ja" ? "メッセージ・ミッション・AIを隠す" : "Hide messages, missions, and AI";
 
   const keyboardOpen = useVirtualKeyboardOpen();
   const [aiChatImmersive, setAiChatImmersive] = useState(false);

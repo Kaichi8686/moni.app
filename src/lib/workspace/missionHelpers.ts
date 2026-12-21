@@ -1,0 +1,114 @@
+import { isIssueAssignedTo } from "@/lib/workspace/issueAssignees";
+import { daysUntilDue, isIssueSubmitted } from "@/lib/workspace/issueWork";
+import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
+import type { BuiltinTaskGenre, Issue, TaskGenre } from "@/lib/workspace/types";
+
+/** ミッション名からビルトインジャンルを推測するキーワード（先に当たったものを採用） */
+const GENRE_KEYWORDS: Array<{ genre: BuiltinTaskGenre; words: string[] }> = [
+  {
+    genre: "spread",
+    words: ["SNS", "インスタ", "Instagram", "X ", "ツイート", "TikTok", "告知", "宣伝", "広め", "拡散", "投稿", "チラシ", "配る", "案内", "PR"],
+  },
+  {
+    genre: "make",
+    words: ["作る", "つくる", "作成", "制作", "デザイン", "描く", "かく", "試作", "工作", "看板", "ポスター", "動画", "撮影", "編集", "装飾"],
+  },
+  {
+    genre: "talk",
+    words: ["相談", "連絡", "聞く", "きく", "ヒアリング", "インタビュー", "アンケート", "予約", "電話", "メール", "話す", "お願い", "依頼", "交渉"],
+  },
+  {
+    genre: "run",
+    words: ["予算", "会計", "お金", "スケジュール", "日程", "役割", "分担", "準備", "買い出し", "申請", "集金", "シフト", "片付け", "当日"],
+  },
+  {
+    genre: "think",
+    words: ["考える", "かんがえる", "書く", "企画", "台本", "調べ", "リサーチ", "まとめ", "アイデア", "案を"],
+  },
+];
+
+/** タイトルから合いそうなジャンルを返す（候補にないときは null） */
+export function suggestGenreFromTitle(title: string, available: TaskGenre[]): TaskGenre | null {
+  const text = title.trim();
+  if (!text) return null;
+  const lower = text.toLowerCase();
+  for (const { genre, words } of GENRE_KEYWORDS) {
+    if (!available.includes(genre)) continue;
+    if (words.some((word) => lower.includes(word.toLowerCase()))) return genre;
+  }
+  return null;
+}
+
+function pad(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+export function ymd(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export type DuePreset = "today" | "thisWeek" | "nextWeek";
+
+/** 期限プリセット → YYYY-MM-DD（週末は日曜日） */
+export function duePresetToYmd(preset: DuePreset, now = new Date()): string {
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (preset === "today") return ymd(base);
+  const toSunday = (7 - base.getDay()) % 7;
+  const sunday = new Date(base);
+  sunday.setDate(base.getDate() + toSunday);
+  if (preset === "nextWeek") sunday.setDate(sunday.getDate() + 7);
+  return ymd(sunday);
+}
+
+/** 「あと2日」「今日まで」「3日すぎてる」 */
+export function dueLabel(
+  dueDate: string | undefined | null,
+  tx: (ja: string, en: string) => string,
+): { text: string; urgent: boolean } | null {
+  const days = daysUntilDue(dueDate);
+  if (days === null) return null;
+  if (days < 0) return { text: tx(`${-days}日すぎてる`, `${-days}d overdue`), urgent: true };
+  if (days === 0) return { text: tx("今日まで", "Due today"), urgent: true };
+  if (days === 1) return { text: tx("明日まで", "Due tomorrow"), urgent: true };
+  if (days <= 6) return { text: tx(`あと${days}日`, `${days} days left`), urgent: false };
+  const date = new Date(dueDate as string);
+  return { text: tx(`${date.getMonth() + 1}/${date.getDate()}まで`, `Due ${date.getMonth() + 1}/${date.getDate()}`), urgent: false };
+}
+
+/**
+ * 次にやるミッション：ピン留め → 自分が担当 → 期限が近い順。
+ * 未提出がなければ null。
+ */
+export function pickNextMission(open: Issue[], uid: string | null): Issue | null {
+  if (open.length === 0) return null;
+  const pinned = open
+    .filter((issue) => Boolean(issue.pinnedAt))
+    .sort((a, b) => (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? ""));
+  if (pinned.length > 0) return pinned[0]!;
+  const mine = uid ? open.filter((issue) => isIssueAssignedTo(issue, uid)) : [];
+  const pool = mine.length > 0 ? mine : open;
+  return sortIssuesByDueDate(pool)[0] ?? null;
+}
+
+/**
+ * プロジェクトで、何日連続でミッションを提出しているか。
+ * 今日まだ提出がなくても、昨日まで続いていれば途切れていない扱い。
+ */
+export function missionStreakDays(issues: Issue[], now = new Date()): number {
+  const days = new Set<string>();
+  for (const issue of issues) {
+    if (!isIssueSubmitted(issue) || !issue.submittedAt) continue;
+    const date = new Date(issue.submittedAt);
+    if (Number.isNaN(date.getTime())) continue;
+    days.add(ymd(date));
+  }
+  if (days.size === 0) return 0;
+  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (!days.has(ymd(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (days.has(ymd(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
