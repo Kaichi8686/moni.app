@@ -7,7 +7,7 @@ export const ISSUE_STEP_MEMORY_TTL_MS = 60 * 60 * 1000; // 1時間離れたら�
 export type RememberedIssueScreen =
   | { kind: "step"; phaseId: string | null }
   | { kind: "genre"; phaseId: string | null; genre: string }
-  | { kind: "task"; phaseId: string | null; genre: string; issueId: string };
+  | { kind: "task"; phaseId: string | null; genre: string; issueId: string; fromStep?: boolean };
 
 type IssueScreenMemory = RememberedIssueScreen & {
   /** 課題タブ／ページを離れた時刻。閲覧中は null */
@@ -44,7 +44,7 @@ function parseRememberedScreen(parsed: Record<string, unknown>): RememberedIssue
     const genre = typeof parsed.genre === "string" ? parsed.genre : "";
     const issueId = typeof parsed.issueId === "string" ? parsed.issueId.trim() : "";
     if (!isTaskGenre(genre) || !issueId) return null;
-    return { kind: "task", phaseId, genre, issueId };
+    return { kind: "task", phaseId, genre, issueId, fromStep: parsed.fromStep === true };
   }
   // kind 省略 / "step" / 旧形式
   if (kind === "step" || kind === undefined || kind === null) {
@@ -134,10 +134,11 @@ export function readRecentIssueScreen(
 
   if (mem.kind === "task") {
     if (issueIds && !issueIds.has(mem.issueId)) {
-      // 課題が消えていたらジャンル一覧へフォールバック
+      // ミッションが消えていたら、開いた元（ステップ画面／ジャンル一覧）へフォールバック
+      if (mem.fromStep) return mem.phaseId === null ? undefined : { kind: "step", phaseId: mem.phaseId };
       return { kind: "genre", phaseId: mem.phaseId, genre: mem.genre };
     }
-    return { kind: "task", phaseId: mem.phaseId, genre: mem.genre, issueId: mem.issueId };
+    return { kind: "task", phaseId: mem.phaseId, genre: mem.genre, issueId: mem.issueId, fromStep: mem.fromStep };
   }
   if (mem.kind === "genre") {
     return { kind: "genre", phaseId: mem.phaseId, genre: mem.genre };

@@ -49,7 +49,8 @@ type Screen =
   | { kind: "step"; phaseId: PhaseKey }
   | { kind: "genre"; phaseId: PhaseKey; genre: TaskGenre }
   | { kind: "memo"; phaseId: PhaseKey }
-  | { kind: "task"; phaseId: PhaseKey; genre: TaskGenre; issueId: string };
+  /** fromStep: ステップ画面の一覧から開いた（戻るとステップ画面へ。ジャンル画面を下に敷かない） */
+  | { kind: "task"; phaseId: PhaseKey; genre: TaskGenre; issueId: string; fromStep?: boolean };
 
 const SLIDE_OUT_MS = 220;
 
@@ -177,6 +178,8 @@ export default function WorkspaceIssues() {
   const [doneOpen, setDoneOpen] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<{ title: string } | null>(null);
+  /** チェックを押したあと「本当にクリアにする？」を確認中のミッション */
+  const [confirmMission, setConfirmMission] = useState<Issue | null>(null);
   const entryHandled = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -242,6 +245,7 @@ export default function WorkspaceIssues() {
       phaseId: remembered.phaseId,
       genre: remembered.genre,
       issueId: remembered.issueId,
+      fromStep: remembered.fromStep,
     };
   }
 
@@ -253,7 +257,13 @@ export default function WorkspaceIssues() {
     if (next.kind === "genre") {
       return { kind: "genre", phaseId: next.phaseId, genre: next.genre };
     }
-    return { kind: "task", phaseId: next.phaseId, genre: next.genre, issueId: next.issueId };
+    return {
+      kind: "task",
+      phaseId: next.phaseId,
+      genre: next.genre,
+      issueId: next.issueId,
+      fromStep: next.fromStep,
+    };
   }
 
   useEffect(() => {
@@ -276,6 +286,7 @@ export default function WorkspaceIssues() {
           phaseId: phaseKeyOf(issue),
           genre: issue.genre,
           issueId: issue.id,
+          fromStep: true,
         });
       }
       return;
@@ -490,13 +501,15 @@ export default function WorkspaceIssues() {
     setScreen({ kind: "step", phaseId: nextId });
   }
 
+  const taskFromStep = screen.kind === "task" && Boolean(screen.fromStep);
   const showGenrePanel =
-    ((screen.kind === "genre" || screen.kind === "task") && Boolean(activeGenre) && !genreExiting) ||
+    ((screen.kind === "genre" || (screen.kind === "task" && !taskFromStep)) && Boolean(activeGenre) && !genreExiting) ||
     genreExiting;
   const showMemoPanel = (screen.kind === "memo" && Boolean(memoIssue) && !memoExiting) || memoExiting;
   const showTaskPanel =
     (screen.kind === "task" && Boolean(activeIssue) && Boolean(activeGenre) && !taskExiting) || taskExiting;
-  const genreUnderlay = screen.kind === "task" || taskExiting;
+  // 退場アニメ中も screen は task のまま
+  const genreUnderlay = screen.kind === "task" && !taskFromStep;
 
   const genreMeta = activeGenre ? resolveGenreMeta(activeGenre, customGenres) : null;
   const GenreIcon = genreMeta?.icon;
@@ -512,7 +525,7 @@ export default function WorkspaceIssues() {
 
   function openMission(issue: Issue) {
     setTaskExiting(false);
-    setScreen({ kind: "task", phaseId: phaseKeyOf(issue), genre: issue.genre, issueId: issue.id });
+    setScreen({ kind: "task", phaseId: phaseKeyOf(issue), genre: issue.genre, issueId: issue.id, fromStep: true });
   }
 
   /** 一覧からクリア。取り組み日前、または必須ファイルが残っていれば中を開く */
@@ -527,6 +540,14 @@ export default function WorkspaceIssues() {
       openMission(issue);
       return;
     }
+    // 押し間違いで提出しないよう、先に確認する
+    setConfirmMission(issue);
+  }
+
+  async function confirmCompleteMission() {
+    const issue = confirmMission;
+    if (!issue || completingId) return;
+    setConfirmMission(null);
     setCompletingId(issue.id);
     setError("");
     try {
@@ -889,6 +910,36 @@ export default function WorkspaceIssues() {
         />
       ) : null}
 
+      {confirmMission ? (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-zinc-900/40 p-5">
+          <div
+            role="alertdialog"
+            aria-modal
+            aria-labelledby="mission-confirm-title"
+            className="w-full max-w-sm rounded-[26px] bg-white px-5 pb-5 pt-6 text-center shadow-[0_20px_40px_-10px_rgba(0,0,0,0.35)]"
+          >
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FF9600] text-white shadow-[0_4px_0_#D97706]">
+              <Check className="h-8 w-8" strokeWidth={3.5} aria-hidden />
+            </span>
+            <h2 id="mission-confirm-title" className="mt-4 text-[19px] font-black text-zinc-900">
+              {tx("このミッションをクリアにする？", "Mark this mission clear?")}
+            </h2>
+            <p className="mt-1 line-clamp-2 text-[14px] font-bold text-zinc-700">「{confirmMission.title}」</p>
+            <p className="mt-2 text-[12px] font-semibold text-zinc-500">
+              {tx("クリアにすると提出済みになり、あとから戻せません。", "It will be submitted and can’t be undone.")}
+            </p>
+            <div className="mt-5 flex flex-col gap-3">
+              <DuoButton fullWidth onClick={() => void confirmCompleteMission()}>
+                {tx("クリアにする", "Mark clear")}
+              </DuoButton>
+              <DuoButton fullWidth tone="zinc" onClick={() => setConfirmMission(null)}>
+                {tx("やめる", "Cancel")}
+              </DuoButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {celebration ? (
         <MissionCelebration
           missionTitle={celebration.title}
@@ -1186,11 +1237,12 @@ export default function WorkspaceIssues() {
             canEdit={canEdit}
             onBack={() => {
               if (taskExiting) return;
-              scheduleExit("task", {
-                kind: "genre",
-                phaseId: screen.phaseId,
-                genre: activeGenre,
-              });
+              scheduleExit(
+                "task",
+                taskFromStep
+                  ? { kind: "step", phaseId: screen.phaseId }
+                  : { kind: "genre", phaseId: screen.phaseId, genre: activeGenre },
+              );
             }}
             onSaveWork={async (patch) => {
               const wasSubmitted = isIssueSubmitted(activeIssue);
@@ -1199,7 +1251,11 @@ export default function WorkspaceIssues() {
             }}
             onDelete={async () => {
               await deleteIssue(activeIssue.id);
-              setScreen({ kind: "genre", phaseId: screen.phaseId, genre: activeGenre });
+              setScreen(
+                taskFromStep
+                  ? { kind: "step", phaseId: screen.phaseId }
+                  : { kind: "genre", phaseId: screen.phaseId, genre: activeGenre },
+              );
               setTaskExiting(false);
             }}
             registerBackHandler={registerBackHandler}
