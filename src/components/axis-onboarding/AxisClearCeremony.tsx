@@ -72,7 +72,6 @@ export function AxisClearCeremony({ state, clearingMasu, onDone }: Props) {
                 {isClearing && progress.markLabel ? (
                   <p className="mt-1 max-w-[14rem] text-center text-[13px] font-medium text-[var(--why-text,#1E2430)]">
                     {progress.markLabel}
-                    {state.why?.isDraft && m.id === 1 ? "（仮）" : ""}
                   </p>
                 ) : null}
               </div>

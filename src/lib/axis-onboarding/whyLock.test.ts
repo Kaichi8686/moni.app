@@ -1,0 +1,73 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { emptyAxisState, archiveAndResetWhy, confirmWhy, saveWhyDraft, tryUpdateConfirmedWhy } from "@/lib/axis-onboarding/storage";
+import { draftBlanksReady, draftFieldOk } from "@/lib/axis-onboarding/board";
+import { canRebuildWhy, rejectConfirmedWhyMutation, whyHash } from "@/lib/axis-onboarding/whyLock";
+
+describe("why lock", () => {
+  it("rejects confirmed why text mutation", () => {
+    let state = emptyAxisState();
+    state = confirmWhy(state, {
+      contribution: "教える",
+      impact: "前に進む",
+      who: "子ども",
+      avoid: "",
+    });
+    const gate = rejectConfirmedWhyMutation(state, { contribution: "作る", impact: "前に進む" });
+    assert.equal(gate.ok, false);
+    const updated = tryUpdateConfirmedWhy(state, {
+      contribution: "作る",
+      impact: "笑顔になる",
+      who: "",
+      avoid: "",
+    });
+    assert.equal(updated.rejected, true);
+    assert.equal(updated.state.why?.contribution, "教える");
+  });
+
+  it("allows unlimited draft rewrites before confirm", () => {
+    let state = emptyAxisState();
+    state = saveWhyDraft(state, { contribution: "教える", impact: "楽になる", who: "", avoid: "" });
+    state = saveWhyDraft(state, { contribution: "聴く", impact: "つながる", who: "", avoid: "" });
+    assert.equal(state.board.draft.contribution, "聴く");
+    assert.equal(state.why?.status, "draft");
+  });
+
+  it("blocks rebuild before 30 days", () => {
+    let state = emptyAxisState();
+    state = confirmWhy(state, {
+      contribution: "教える",
+      impact: "前に進む",
+      who: "",
+      avoid: "",
+    });
+    assert.equal(canRebuildWhy(state), false);
+    const later = canRebuildWhy(state, Date.now() + 31 * 24 * 60 * 60 * 1000);
+    assert.equal(later, true);
+  });
+
+  it("archives previous why on rebuild", () => {
+    let state = emptyAxisState();
+    state = confirmWhy(state, {
+      contribution: "教える",
+      impact: "前に進む",
+      who: "家族",
+      avoid: "軽く扱う",
+    });
+    state = archiveAndResetWhy(state);
+    assert.equal(state.why, null);
+    assert.equal(state.whyArchive.length, 1);
+    assert.match(state.whyArchive[0]?.text ?? "", /教える/);
+  });
+
+  it("rejects extremely short draft fields", () => {
+    assert.equal(draftFieldOk("あ"), false);
+    assert.equal(draftFieldOk("教える"), true);
+    assert.equal(draftBlanksReady({ contribution: "教える", impact: "進む", who: "", avoid: "", updatedAt: null }), true);
+  });
+
+  it("hashes why text stably", () => {
+    assert.equal(whyHash("教える", "進む"), whyHash("教える", "進む"));
+    assert.notEqual(whyHash("教える", "進む"), whyHash("作る", "進む"));
+  });
+});
