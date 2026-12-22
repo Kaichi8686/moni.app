@@ -37,12 +37,18 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import { DocumentFormatPicker } from "@/components/projects/DocumentFormatPicker";
+import { DocumentLayoutPage } from "@/components/projects/DocumentLayoutPage";
 import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
 import { a4MinHeightForWidth } from "@/lib/projects/documents";
 import {
+  documentHasWriting,
+  emptyLayoutSlots,
   isBlankDocumentContent,
   isDefaultDocumentTitle,
+  parseDocumentLayout,
+  serializeDocumentLayout,
   type DocumentTemplate,
+  type DocumentTemplateId,
 } from "@/lib/projects/documentTemplates";
 
 const PAGE_MAX_WIDTH = 680;
@@ -98,7 +104,7 @@ function sanitizeHtml(html: string): string {
       "a",
       "img",
     ],
-    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height"],
+    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot"],
   });
 }
 
@@ -248,10 +254,23 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [insertOpen, setInsertOpen] = useState(false);
   const [docBlank, setDocBlank] = useState(() => {
     const row = documents.find((d) => d.id === activeDocId);
-    return isBlankDocumentContent(initialHtmlFromStored(row?.content ?? ""));
+    const html = initialHtmlFromStored(row?.content ?? "");
+    return isBlankDocumentContent(html);
   });
   const [blankFormatDismissed, setBlankFormatDismissed] = useState(false);
   const [formatPickerOpen, setFormatPickerOpen] = useState(false);
+  const [layoutId, setLayoutId] = useState<DocumentTemplateId | null>(() => {
+    const row = documents.find((d) => d.id === activeDocId);
+    return parseDocumentLayout(row?.content ?? "")?.id ?? null;
+  });
+  const [layoutSlots, setLayoutSlots] = useState<Record<string, string>>(() => {
+    const row = documents.find((d) => d.id === activeDocId);
+    return parseDocumentLayout(row?.content ?? "")?.slots ?? {};
+  });
+  const layoutIdRef = useRef(layoutId);
+  const layoutSlotsRef = useRef(layoutSlots);
+  layoutIdRef.current = layoutId;
+  layoutSlotsRef.current = layoutSlots;
   const [formatState, setFormatState] = useState({ bold: false, italic: false, underline: false });
   const [activeTextColor, setActiveTextColor] = useState<string>("#000000");
   const [activeFontSize, setActiveFontSize] = useState(DEFAULT_DOC_FONT_SIZE_PX);
@@ -658,6 +677,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   );
 
   const readEditorHtml = useCallback(() => {
+    if (layoutIdRef.current) {
+      return serializeDocumentLayout(layoutIdRef.current, layoutSlotsRef.current);
+    }
     const el = editorRef.current;
     if (!el) return contentRef.current;
     return sanitizeHtml(el.innerHTML);
@@ -1054,13 +1076,18 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     if (!el || activeDocId === null) return;
     const row = documentsRef.current.find((d) => d.id === activeDocId);
     const html = initialHtmlFromStored(row?.content ?? "");
-    el.innerHTML = html;
-    contentRef.current = sanitizeHtml(html);
+    const parsed = parseDocumentLayout(row?.content ?? "");
+    el.innerHTML = parsed ? "<p><br /></p>" : html;
+    contentRef.current = parsed ? serializeDocumentLayout(parsed.id, parsed.slots) : sanitizeHtml(html);
+    layoutIdRef.current = parsed?.id ?? null;
+    layoutSlotsRef.current = parsed?.slots ?? {};
+    setLayoutId(parsed?.id ?? null);
+    setLayoutSlots(parsed?.slots ?? {});
     dirtyRef.current = false;
     editModeRef.current = Boolean(autoSave);
     setEditMode(Boolean(autoSave));
     setTypingActive(false);
-    setDocBlank(isBlankDocumentContent(html));
+    setDocBlank(isBlankDocumentContent(row?.content ?? html));
     setBlankFormatDismissed(false);
     setFormatPickerOpen(false);
     pendingCaretModeRef.current = "end";
@@ -1083,6 +1110,16 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     if (dirtyRef.current) return;
     const row = documentsRef.current.find((d) => d.id === activeDocId);
     if (!row?.content?.trim()) return;
+    const parsed = parseDocumentLayout(row.content);
+    if (parsed && !layoutIdRef.current) {
+      layoutIdRef.current = parsed.id;
+      layoutSlotsRef.current = parsed.slots;
+      setLayoutId(parsed.id);
+      setLayoutSlots(parsed.slots);
+      contentRef.current = serializeDocumentLayout(parsed.id, parsed.slots);
+      setDocBlank(isBlankDocumentContent(row.content));
+      return;
+    }
     const visuallyEmpty = !el.textContent?.replace(/\u00a0/g, "").trim() && !el.querySelector("img");
     if (visuallyEmpty) {
       el.innerHTML = initialHtmlFromStored(row.content);
@@ -1103,21 +1140,25 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const applyDocumentTemplate = useCallback(
     (template: DocumentTemplate) => {
       if (!autoSave || activeDocIdRef.current === null) return;
-      const el = editorRef.current;
-      if (!el) return;
-      const current = sanitizeHtml(el.innerHTML);
-      if (!isBlankDocumentContent(current)) {
-        const ok = window.confirm("いまの本文を、選んだフォーマットに置き換えますか？");
+      const current = readEditorHtml();
+      if (documentHasWriting(current)) {
+        const ok = window.confirm("いまの本文を、選んだ区切りに置き換えますか？");
         if (!ok) return;
       }
-      const html = sanitizeHtml(template.html);
-      el.innerHTML = html;
+      const slots = emptyLayoutSlots(template);
+      const html = serializeDocumentLayout(template.id, slots);
+      layoutIdRef.current = template.id;
+      layoutSlotsRef.current = slots;
+      setLayoutId(template.id);
+      setLayoutSlots(slots);
+      if (editorRef.current) editorRef.current.innerHTML = "<p><br /></p>";
       contentRef.current = html;
       onDocContentChange(html);
-      setDocBlank(false);
+      setDocBlank(true);
       setBlankFormatDismissed(true);
       setFormatPickerOpen(false);
       setInsertOpen(false);
+      setTypingActive(false);
       if (isDefaultDocumentTitle(titleRef.current)) {
         titleRef.current = template.label;
         onDocTitleChange(template.label);
@@ -1125,18 +1166,45 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       dirtyRef.current = true;
       setSaveHint("編集中…");
       scheduleAutoSave();
-      pendingCaretModeRef.current = "firstBlank";
-      beginTyping();
     },
-    [autoSave, beginTyping, onDocContentChange, onDocTitleChange, scheduleAutoSave],
+    [autoSave, onDocContentChange, onDocTitleChange, readEditorHtml, scheduleAutoSave],
   );
 
   const startBlankWriting = useCallback(() => {
+    const current = readEditorHtml();
+    if (layoutIdRef.current && documentHasWriting(current)) {
+      const ok = window.confirm("いまの枠の内容を消して、白紙にしますか？");
+      if (!ok) return;
+    }
+    layoutIdRef.current = null;
+    layoutSlotsRef.current = {};
+    setLayoutId(null);
+    setLayoutSlots({});
+    if (editorRef.current) editorRef.current.innerHTML = "<p><br /></p>";
+    contentRef.current = "<p><br /></p>";
+    onDocContentChange("<p><br /></p>");
     setBlankFormatDismissed(true);
     setFormatPickerOpen(false);
+    setDocBlank(true);
     pendingCaretModeRef.current = "end";
     beginTyping();
-  }, [beginTyping]);
+  }, [beginTyping, onDocContentChange, readEditorHtml]);
+
+  const onLayoutSlotChange = useCallback(
+    (slotId: string, value: string) => {
+      const id = layoutIdRef.current;
+      if (!id) return;
+      const next = { ...layoutSlotsRef.current, [slotId]: value };
+      layoutSlotsRef.current = next;
+      setLayoutSlots(next);
+      const html = serializeDocumentLayout(id, next);
+      contentRef.current = html;
+      onDocContentChange(html);
+      setDocBlank(isBlankDocumentContent(html));
+      scheduleAutoSave();
+    },
+    [onDocContentChange, scheduleAutoSave],
+  );
 
   const onTitleChange = useCallback(
     (value: string) => {
@@ -1276,9 +1344,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const paper = fullscreen && appearance === "paper";
   const showFormatBar = editing && typingActive && (!fullscreen || keyboardOpen || (paper && finePointer));
   const showEmptyFormatPicker =
-    canEditDoc && docBlank && !blankFormatDismissed && !typingActive && !formatPickerOpen;
+    canEditDoc && docBlank && !layoutId && !blankFormatDismissed && !typingActive && !formatPickerOpen;
   /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始（ダブルタップも従来どおり） */
-  const showEditFab = paper && canEditDoc && !typingActive && !showEmptyFormatPicker;
+  const showEditFab = paper && canEditDoc && !typingActive && !showEmptyFormatPicker && !layoutId;
   const statusText =
     activeDocId === null
       ? ""
@@ -1291,7 +1359,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             ? "ピンチで拡大 · ダブルタップで編集"
             : "ダブルタップで編集"
           : saveHint;
-  const headerStatus = showEmptyFormatPicker ? "フォーマットを選ぶ" : statusText;
+  const headerStatus = showEmptyFormatPicker ? "白紙の区切りを選ぶ" : layoutId ? (editing ? saveHint : "枠をタップして書く") : statusText;
 
   return (
     <section
@@ -1539,7 +1607,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   tryBeginTypingFromTap(touch.clientX, touch.clientY);
                 }}
                 className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"} ${
-                  showEmptyFormatPicker ? "hidden" : ""
+                  showEmptyFormatPicker || layoutId ? "hidden" : ""
                 }`}
                 style={{
                   minHeight: fullscreen ? "100%" : PAGE_MIN_HEIGHT,
@@ -1561,7 +1629,15 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   onBlank={startBlankWriting}
                 />
               ) : null}
-              {showTypingShield && !showEmptyFormatPicker ? (
+              {layoutId && !showEmptyFormatPicker ? (
+                <DocumentLayoutPage
+                  formatId={layoutId}
+                  slots={layoutSlots}
+                  editable={editing}
+                  onSlotChange={onLayoutSlotChange}
+                />
+              ) : null}
+              {showTypingShield && !showEmptyFormatPicker && !layoutId ? (
                 <div
                   className="absolute inset-0 z-10 touch-pan-y"
                   aria-hidden

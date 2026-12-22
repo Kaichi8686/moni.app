@@ -22,7 +22,19 @@ function FormatCards({ onPick }: { onPick: (template: DocumentTemplate) => void 
         >
           <span className="block text-[15px] font-semibold text-[#202124]">{template.label}</span>
           <span className="mt-0.5 block text-[12px] leading-5 text-[#5f6368]">{template.description}</span>
-          <span className="mt-2 block text-[11px] leading-5 text-[#80868b]">{template.outline.join(" · ")}</span>
+          <span
+            className="mt-2 grid h-14 gap-1"
+            style={{ gridTemplateColumns: template.columns, gridTemplateAreas: template.areas }}
+            aria-hidden
+          >
+            {template.slots.map((slot) => (
+              <span
+                key={slot.id}
+                className="rounded-sm border border-[#e3e6ea] bg-[#f8f9fa]"
+                style={{ gridArea: slot.area }}
+              />
+            ))}
+          </span>
         </button>
       ))}
     </div>
@@ -43,9 +55,9 @@ export function DocumentFormatPicker({ variant, onPick, onBlank, onClose }: Prop
           <div className="flex items-start justify-between gap-3 border-b border-[#e8eaed] px-4 py-3">
             <div>
               <h2 id="doc-format-sheet-title" className="text-[16px] font-semibold text-[#202124]">
-                フォーマットを選ぶ
+                白紙の区切りを選ぶ
               </h2>
-              <p className="mt-0.5 text-[12px] leading-5 text-[#5f6368]">見出しに沿ってまとめられます。</p>
+              <p className="mt-0.5 text-[12px] leading-5 text-[#5f6368]">用途に合わせて、白紙を区切ります。</p>
             </div>
             <button
               type="button"
@@ -62,8 +74,8 @@ export function DocumentFormatPicker({ variant, onPick, onBlank, onClose }: Prop
               onClick={onBlank}
               className="mt-3 w-full rounded-2xl border border-dashed border-[#dadce0] px-3.5 py-3 text-left text-[14px] font-semibold text-[#3c4043] hover:bg-[#f8f9fa]"
             >
-              空白のまま書く
-              <span className="mt-0.5 block text-[12px] font-normal text-[#5f6368]">見出しなしで、自由に書き始めます。</span>
+              区切らずに書く
+              <span className="mt-0.5 block text-[12px] font-normal text-[#5f6368]">白紙のまま、自由に書き始めます。</span>
             </button>
           </div>
         </div>
@@ -78,9 +90,9 @@ export function DocumentFormatPicker({ variant, onPick, onBlank, onClose }: Prop
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}
     >
-      <p className="text-[18px] font-semibold text-[#202124]">フォーマットを選んで書く</p>
+      <p className="text-[18px] font-semibold text-[#202124]">白紙の区切りを選ぶ</p>
       <p className="mt-1 text-[13px] leading-5 text-[#5f6368]">
-        資料のまとめやアイデアの書き起こしに使えます。自由に書く場合は、空白のまま始められます。
+        用途ごとに枠の分け方が変わります。枠の中は空いたままなので、そこに書けます。
       </p>
       <div className="mt-4">
         <FormatCards onPick={onPick} />
@@ -90,8 +102,8 @@ export function DocumentFormatPicker({ variant, onPick, onBlank, onClose }: Prop
         onClick={onBlank}
         className="mt-3 w-full rounded-2xl border border-dashed border-[#dadce0] px-3.5 py-3 text-left text-[14px] font-semibold text-[#3c4043] hover:bg-[#f8f9fa]"
       >
-        空白のまま書く
-        <span className="mt-0.5 block text-[12px] font-normal text-[#5f6368]">見出しなしで、自由に書き始めます。</span>
+        区切らずに書く
+        <span className="mt-0.5 block text-[12px] font-normal text-[#5f6368]">白紙のまま、自由に書き始めます。</span>
       </button>
     </div>
   );
