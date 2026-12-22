@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarDays, Plus, Sparkles, User, X } from "lucide-react";
-import { DuoButton } from "@/components/idea-garden/DuoButton";
+import {
+  MISSION_BTN_AI,
+  MISSION_BTN_PRIMARY,
+  MISSION_CHIP as CHIP,
+  MISSION_CHIP_OFF as CHIP_OFF,
+  MISSION_CHIP_ON as CHIP_ON,
+} from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { dateInputToIso } from "@/lib/workspace/issueWork";
 import { duePresetToYmd, suggestGenreFromTitle, type DuePreset } from "@/lib/workspace/missionHelpers";
@@ -31,11 +37,6 @@ type Props = {
   /** ファイルつきでくわしく作る（既存の作成ウィザードへ） */
   onOpenDetailed: (genre: TaskGenre) => void;
 };
-
-const CHIP =
-  "inline-flex min-h-9 select-none items-center gap-1.5 rounded-xl border-2 px-3 text-[13px] font-extrabold transition-[transform,box-shadow] duration-75 ease-out active:translate-y-[3px] active:shadow-none";
-const CHIP_OFF = "border-[#E5E5E5] bg-white text-zinc-600 shadow-[0_3px_0_#E5E5E5]";
-const CHIP_ON = "border-[#FF9600] bg-[#FFF4E0] text-[#D97706] shadow-[0_3px_0_#FF9600]";
 
 export function MissionQuickAddSheet({
   genres,
@@ -150,17 +151,17 @@ export function MissionQuickAddSheet({
         onClick={onClose}
       />
       <div
-        className={`absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-t-[26px] bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2.5 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-t-[24px] bg-white px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2.5 transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
           entered ? "translate-y-0" : "translate-y-full"
         }`}
       >
-        <div className="mx-auto h-[5px] w-10 shrink-0 rounded-full bg-zinc-300" aria-hidden />
+        <div className="mx-auto h-[5px] w-9 shrink-0 rounded-full bg-zinc-200" aria-hidden />
         <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-black text-zinc-900">{tx("ミッションを追加", "Add mission")}</h2>
+          <h2 className="text-[17px] font-bold text-[#202124]">{tx("ミッションを追加", "Add mission")}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4]"
             aria-label={tx("閉じる", "Close")}
           >
             <X className="h-5 w-5" aria-hidden />
@@ -176,12 +177,12 @@ export function MissionQuickAddSheet({
           }}
           maxLength={120}
           placeholder={tx("例：クラスのインスタで告知する", "e.g. Announce it on the class Instagram")}
-          className="w-full rounded-2xl border-2 border-[#FF9600] bg-white px-4 py-3 text-[16px] font-bold text-zinc-900 shadow-[0_4px_0_#FFE0A8] outline-none placeholder:font-semibold placeholder:text-zinc-400"
+          className="w-full rounded-[14px] border-[1.5px] border-[#FF9600] bg-white px-3.5 py-3 text-[16px] text-[#202124] shadow-[0_0_0_3px_rgba(255,150,0,0.18)] outline-none placeholder:text-zinc-400"
         />
 
         {aiSuggestions && aiSuggestions.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <p className="text-[12px] font-extrabold text-[#6F2BD9]">{tx("AIの提案（タップで入力）", "AI ideas (tap to use)")}</p>
+            <p className="text-[12px] font-bold text-[#6F2BD9]">{tx("AIの提案（タップで入力）", "AI ideas (tap to use)")}</p>
             {aiSuggestions.map((item) => (
               <button
                 key={item.title}
@@ -190,7 +191,7 @@ export function MissionQuickAddSheet({
                   setTitle(item.title);
                   setAiSuggestions(null);
                 }}
-                className="rounded-xl border-2 border-[#DDD6FE] bg-[#F5F3FF] px-3 py-2 text-left text-[14px] font-bold text-[#4C1D95] shadow-[0_3px_0_#DDD6FE] transition-[transform,box-shadow] duration-75 active:translate-y-[3px] active:shadow-none"
+                className="rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-2 text-left text-[14px] font-medium text-[#4C1D95] transition active:scale-[0.99]"
               >
                 {item.title}
               </button>
@@ -199,11 +200,10 @@ export function MissionQuickAddSheet({
         ) : null}
 
         <div>
-          <p className="mb-2 text-[12px] font-extrabold text-zinc-400">{tx("ジャンル", "Genre")}</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="mb-[7px] text-[12px] font-bold text-[#5f6368]">{tx("ジャンル", "Genre")}</p>
+          <div className="flex flex-wrap gap-1.5">
             {genres.map((item) => {
               const meta = resolveGenreMeta(item, customGenres);
-              const Icon = meta.icon;
               const on = item === genre;
               return (
                 <button
@@ -216,9 +216,7 @@ export function MissionQuickAddSheet({
                   className={`${CHIP} ${on ? CHIP_ON : CHIP_OFF}`}
                   aria-pressed={on}
                 >
-                  <span className={`inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] text-white ${meta.iconBg}`}>
-                    <Icon className="h-[11px] w-[11px]" strokeWidth={2.5} aria-hidden />
-                  </span>
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${meta.iconBg}`} aria-hidden />
                   {locale === "en" ? meta.en : meta.ja}
                 </button>
               );
@@ -228,8 +226,8 @@ export function MissionQuickAddSheet({
 
         {orderedMembers.length > 0 ? (
           <div>
-            <p className="mb-2 text-[12px] font-extrabold text-zinc-400">{tx("だれがやる？", "Who’s doing it?")}</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="mb-[7px] text-[12px] font-bold text-[#5f6368]">{tx("だれがやる？", "Who’s doing it?")}</p>
+            <div className="flex flex-wrap gap-1.5">
               {orderedMembers.map((member) => {
                 const on = assignees.includes(member.id);
                 return (
@@ -250,8 +248,8 @@ export function MissionQuickAddSheet({
         ) : null}
 
         <div>
-          <p className="mb-2 text-[12px] font-extrabold text-zinc-400">{tx("いつまで？", "By when?")}</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="mb-[7px] text-[12px] font-bold text-[#5f6368]">{tx("いつまで？", "By when?")}</p>
+          <div className="flex flex-wrap gap-1.5">
             {(
               [
                 ["today", tx("今日", "Today")],
@@ -292,22 +290,27 @@ export function MissionQuickAddSheet({
           type="button"
           disabled={aiLoading}
           onClick={() => void fetchSuggestions()}
-          className="inline-flex items-center gap-2 self-start rounded-xl border-2 border-[#DDD6FE] bg-[#F5F3FF] px-3 py-2 text-[13px] font-extrabold text-[#6F2BD9] shadow-[0_3px_0_#DDD6FE] transition-[transform,box-shadow] duration-75 active:translate-y-[3px] active:shadow-none disabled:opacity-60"
+          className={`${MISSION_BTN_AI} self-start`}
         >
           <Sparkles className="h-4 w-4" aria-hidden />
-          {aiLoading ? tx("考え中…", "Thinking…") : tx("迷ったら AI にミッションを提案してもらう", "Not sure? Ask AI for ideas")}
+          {aiLoading ? tx("考え中…", "Thinking…") : tx("AIにミッションを提案してもらう", "Ask AI for ideas")}
         </button>
 
-        {error ? <p className="text-center text-[13px] font-bold text-rose-600">{error}</p> : null}
+        {error ? <p className="text-center text-[13px] font-bold text-[#d93025]">{error}</p> : null}
 
-        <DuoButton fullWidth disabled={!canSave} onClick={() => void save()}>
-          <Plus className="mr-1.5 h-5 w-5" strokeWidth={3} aria-hidden />
+        <button
+          type="button"
+          disabled={!canSave}
+          onClick={() => void save()}
+          className={`${MISSION_BTN_PRIMARY} min-h-12 w-full text-[15px]`}
+        >
+          <Plus className="h-[18px] w-[18px]" strokeWidth={2.5} aria-hidden />
           {saving ? tx("追加中…", "Adding…") : tx("追加する", "Add")}
-        </DuoButton>
+        </button>
         <button
           type="button"
           onClick={() => onOpenDetailed(genre)}
-          className="pb-1 text-center text-[12px] font-bold text-zinc-400 underline-offset-2 hover:underline"
+          className="pb-1 text-center text-[12px] text-[#5f6368] underline underline-offset-2"
         >
           {tx("説明やファイルもつけて、くわしく作る", "Create with details and files")}
         </button>
