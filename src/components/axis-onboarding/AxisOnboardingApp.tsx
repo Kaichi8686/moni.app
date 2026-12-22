@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AxisClearCeremony } from "@/components/axis-onboarding/AxisClearCeremony";
-import { WhyBoardFlow } from "@/components/axis-onboarding/WhyBoardFlow";
+import { RootCanvasFlow } from "@/components/axis-onboarding/RootCanvasFlow";
 import { WhyOptionList } from "@/components/why/WhyOptionList";
 import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
 import { RoadmapPathNode } from "@/components/projects/workspace/roadmap/RoadmapPathNode";
@@ -12,10 +12,9 @@ import {
   clearMasu,
   emptyAxisState,
   loadBestAxisState,
-  recordWhyReview,
   saveAxisState,
 } from "@/lib/axis-onboarding/storage";
-import { isWhyConfirmed, rereadDue } from "@/lib/axis-onboarding/whyLock";
+import { isWhyConfirmed } from "@/lib/axis-onboarding/whyLock";
 import {
   HEARING_QUESTIONS,
   HEARING_REQUEST_TEMPLATE,
@@ -79,8 +78,6 @@ export function AxisOnboardingApp({ onExit }: Props) {
   const [draftWho, setDraftWho] = useState("");
   const [loadingAi, setLoadingAi] = useState(false);
   const [rejectReasons, setRejectReasons] = useState<string[]>([]);
-  const [rereadNote, setRereadNote] = useState("");
-  const [rereadPick, setRereadPick] = useState<"yes" | "different" | null>(null);
 
   useEffect(() => {
     setState(loadBestAxisState(null));
@@ -192,6 +189,41 @@ export function AxisOnboardingApp({ onExit }: Props) {
   let onBack: (() => void) | undefined;
   let hideChrome = false;
 
+  const rootFlowActive =
+    hydrated &&
+    state.phase !== "paused" &&
+    state.overviewSeen &&
+    masuId === 1 &&
+    stepId !== "overview" &&
+    (!isWhyConfirmed(state) || state.masu[1].status !== "cleared");
+
+  if (rootFlowActive) {
+    return (
+      <>
+        <RootCanvasFlow
+          state={state}
+          setState={setState}
+          ownerId={ownerId}
+          reduceMotion={Boolean(reduceMotion)}
+          onPause={pause}
+          onBackFromStart={() =>
+            setState((s) => ({
+              ...s,
+              masu: { ...s.masu, 1: { ...s.masu[1], stepId: "overview" } },
+            }))
+          }
+        />
+        {state.clearingMasu ? (
+          <AxisClearCeremony
+            state={state}
+            clearingMasu={state.clearingMasu}
+            onDone={finishClear}
+          />
+        ) : null}
+      </>
+    );
+  }
+
   if (state.phase === "paused") {
     hideChrome = true;
     body = (
@@ -212,9 +244,9 @@ export function AxisOnboardingApp({ onExit }: Props) {
     hideChrome = true;
     body = (
       <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto py-6">
-        <WhyQuestionTitle>軸づくりロードマップ</WhyQuestionTitle>
+        <WhyQuestionTitle>ロードマップ</WhyQuestionTitle>
         <p className="mt-3 text-center text-[13px] text-[var(--why-muted)]">
-          まず①で軸の一文を確定します。下書きの書き直しは自由です。
+          まず①で根っこの一文を決めます。確定する前なら、書き直しは自由です。
         </p>
         <div className="mt-8 flex flex-col items-center gap-5">
           {AXIS_MASU_META.map((m) => (
@@ -234,26 +266,15 @@ export function AxisOnboardingApp({ onExit }: Props) {
     );
     footer = (
       <WhyPrimaryButton
-        label="① Why を始める"
+        label="① 根っこをつくる"
         onClick={() =>
           setState((s) => ({
             ...s,
             overviewSeen: true,
             currentMasu: 1,
-            masu: { ...s.masu, 1: { ...s.masu[1], stepId: "board", status: "in_progress" } },
+            masu: { ...s.masu, 1: { ...s.masu[1], stepId: "place", status: "in_progress" } },
           }))
         }
-      />
-    );
-  } else if (masuId === 1 && !isWhyConfirmed(state)) {
-    hideChrome = false;
-    body = (
-      <WhyBoardFlow
-        state={state}
-        setState={setState}
-        ownerId={ownerId}
-        reduceMotion={Boolean(reduceMotion)}
-        onExit={onExit}
       />
     );
   } else if (masuId >= 2 && !isWhyConfirmed(state)) {
@@ -270,7 +291,7 @@ export function AxisOnboardingApp({ onExit }: Props) {
           setState((s) => ({
             ...s,
             currentMasu: 1,
-            masu: { ...s.masu, 1: { ...s.masu[1], stepId: "board", status: "in_progress" } },
+            masu: { ...s.masu, 1: { ...s.masu[1], stepId: s.masu[1].stepId === "board" ? "place" : s.masu[1].stepId, status: "in_progress" } },
           }))
         }
       />
@@ -827,7 +848,7 @@ export function AxisOnboardingApp({ onExit }: Props) {
           if (masuId === 2) setStep(2, "target");
           else if (masuId === 3) setStep(3, "candidates");
           else if (masuId === 4) setStep(4, "process");
-          else setStep(1, "board");
+          else setStep(1, "place");
         }}
       />
     );
@@ -880,48 +901,6 @@ export function AxisOnboardingApp({ onExit }: Props) {
           clearingMasu={state.clearingMasu}
           onDone={finishClear}
         />
-      ) : null}
-      {rereadDue(state) && !state.clearingMasu ? (
-        <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/40 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="w-full max-w-[520px] rounded-2xl bg-[var(--why-bg,#F8F8F5)] p-5">
-            <WhyQuestionTitle>今も本当ですか?</WhyQuestionTitle>
-            <p className="mt-3 text-center font-[family-name:var(--font-noto-serif-jp),serif] text-[16px]">
-              {axisLineOf(state)}
-            </p>
-            <div className="mt-4">
-              <WhyOptionList
-                options={[
-                  { id: "yes", label: "はい" },
-                  { id: "different", label: "少し違う" },
-                ]}
-                selectedIds={rereadPick ? [rereadPick] : []}
-                onToggle={(id) => setRereadPick(id === "yes" ? "yes" : "different")}
-              />
-            </div>
-            {rereadPick === "different" ? (
-              <label className="mt-3 block">
-                <span className="text-[12px] text-[var(--why-muted)]">補足メモ（任意）</span>
-                <input
-                  value={rereadNote}
-                  onChange={(e) => setRereadNote(e.target.value.slice(0, 200))}
-                  className="mt-1 min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 text-[15px] outline-none"
-                />
-              </label>
-            ) : null}
-            <div className="mt-4">
-              <WhyPrimaryButton
-                label="記録する"
-                disabled={!rereadPick}
-                onClick={() => {
-                  if (!rereadPick) return;
-                  setState((s) => recordWhyReview(s, rereadPick, rereadNote));
-                  setRereadPick(null);
-                  setRereadNote("");
-                }}
-              />
-            </div>
-          </div>
-        </div>
       ) : null}
     </>
   );

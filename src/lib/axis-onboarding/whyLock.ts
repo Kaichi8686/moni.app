@@ -12,6 +12,14 @@ export const PENDING_MS = 24 * 60 * 60 * 1000;
 export const REREAD_MS = 3 * 24 * 60 * 60 * 1000;
 export const REBUILD_MS = 30 * 24 * 60 * 60 * 1000;
 
+export function statementFields(text: string): Pick<AxisWhyFields, "contribution" | "impact"> {
+  return { contribution: text.trim(), impact: "" };
+}
+
+export function whyTextHash(text: string): string {
+  return whyHash(text, "");
+}
+
 export function whyHash(contribution: string, impact: string): string {
   const text = `${contribution.trim()}\n${impact.trim()}`;
   let h = 2166136261;
@@ -61,9 +69,12 @@ export function rereadDue(state: AxisOnboardingState, now = Date.now()): boolean
 
 export function confirmedFieldsMatch(
   why: AxisWhyStatement | null,
-  fields: Pick<AxisWhyFields, "contribution" | "impact">,
+  fields: Pick<AxisWhyFields, "contribution" | "impact"> & { text?: string },
 ): boolean {
   if (!why || why.status !== "confirmed") return true;
+  const incoming = fields.text?.trim() || fields.contribution.trim();
+  const current = why.text?.trim() || "";
+  if (current) return current === incoming && fields.impact.trim() === "";
   return why.contribution.trim() === fields.contribution.trim() && why.impact.trim() === fields.impact.trim();
 }
 
@@ -81,18 +92,24 @@ export function lockPayload(state: AxisOnboardingState): {
   confirmedAt: string;
   contribution: string;
   impact: string;
+  text: string;
 } | null {
   if (!isWhyConfirmed(state) || !state.why?.confirmedAt) return null;
+  const text = state.why.text?.trim() || "";
   return {
-    hash: whyHash(state.why.contribution, state.why.impact),
+    hash: text ? whyTextHash(text) : whyHash(state.why.contribution, state.why.impact),
     confirmedAt: state.why.confirmedAt,
     contribution: state.why.contribution,
     impact: state.why.impact,
+    text,
   };
 }
 
 export function confirmedLineOf(state: AxisOnboardingState): string {
   if (!isWhyConfirmed(state) || !state.why) return "";
+  const text = state.why.text?.trim() ?? "";
+  if (text) return text;
+  if (!state.why.impact.trim()) return state.why.contribution.trim();
   return formatAxisLine(state.why.contribution, state.why.impact);
 }
 

@@ -46,7 +46,33 @@ export type AxisWhyHistoryEntry = {
 
 export type WhyStatus = "draft" | "pending" | "confirmed";
 
+export type RootYearsAhead = 5 | 10 | 30;
+
+export type RootScreen = "place" | "keep" | "write" | "speak" | "sign" | "sealed";
+
+export type RootItem = {
+  id: string;
+  text: string;
+  isCustom: boolean;
+  /** キャンバス内の相対座標。0〜1 */
+  x: number;
+  y: number;
+};
+
+export type RootCanvasState = {
+  yearsAhead: RootYearsAhead;
+  items: RootItem[];
+  keptIds: string[];
+  draftText: string;
+  checks: { face: boolean; noProduct: boolean };
+  nickname: string;
+  updatedAt: string | null;
+};
+
 export type AxisWhyStatement = AxisWhyFields & {
+  /** 根っこの一文。旧データでは空で、contribution / impact から組み立てる */
+  text: string;
+  nickname: string;
   status: WhyStatus;
   /** @deprecated status に統合。互換のため残す */
   isDraft: boolean;
@@ -200,6 +226,7 @@ export type AxisOnboardingState = {
   stories: Record<AxisStoryId, AxisStoryRecord>;
   theme: AxisThemeSelection;
   board: WhyBoard;
+  root: RootCanvasState;
   why: AxisWhyStatement | null;
   whyReview: WhyReview | null;
   whyArchive: WhyArchiveEntry[];
@@ -224,7 +251,7 @@ export const AXIS_MASU_META: Array<{
   title: string;
   minutes: string;
 }> = [
-  { id: 1, title: "Whyを決める", minutes: "約5分" },
+  { id: 1, title: "根っこをつくる", minutes: "約5分" },
   { id: 2, title: "情報収集", minutes: "約15分" },
   { id: 3, title: "Whatを決める", minutes: "約5分" },
   { id: 4, title: "Howを決める", minutes: "約5分" },
