@@ -22,8 +22,9 @@ import {
   pinMessage,
   softDeleteMessage,
   toggleReaction,
-  updateMessageMetadata,
 } from "@/lib/messages/api";
+import { applyCardAction, type CardAction } from "@/lib/messages/cardActions";
+import { runCardAction } from "@/lib/messages/runCardAction";
 import { formatDayDivider } from "@/lib/messages/formatTime";
 import { profileToSender } from "@/lib/messages/mappers";
 import { ensureRealtimeAuth } from "@/lib/messages/ensureRealtimeAuth";
@@ -63,6 +64,7 @@ export function ConversationView({ conversationId }: Props) {
     type?: string;
     id?: string;
     otherUser?: MessageSender;
+    projectId?: string | null;
     iconEmoji?: string | null;
     thumbnailUrl?: string | null;
     chrome?: "messages" | "login" | "chat";
@@ -73,7 +75,6 @@ export function ConversationView({ conversationId }: Props) {
   >(new Map());
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [showDmSpace, setShowDmSpace] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
@@ -189,6 +190,8 @@ export function ConversationView({ conversationId }: Props) {
       setHeader({ title: tx("チャット", "Chat"), id: conversationId });
     }
   }, [conversationId, scrollToBottom, tx]);
+
+  const refresh = useCallback(() => void load(), [load]);
 
   useEffect(() => {
     void load();
@@ -335,22 +338,25 @@ export function ConversationView({ conversationId }: Props) {
     if (json.result) window.alert(json.result);
   };
 
-  const handleCollabRespond = async (message: Message, status: "accepted" | "declined") => {
-    if (!supabase) return;
-    const meta = { ...(message.metadata as Record<string, unknown>), status };
-    const ok = await updateMessageMetadata(supabase, message.id, meta);
-    if (ok) {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === message.id ? { ...m, metadata: meta } : m)),
-      );
+  const handleCardAction = async (message: Message, action: CardAction) => {
+    if (!userId) return;
+    const setMetadata = (metadata: Message["metadata"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, metadata } : m)));
+    const preview = applyCardAction(message.contentType, message.metadata, action, {
+      userId,
+      userName: myDisplayName || tx("ユーザー", "User"),
+      senderId: message.senderId,
+      isDirect: header?.type === "direct",
+    });
+    if (!preview.ok) {
+      alert(preview.error);
+      return;
     }
+    setMetadata(preview.metadata);
+    const saved = await runCardAction(message.id, action);
+    setMetadata(saved.ok ? saved.metadata : message.metadata);
+    if (!saved.ok) alert(saved.error);
   };
-
-  const chatContext = messages
-    .slice(-6)
-    .map((m) => m.content)
-    .filter(Boolean)
-    .join("\n");
 
   if (!header) {
     return <ConversationSkeleton className="!bg-white" />;
@@ -404,10 +410,6 @@ export function ConversationView({ conversationId }: Props) {
         menuAriaLabel={tx("共有スペース", "Shared space")}
       />
 
-      {toast ? (
-        <div className="bg-violet-600 px-3 py-2 text-center text-xs text-white">{toast}</div>
-      ) : null}
-
       <PinnedMessages messages={pinnedMessages} onJump={jumpToMessage} />
 
       <div
@@ -456,7 +458,7 @@ export function ConversationView({ conversationId }: Props) {
               onEdit={() => void handleEdit(message)}
               onDelete={() => void handleDelete(message.id)}
               onTranslate={() => void handleTranslate(message)}
-              onCollabRespond={(status) => void handleCollabRespond(message, status)}
+              onCardAction={(action) => handleCardAction(message, action)}
             />
           </div>
           </Fragment>
@@ -477,7 +479,7 @@ export function ConversationView({ conversationId }: Props) {
             tx("ユーザー", "User")
           }
           replyTo={replyTo}
-          chatContext={chatContext}
+          projectId={header.projectId}
           onSent={(msg) => {
             setMessages((prev) => {
               if (prev.some((m) => m.id === msg.id)) return prev;
@@ -486,10 +488,7 @@ export function ConversationView({ conversationId }: Props) {
             scrollToBottom();
           }}
           onSendComplete={() => setReplyTo(null)}
-          onScheduled={() => {
-            setToast(tx("メッセージを予約しました", "Message scheduled"));
-            setTimeout(() => setToast(null), 3000);
-          }}
+          onRefresh={refresh}
         />
       ) : null}
 

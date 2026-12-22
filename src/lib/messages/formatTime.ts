@@ -26,3 +26,13 @@ export function formatDayDivider(iso: string, locale: Locale, now = new Date()):
     ? format(d, sameYear ? "EEE, MMM d" : "MMM d, yyyy", { locale: enUS })
     : format(d, sameYear ? "M月d日(E)" : "yyyy年M月d日(E)", { locale: ja });
 }
+
+/** 期限。日付だけなら「12月24日(木)」、時刻つきなら「12月24日(木) 18:00」 */
+export function formatDeadline(value: string, locale: Locale): string {
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const d = new Date(dateOnly ? `${value}T00:00:00` : value);
+  if (Number.isNaN(d.getTime())) return value;
+  return locale === "en"
+    ? format(d, dateOnly ? "EEE, MMM d" : "EEE, MMM d, H:mm", { locale: enUS })
+    : format(d, dateOnly ? "M月d日(E)" : "M月d日(E) H:mm", { locale: ja });
+}

@@ -12,6 +12,7 @@ import { ReactionPicker } from "@/app/messages/_components/ReactionPicker";
 import { CollabRequestCard } from "@/app/messages/_components/CollabRequestCard";
 import { TaskCreateCard } from "@/app/messages/_components/TaskCreateCard";
 import { VoiceMessagePlayer } from "@/app/messages/_components/VoiceMessagePlayer";
+import type { CardAction } from "@/lib/messages/cardActions";
 import { messageSummary } from "@/lib/messages/messageSummary";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { CollabRequestMetadata, Message, TaskCardMetadata, VoiceMetadata } from "@/lib/types/messages";
@@ -32,7 +33,7 @@ type Props = {
   onEdit: () => void;
   onDelete: () => void;
   onTranslate?: () => void;
-  onCollabRespond?: (status: "accepted" | "declined") => void;
+  onCardAction: (action: CardAction) => Promise<void>;
 };
 
 /** 同じ人が5分以内に続けて送ったものは、ひとかたまりに見せる */
@@ -87,7 +88,7 @@ export function MessageBubble({
   onEdit,
   onDelete,
   onTranslate,
-  onCollabRespond,
+  onCardAction,
 }: Props) {
   const { locale, tx } = useI18n();
   const isMine = message.senderId === currentUserId;
@@ -124,7 +125,7 @@ export function MessageBubble({
 
   return (
     <div
-      className={`flex items-end gap-2 ${startsRun || message.replyTo ? "mt-3" : "mt-0.5"} ${isMine ? "flex-row-reverse" : "flex-row"}`}
+      className={`flex items-end gap-2 ${startsRun || message.replyTo ? "mt-3" : framed ? "mt-0.5" : "mt-2"} ${isMine ? "flex-row-reverse" : "flex-row"}`}
       {...swipeHandlers}
     >
       {!isMine ? (
@@ -200,11 +201,14 @@ export function MessageBubble({
                   <CollabRequestCard
                     metadata={message.metadata as unknown as CollabRequestMetadata}
                     isMine={isMine}
-                    onRespond={onCollabRespond}
+                    isGroup={isGroup}
+                    currentUserId={currentUserId}
+                    onAction={onCardAction}
+                    onAsk={onReply}
                   />
                 ) : null}
                 {message.contentType === "task_card" ? (
-                  <TaskCreateCard metadata={message.metadata as unknown as TaskCardMetadata} isMine={isMine} />
+                  <TaskCreateCard metadata={message.metadata as unknown as TaskCardMetadata} onAction={onCardAction} />
                 ) : null}
                 {message.contentType === "milestone_share" ? (
                   <p className="flex items-center gap-2 text-[15px]">

@@ -33,21 +33,35 @@ export interface FileMetadata {
 
 export interface CollabRequestMetadata {
   title: string;
+  message?: string;
   project_name: string;
+  /** 空ならプロジェクトなしの依頼 */
   project_id: string;
   skill_needed: string;
   duration: string;
+  weekly_time?: string;
   compensation: string;
-  status: "pending" | "accepted" | "declined";
+  /** 返事の期限 YYYY-MM-DD */
+  reply_by?: string;
+  status: "pending" | "accepted" | "declined" | "withdrawn";
+  /** 返事した人ごとの結果（グループでは複数人が返事する） */
+  responses?: Record<string, "accepted" | "declined">;
 }
 
 export interface TaskCardMetadata {
+  /** プロジェクトに登録したときの project_issues.id */
   task_id?: string;
+  project_id?: string;
+  project_name?: string;
   title: string;
-  phase_id?: string;
-  assignee_id?: string;
+  description?: string;
+  assignees?: Array<{ id: string; name: string }>;
+  /** YYYY-MM-DD、または時刻つきの ISO */
   due_date?: string;
-  status: "pending_create" | "created";
+  priority?: "high" | "medium" | "low";
+  checklist?: Array<{ id: string; text: string; done: boolean }>;
+  status: "pending_create" | "created" | "done";
+  done_by_name?: string;
 }
 
 export interface MilestoneShareMetadata {

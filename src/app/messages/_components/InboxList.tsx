@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, SquarePen, X } from "lucide-react";
 import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
-import { FollowingChatEntry } from "@/app/messages/_components/FollowingChatEntry";
 import { FollowingChatPicker } from "@/app/messages/_components/FollowingChatPicker";
 import { InboxVoteCards } from "@/app/messages/_components/InboxVoteCards";
 import { InboxListSkeleton } from "@/components/ui/Skeleton";
@@ -28,8 +27,7 @@ import {
   subscribeOpenedDirectConversations,
 } from "@/lib/messages/openedDirectConversations";
 import { closeProjectCluster, openProjectCluster } from "@/lib/navigation/projectCluster";
-import { loadFollowingIds, loadFollowingListRecent } from "@/lib/profile/followActions";
-import type { FollowListUser } from "@/lib/profile/types";
+import { loadFollowingIds } from "@/lib/profile/followActions";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
 import type { InboxConversation } from "@/lib/types/messages";
@@ -80,8 +78,6 @@ export function InboxList() {
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showFollowingPicker, setShowFollowingPicker] = useState(false);
-  const [openingPeerId, setOpeningPeerId] = useState<string | null>(null);
-  const [recentFollowing, setRecentFollowing] = useState<FollowListUser[]>([]);
   const [followingIds, setFollowingIds] = useState<Set<string>>(() => new Set());
   const [projectPeerIds, setProjectPeerIds] = useState<Set<string>>(new Set());
   const [scopedMemberOk, setScopedMemberOk] = useState(false);
@@ -117,23 +113,14 @@ export function InboxList() {
         return;
       }
 
-      // First paint: inbox list (+ following chips). Ensure/sync runs after loading clears.
+      // First paint: inbox list (+ following ids). Ensure/sync runs after loading clears.
       const inboxPromise = fetchInboxConversations(client, uid);
       const followingPromise = scopedProjectId
-        ? Promise.resolve({
-            recent: [] as FollowListUser[],
-            ids: new Set<string>(),
-          })
-        : Promise.all([
-            loadFollowingListRecent(client, uid, 40).catch((e) => {
-              console.warn("loadFollowingListRecent", e);
-              return [] as FollowListUser[];
-            }),
-            loadFollowingIds(client, uid).catch((e) => {
-              console.warn("loadFollowingIds", e);
-              return new Set<string>();
-            }),
-          ]).then(([recent, ids]) => ({ recent, ids }));
+        ? Promise.resolve(new Set<string>())
+        : loadFollowingIds(client, uid).catch((e) => {
+            console.warn("loadFollowingIds", e);
+            return new Set<string>();
+          });
       const scopedMetaPromise = scopedProjectId
         ? Promise.all([
             client.from("projects").select("id, name, owner_id").eq("id", scopedProjectId).maybeSingle(),
@@ -150,13 +137,7 @@ export function InboxList() {
 
       const [rows, following] = await Promise.all([inboxPromise, followingPromise]);
       setConversations(rows);
-      if (scopedProjectId) {
-        setRecentFollowing([]);
-        setFollowingIds(new Set());
-      } else {
-        setRecentFollowing(following.recent);
-        setFollowingIds(following.ids);
-      }
+      setFollowingIds(following);
 
       if (scopedMetaPromise) {
         const [{ data: project }, { data: ownedCheck }, { data: memCheck }, { data: memberRows }] =
@@ -342,33 +323,6 @@ export function InboxList() {
     followingIds,
   ]);
 
-  /** Peers already listed as DMs — keep them out of 「フォロー中の人とチャット」 */
-  const inboxListedPeerIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (scopedProjectId) return ids;
-    for (const c of conversations) {
-      if (c.type !== "direct" || !c.otherUser?.id) continue;
-      const peerId = c.otherUser.id;
-      if (c.lastMessage || openedDirectIds.has(c.id) || followingIds.has(peerId)) {
-        ids.add(peerId);
-      }
-    }
-    return ids;
-  }, [conversations, scopedProjectId, openedDirectIds, followingIds]);
-
-  const followingForEntry = useMemo(
-    () => recentFollowing.filter((u) => !inboxListedPeerIds.has(u.id)),
-    [recentFollowing, inboxListedPeerIds],
-  );
-
-  const openPeer = async (peerId: string) => {
-    if (!supabase || openingPeerId) return;
-    setOpeningPeerId(peerId);
-    const result = await navigateToDirectMessage(supabase, router, peerId);
-    setOpeningPeerId(null);
-    if (!result.ok) alert(tx("トークを開けませんでした", "Could not open chat"));
-  };
-
   const emptyHint = (() => {
     if (scopedProjectId && scopedMemberOk) {
       return tx(
@@ -445,13 +399,6 @@ export function InboxList() {
             </p>
           ) : (
             <>
-              {!scopedProjectId && !searchQuery.trim() ? (
-                <FollowingChatEntry
-                  users={followingForEntry}
-                  openingId={openingPeerId}
-                  onSelect={(id) => void openPeer(id)}
-                />
-              ) : null}
               {filtered.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-zinc-500">{emptyHint}</p>
               ) : (
@@ -530,11 +477,10 @@ function ConversationRow({
           </span>
           {isUnread ? (
             <span
-              className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-violet-600 px-1.5 text-xs font-semibold tabular-nums leading-none text-white"
+              className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-500"
+              role="img"
               aria-label={tx(`未読 ${conversation.unreadCount}件`, `${conversation.unreadCount} unread`)}
-            >
-              {conversation.unreadCount > 99 ? "99+" : conversation.unreadCount}
-            </span>
+            />
           ) : null}
         </div>
       </div>

@@ -1,0 +1,108 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { X } from "lucide-react";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+
+export const FIELD_CLASS =
+  "w-full rounded-xl bg-zinc-100 px-3.5 py-2.5 text-base text-zinc-900 outline-none placeholder:text-zinc-400 focus-visible:ring-2 focus-visible:ring-violet-600";
+
+type SheetProps = {
+  title: string;
+  submitLabel: string;
+  canSubmit: boolean;
+  busy?: boolean;
+  error?: string;
+  onClose: () => void;
+  onSubmit: () => void;
+  children: ReactNode;
+};
+
+/** 下から出る入力シート。送信ボタンは常に見える位置に固定する */
+export function FormSheet({ title, submitLabel, canSubmit, busy, error, onClose, onSubmit, children }: SheetProps) {
+  const { tx } = useI18n();
+  return (
+    <div
+      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center"
+      onClick={onClose}
+      role="presentation"
+    >
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canSubmit && !busy) onSubmit();
+        }}
+        className="flex max-h-[90%] w-full max-w-lg flex-col rounded-t-2xl bg-white sm:rounded-2xl"
+      >
+        <div className="flex shrink-0 items-center justify-between py-2 pl-4 pr-2">
+          <h2 className="text-lg font-bold text-zinc-900">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-11 w-11 items-center justify-center rounded-full text-zinc-500 active:bg-zinc-100"
+            aria-label={tx("閉じる", "Close")}
+          >
+            <X className="h-6 w-6" strokeWidth={1.75} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">{children}</div>
+        <div className="shrink-0 border-t border-zinc-100 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+          {error ? (
+            <p role="alert" className="mb-2 text-sm text-red-600">
+              {error}
+            </p>
+          ) : null}
+          <button
+            type="submit"
+            disabled={!canSubmit || busy}
+            className="h-12 w-full rounded-xl bg-violet-600 text-base font-semibold text-white active:bg-violet-700 disabled:bg-zinc-200 disabled:text-zinc-400"
+          >
+            {busy ? tx("送信中…", "Sending…") : submitLabel}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-sm font-semibold text-zinc-900">{label}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
+type ChipsProps = {
+  options: ReadonlyArray<{ value: string; label: string }>;
+  selected: readonly string[];
+  onToggle: (value: string) => void;
+};
+
+export function Chips({ options, selected, onToggle }: ChipsProps) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((o) => {
+        const on = selected.includes(o.value);
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onToggle(o.value)}
+            className={`h-10 max-w-full truncate rounded-full px-4 text-sm font-medium ${
+              on ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-700"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { deliveredFilter } from "@/lib/messages/scheduled";
 
 /** 新メッセージ（conversations / messages）の未読合計 */
 export async function fetchInboxUnreadCount(
@@ -38,6 +39,23 @@ export async function fetchInboxUnreadCount(
     })
     .map((c) => c.id as string);
 
+  // 予約送信は届いた瞬間に last_message_at が動かないので、別に拾う
+  const { data: delivered } = await client
+    .from("messages")
+    .select("conversation_id, created_at")
+    .in("conversation_id", convIds)
+    .neq("sender_id", userId)
+    .eq("is_deleted", false)
+    .lte("scheduled_at", new Date().toISOString())
+    .order("scheduled_at", { ascending: false })
+    .limit(50);
+  for (const m of delivered ?? []) {
+    const cid = m.conversation_id as string;
+    const lastRead = readMap.get(cid);
+    const unread = !lastRead || new Date(m.created_at as string) > new Date(lastRead);
+    if (unread && !candidates.includes(cid)) candidates.push(cid);
+  }
+
   if (candidates.length === 0) return 0;
 
   let next = 0;
@@ -54,7 +72,8 @@ export async function fetchInboxUnreadCount(
         .eq("conversation_id", cid)
         .gt("created_at", lastRead)
         .neq("sender_id", userId)
-        .eq("is_deleted", false);
+        .eq("is_deleted", false)
+        .or(deliveredFilter());
       counts[idx] = countErr ? 0 : (count ?? 0);
     }
   });

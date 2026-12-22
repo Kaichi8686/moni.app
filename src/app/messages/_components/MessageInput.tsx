@@ -1,23 +1,30 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   Calendar,
   CheckCircle,
+  Clock,
   ImageIcon,
   Paperclip,
   Plus,
   SendHorizontal,
-  Sparkles,
-  Trophy,
   UserPlus,
 } from "lucide-react";
-import { AIAssistSheet } from "@/app/messages/_components/AIAssistSheet";
 import { CollabRequestModal } from "@/app/messages/_components/CollabRequestModal";
 import { ScheduleSendModal } from "@/app/messages/_components/ScheduleSendModal";
 import { TaskCreateModal } from "@/app/messages/_components/TaskCreateModal";
 import { VoiceRecordButton } from "@/app/messages/_components/VoiceRecorder";
 import { sendMessage } from "@/lib/messages/api";
+import { createProjectTask, deleteProjectTask } from "@/lib/messages/projectTask";
+import {
+  cancelScheduled,
+  fetchScheduledMessages,
+  rescheduleMessage,
+  scheduleMessage,
+  sendScheduledNow,
+  type ScheduledMessage,
+} from "@/lib/messages/scheduled";
 import {
   bindTypingChannel,
   broadcastTyping,
@@ -25,6 +32,7 @@ import {
   unbindTypingChannel,
 } from "@/lib/messages/typing";
 import { uploadMessageFile, uploadMessageImage, uploadMessageVoice } from "@/lib/messages/upload";
+import { formatDeadline } from "@/lib/messages/formatTime";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
 import type { CollabRequestMetadata, Message, TaskCardMetadata } from "@/lib/types/messages";
@@ -34,10 +42,11 @@ type Props = {
   senderId: string;
   senderName: string;
   replyTo: Message | null;
-  chatContext?: string;
+  projectId?: string | null;
   onSent: (message: Message) => void;
   onSendComplete: () => void;
-  onScheduled?: () => void;
+  /** 予約をその場で送ったとき、会話を読み直す */
+  onRefresh: () => void;
 };
 
 export function MessageInput({
@@ -45,19 +54,19 @@ export function MessageInput({
   senderId,
   senderName,
   replyTo,
-  chatContext,
+  projectId,
   onSent,
   onSendComplete,
-  onScheduled,
+  onRefresh,
 }: Props) {
-  const { tx } = useI18n();
+  const { locale, tx } = useI18n();
   const [text, setText] = useState("");
   const [showExtras, setShowExtras] = useState(false);
   const [sending, setSending] = useState(false);
   const [showCollab, setShowCollab] = useState(false);
   const [showTask, setShowTask] = useState(false);
-  const [showAi, setShowAi] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
+  const [scheduled, setScheduled] = useState<ScheduledMessage[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -76,9 +85,31 @@ export function MessageInput({
     return () => unbindTypingChannel();
   }, [conversationId, senderId, senderName]);
 
+  const loadScheduled = useCallback(async () => {
+    if (!supabase) return;
+    setScheduled(await fetchScheduledMessages(supabase, conversationId, senderId));
+  }, [conversationId, senderId]);
+
+  useEffect(() => {
+    queueMicrotask(() => void loadScheduled());
+  }, [loadScheduled]);
+
+  // 次の予約時刻が来たら、予約中の表示を消して会話に出す
+  const nextAt = scheduled[0]?.scheduledAt;
+  useEffect(() => {
+    if (!nextAt) return;
+    const wait = new Date(nextAt).getTime() - Date.now() + 1000;
+    // setTimeout は約24.8日を超えると即時発火する
+    if (wait > 2 ** 31 - 1) return;
+    const timer = window.setTimeout(() => {
+      void loadScheduled();
+      onRefresh();
+    }, Math.max(wait, 1000));
+    return () => window.clearTimeout(timer);
+  }, [nextAt, loadScheduled, onRefresh]);
+
   const insert = async (
     params: Parameters<typeof sendMessage>[1],
-    opts?: { scheduled?: boolean },
   ): Promise<boolean> => {
     if (!supabase || sending) return false;
     setSending(true);
@@ -88,32 +119,71 @@ export function MessageInput({
     if (msg) {
       onSent(msg);
       onSendComplete();
-    } else if (opts?.scheduled) {
-      onScheduled?.();
-      onSendComplete();
     }
     return Boolean(msg);
   };
 
-  const handleSend = async (scheduledAt?: string) => {
+  const handleSend = async () => {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
     // 送信した瞬間に欄を空ける。失敗したら書いた内容を戻す
-    if (!scheduledAt) setText("");
-    const sent = await insert(
-      {
-        conversationId,
-        senderId,
-        content: trimmed,
-        replyToId: replyTo?.id,
-        scheduledAt,
-      },
-      { scheduled: Boolean(scheduledAt) },
-    );
-    if (!scheduledAt && !sent) {
+    setText("");
+    const sent = await insert({ conversationId, senderId, content: trimmed, replyToId: replyTo?.id });
+    if (!sent) {
       setText((current) => current || trimmed);
       alert(tx("送信に失敗しました", "Failed to send"));
     }
+  };
+
+  const sendTask = async (metadata: TaskCardMetadata): Promise<string | null> => {
+    if (!supabase) return tx("送信に失敗しました", "Failed to send");
+    let taskId: string | undefined;
+    if (metadata.project_id) {
+      const created = await createProjectTask(supabase, metadata.project_id, metadata);
+      if (!created.ok) return tx("プロジェクトに登録できませんでした", "Could not add to the project");
+      taskId = created.id;
+    }
+    const sent = await insert({
+      conversationId,
+      senderId,
+      contentType: "task_card",
+      metadata: { ...metadata, task_id: taskId },
+      replyToId: replyTo?.id,
+    });
+    if (sent) {
+      setShowTask(false);
+      return null;
+    }
+    // カードが送れなかったのに、プロジェクトにだけ残るのを防ぐ
+    if (taskId) await deleteProjectTask(supabase, taskId);
+    return tx("送信に失敗しました", "Failed to send");
+  };
+
+  const schedule = async (content: string, iso: string, editingId: string | null): Promise<string | null> => {
+    if (!supabase) return tx("予約に失敗しました", "Failed to schedule");
+    const ok = editingId
+      ? await rescheduleMessage(supabase, editingId, content, iso)
+      : await scheduleMessage(supabase, {
+          conversationId,
+          senderId,
+          content,
+          replyToId: replyTo?.id,
+          scheduledAt: iso,
+        });
+    await loadScheduled();
+    if (!ok) return tx("予約に失敗しました", "Failed to schedule");
+    if (!editingId) {
+      setText("");
+      onSendComplete();
+    }
+    return null;
+  };
+
+  const changeScheduled = async (change: typeof sendScheduledNow, id: string): Promise<string | null> => {
+    const ok = supabase ? await change(supabase, id) : false;
+    await loadScheduled();
+    onRefresh();
+    return ok ? null : tx("変更できませんでした。すでに送信された可能性があります", "Couldn't change it. It may already be sent");
   };
 
   const sendVoice = async (blob: Blob, duration: number, waveform: number[]) => {
@@ -165,27 +235,11 @@ export function MessageInput({
     }
   };
 
-  const shareMilestone = () =>
-    void insert({
-      conversationId,
-      senderId,
-      contentType: "milestone_share",
-      metadata: {
-        title: tx("マイルストーン達成！", "Milestone achieved!"),
-        type: "badge",
-        milestone_id: "local",
-        achieved_at: new Date().toISOString(),
-      },
-      replyToId: replyTo?.id,
-    });
-
   const extras = [
     { id: "file", icon: Paperclip, label: tx("ファイル", "File") },
     { id: "collab", icon: UserPlus, label: tx("コラボ依頼", "Collab request") },
-    { id: "task", icon: CheckCircle, label: tx("タスク作成", "Create task") },
-    { id: "milestone", icon: Trophy, label: tx("実績シェア", "Share milestone") },
+    { id: "task", icon: CheckCircle, label: tx("タスク", "Task") },
     { id: "schedule", icon: Calendar, label: tx("予定送信", "Schedule send") },
-    { id: "ai", icon: Sparkles, label: tx("AI文章補助", "AI writing help") },
   ] as const;
 
   const runExtra = (id: (typeof extras)[number]["id"]) => {
@@ -193,9 +247,7 @@ export function MessageInput({
     if (id === "file") fileRef.current?.click();
     else if (id === "collab") setShowCollab(true);
     else if (id === "task") setShowTask(true);
-    else if (id === "milestone") shareMilestone();
-    else if (id === "schedule") setShowSchedule(true);
-    else setShowAi(true);
+    else setShowSchedule(true);
   };
 
   const onPick = (e: ChangeEvent<HTMLInputElement>) => {
@@ -211,6 +263,22 @@ export function MessageInput({
     <div className="shrink-0 border-t border-zinc-100 bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
       <input ref={fileRef} type="file" accept="image/*,*/*" className="hidden" onChange={onPick} />
       <input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
+
+      {scheduled.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => setShowSchedule(true)}
+          className="mb-1 flex h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-[13px] text-zinc-600 active:bg-zinc-100"
+        >
+          <Clock className="h-4 w-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">
+            {tx(`予約中 ${scheduled.length}件`, `${scheduled.length} scheduled`)}
+            {tx("・次は ", " · next ")}
+            {formatDeadline(scheduled[0].scheduledAt, locale)}
+          </span>
+          <span className="shrink-0 font-semibold text-violet-600">{tx("見る", "View")}</span>
+        </button>
+      ) : null}
 
       <div className="flex items-end gap-0.5">
         <button
@@ -290,6 +358,7 @@ export function MessageInput({
 
       {showCollab ? (
         <CollabRequestModal
+          userId={senderId}
           onClose={() => setShowCollab(false)}
           onSubmit={(metadata: CollabRequestMetadata) => {
             setShowCollab(false);
@@ -305,34 +374,21 @@ export function MessageInput({
       ) : null}
       {showTask ? (
         <TaskCreateModal
+          conversationId={conversationId}
+          userId={senderId}
+          defaultProjectId={projectId}
           onClose={() => setShowTask(false)}
-          onSubmit={(metadata: TaskCardMetadata) => {
-            setShowTask(false);
-            void insert({
-              conversationId,
-              senderId,
-              contentType: "task_card",
-              metadata: metadata as unknown as Record<string, unknown>,
-              replyToId: replyTo?.id,
-            });
-          }}
-        />
-      ) : null}
-      {showAi ? (
-        <AIAssistSheet
-          draft={text}
-          context={chatContext}
-          onClose={() => setShowAi(false)}
-          onApply={(t) => setText(t)}
+          onSubmit={sendTask}
         />
       ) : null}
       {showSchedule ? (
         <ScheduleSendModal
+          draft={text}
+          scheduled={scheduled}
           onClose={() => setShowSchedule(false)}
-          onSchedule={(iso) => {
-            setShowSchedule(false);
-            void handleSend(iso);
-          }}
+          onSchedule={schedule}
+          onSendNow={(id) => changeScheduled(sendScheduledNow, id)}
+          onCancel={(id) => changeScheduled(cancelScheduled, id)}
         />
       ) : null}
     </div>
