@@ -34,7 +34,7 @@ function FlagDot({ status, size = 24 }: { status: TrackStatus; size?: number }) 
   if (status === "done") {
     return (
       <span
-        className="flex items-center justify-center rounded-full bg-[#C24A22] text-white"
+        className="flex items-center justify-center rounded-full bg-[#FF9600] text-white"
         style={{ width: size, height: size }}
       >
         <Flag style={{ width: icon, height: icon }} strokeWidth={2.4} aria-hidden />
@@ -44,7 +44,7 @@ function FlagDot({ status, size = 24 }: { status: TrackStatus; size?: number }) 
   if (status === "current") {
     return (
       <span
-        className="flex items-center justify-center rounded-full border-[2.5px] border-[#C24A22] bg-white text-[#C24A22]"
+        className="flex items-center justify-center rounded-full border-[2.5px] border-[#FF9600] bg-white text-[#FF9600]"
         style={{ width: size, height: size }}
       >
         <Flag style={{ width: icon, height: icon }} strokeWidth={2.4} aria-hidden />
@@ -53,7 +53,7 @@ function FlagDot({ status, size = 24 }: { status: TrackStatus; size?: number }) 
   }
   return (
     <span
-      className="flex items-center justify-center rounded-full bg-[#EFE3D9] text-[#8C7768]"
+      className="flex items-center justify-center rounded-full bg-[#F1F3F4] text-[#9AA0A6]"
       style={{ width: size, height: size }}
     >
       <Flag style={{ width: icon, height: icon }} strokeWidth={2.4} aria-hidden />
@@ -64,7 +64,7 @@ function FlagDot({ status, size = 24 }: { status: TrackStatus; size?: number }) 
 function StartDot({ size = 28 }: { size?: number }) {
   return (
     <span
-      className="flex items-center justify-center rounded-full bg-[#C24A22] text-white"
+      className="flex items-center justify-center rounded-full bg-[#FF9600] text-white"
       style={{ width: size, height: size }}
     >
       <House className="h-[15px] w-[15px]" strokeWidth={2.2} aria-hidden />
@@ -77,7 +77,7 @@ function GoalDot({ status, size = 28 }: { status: TrackStatus; size?: number }) 
   return (
     <span
       className={`flex items-center justify-center rounded-full ${
-        reached ? "bg-[#C24A22] text-white" : "bg-[#EFE3D9] text-[#8C7768]"
+        reached ? "bg-[#FF9600] text-white" : "bg-[#F1F3F4] text-[#9AA0A6]"
       }`}
       style={{ width: size, height: size }}
     >
@@ -90,11 +90,11 @@ function NowDot({ size = 22 }: { size?: number }) {
   return (
     <span className="relative flex shrink-0" style={{ width: size, height: size }}>
       <span
-        className="absolute inset-0 rounded-full bg-[#C24A22]/30 motion-safe:animate-ping"
+        className="absolute inset-0 rounded-full bg-[#FF9600]/30 motion-safe:animate-ping"
         aria-hidden
       />
-      <span className="relative flex h-full w-full items-center justify-center rounded-full border-[3px] border-[#C24A22] bg-white">
-        <span className="h-[7px] w-[7px] rounded-full bg-[#C24A22]" />
+      <span className="relative flex h-full w-full items-center justify-center rounded-full border-[3px] border-[#FF9600] bg-white">
+        <span className="h-[7px] w-[7px] rounded-full bg-[#FF9600]" />
       </span>
     </span>
   );
@@ -104,7 +104,7 @@ function FoldPill({ side }: { side: "past" | "future" }) {
   return (
     <span
       className={`flex h-[22px] items-center rounded-full px-[7px] text-[13px] font-black tracking-[1px] ${
-        side === "past" ? "bg-[#E9B9A2] text-[#7A2E12]" : "bg-[#EFE3D9] text-[#6E5E55]"
+        side === "past" ? "bg-[#FFE0B2] text-[#E65100]" : "bg-[#F1F3F4] text-[#5F6368]"
       }`}
     >
       ⋯
@@ -114,9 +114,9 @@ function FoldPill({ side }: { side: "past" | "future" }) {
 
 function Line({ solid, className = "" }: { solid: boolean; className?: string }) {
   return solid ? (
-    <span className={`h-[3px] bg-[#E2A68C] ${className}`} aria-hidden />
+    <span className={`h-[3px] bg-[#FFC266] ${className}`} aria-hidden />
   ) : (
-    <span className={`border-t-[3px] border-dotted border-[#D8C3B4] ${className}`} aria-hidden />
+    <span className={`border-t-[3px] border-dotted border-[#DADCE0] ${className}`} aria-hidden />
   );
 }
 
@@ -185,9 +185,9 @@ export function RoadmapTwoLevelTrack({
           if (seg.isActive && markerLeft !== null) {
             return (
               <span key={`l-${seg.from}`}>
-                <span className="absolute top-[13px] h-[3px] bg-[#C24A22]" style={{ left: pct(a), width: pct(markerLeft - a) }} aria-hidden />
+                <span className="absolute top-[13px] h-[3px] bg-[#FF9600]" style={{ left: pct(a), width: pct(markerLeft - a) }} aria-hidden />
                 <span
-                  className="absolute top-[13px] border-t-[3px] border-dotted border-[#D8C3B4]"
+                  className="absolute top-[13px] border-t-[3px] border-dotted border-[#DADCE0]"
                   style={{ left: pct(markerLeft), width: pct(b - markerLeft) }}
                   aria-hidden
                 />
@@ -195,11 +195,11 @@ export function RoadmapTwoLevelTrack({
             );
           }
           return isPast ? (
-            <span key={`l-${seg.from}`} className="absolute top-[13px] h-[3px] bg-[#C24A22]" style={{ left: pct(a), width: pct(b - a) }} aria-hidden />
+            <span key={`l-${seg.from}`} className="absolute top-[13px] h-[3px] bg-[#FF9600]" style={{ left: pct(a), width: pct(b - a) }} aria-hidden />
           ) : (
             <span
               key={`l-${seg.from}`}
-              className="absolute top-[13px] border-t-[3px] border-dotted border-[#D8C3B4]"
+              className="absolute top-[13px] border-t-[3px] border-dotted border-[#DADCE0]"
               style={{ left: pct(a), width: pct(b - a) }}
               aria-hidden
             />
@@ -237,7 +237,7 @@ export function RoadmapTwoLevelTrack({
                 `${placeName(seg.segmentIndex === 0 ? "start" : seg.segmentIndex - 1)}から${placeName(seg.segmentIndex >= waypoints.length ? "goal" : seg.segmentIndex)}の区間を見る`,
                 `Open the section from ${placeName(seg.segmentIndex === 0 ? "start" : seg.segmentIndex - 1)} to ${placeName(seg.segmentIndex >= waypoints.length ? "goal" : seg.segmentIndex)}`,
               )}
-              className="absolute -top-2 h-[46px] rounded-[10px] transition active:scale-[0.98] active:brightness-[0.85] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#C24A22]"
+              className="absolute -top-2 h-[46px] rounded-[10px] transition active:scale-[0.98] active:brightness-[0.85] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF9600]"
               style={{ left: pct(positions[seg.from]!), width: pct(positions[seg.from + 1]! - positions[seg.from]!) }}
             />
           ),
@@ -262,11 +262,11 @@ export function RoadmapTwoLevelTrack({
         )}
       </div>
 
-      <div className="relative mx-[11px] mt-1.5 h-4 text-[11px] text-[#6E5E55]">
+      <div className="relative mx-[11px] mt-1.5 h-4 text-[11px] text-[#5F6368]">
         <span className="absolute left-0 -translate-x-1/2 whitespace-nowrap">{tx("スタート", "Start")}</span>
         {markerLeft !== null ? (
           <span
-            className="absolute -translate-x-1/2 whitespace-nowrap font-bold text-[#9E3A18]"
+            className="absolute -translate-x-1/2 whitespace-nowrap font-bold text-[#E65100]"
             style={{ left: pct(markerLeft) }}
           >
             {tx("いまここ", "You are here")}
@@ -275,7 +275,7 @@ export function RoadmapTwoLevelTrack({
         <span className="absolute left-full -translate-x-1/2 whitespace-nowrap">{tx("ゴール", "Goal")}</span>
       </div>
 
-      <p className="mt-2.5 flex items-center gap-1 text-[11px] text-[#6E5E55]">
+      <p className="mt-2.5 flex items-center gap-1 text-[11px] text-[#5F6368]">
         <Hand className="h-[13px] w-[13px]" aria-hidden />
         {tx("旗のあいだをタップでマスを表示", "Tap between flags to see the steps")}
       </p>
@@ -343,8 +343,8 @@ export function RoadmapTwoLevelTrack({
         <div className="mt-3.5 flex items-center">
           {leftNode}
           {zoom.total === 0 ? (
-            <span className="relative mx-1 flex-1 border-t-[3px] border-dotted border-[#D8C3B4]">
-              <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#FBF3EC] px-2 text-[11px] text-[#6E5E55]">
+            <span className="relative mx-1 flex-1 border-t-[3px] border-dotted border-[#DADCE0]">
+              <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#FFF3E0] px-2 text-[11px] text-[#5F6368]">
                 {tx("まだマスはない", "No steps yet")}
               </span>
             </span>
@@ -355,11 +355,11 @@ export function RoadmapTwoLevelTrack({
                   <Line solid={j <= solidUntil && solidUntil >= 0} className="min-w-1 flex-1" />
                   {it.kind === "fold" ? <FoldPill side={it.side} /> : null}
                   {it.kind === "step" && it.status === "done" ? (
-                    <span className="h-4 w-4 shrink-0 rounded-full bg-[#C24A22]" />
+                    <span className="h-4 w-4 shrink-0 rounded-full bg-[#FF9600]" />
                   ) : null}
                   {it.kind === "step" && it.status === "current" ? <NowDot size={24} /> : null}
                   {it.kind === "step" && it.status === "upcoming" ? (
-                    <span className="h-4 w-4 shrink-0 rounded-full border-2 border-[#C9B6A8]" />
+                    <span className="h-4 w-4 shrink-0 rounded-full border-2 border-[#BDC1C6]" />
                   ) : null}
                 </span>
               ))}
@@ -368,13 +368,13 @@ export function RoadmapTwoLevelTrack({
           )}
           {rightNode}
         </div>
-        <div className="mt-2.5 flex justify-between gap-2 text-[11px] text-[#6E5E55]">
+        <div className="mt-2.5 flex justify-between gap-2 text-[11px] text-[#5F6368]">
           <span className="whitespace-nowrap">
             {zoom.left.kind === "start" ? tx("スタート", "Start") : placeName(zoom.left.waypointIndex)}
           </span>
           <span className="min-w-0 text-right">
             {rightLabel}
-            <b className="font-bold text-[#2A1A12]">{rightTitle}</b>
+            <b className="font-bold text-[#202124]">{rightTitle}</b>
           </span>
         </div>
       </motion.div>
@@ -382,23 +382,23 @@ export function RoadmapTwoLevelTrack({
   }
 
   return (
-    <div className="rounded-[18px] bg-[#FBF3EC] px-4 pb-3 pt-3.5">
+    <div className="rounded-[18px] bg-[#FFF3E0] px-4 pb-3 pt-3.5">
       <div className="flex min-h-7 items-center justify-between text-[12px]">
         {zoom ? (
           <button
             type="button"
             onClick={() => setSelected(null)}
-            className="-ml-1.5 flex min-h-8 items-center gap-0.5 px-1.5 font-bold text-[#2A1A12] active:scale-[0.98] active:brightness-[0.85]"
+            className="-ml-1.5 flex min-h-8 items-center gap-0.5 px-1.5 font-bold text-[#202124] active:scale-[0.98] active:brightness-[0.85]"
           >
             <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.4} aria-hidden />
             {tx("全体にもどる", "Back to the whole map")}
           </button>
         ) : (
-          <span className="font-bold text-[#2A1A12]">{tx("ロードマップ", "Roadmap")}</span>
+          <span className="font-bold text-[#202124]">{tx("ロードマップ", "Roadmap")}</span>
         )}
         <Link
           href={listHref}
-          className="font-medium text-[#9E3A18] active:scale-[0.98] active:brightness-[0.85]"
+          className="font-medium text-[#E65100] active:scale-[0.98] active:brightness-[0.85]"
         >
           {waypoints.length > 0
             ? tx(`クリア ${clearedCount}/${waypoints.length} ・ 一覧 ›`, `Cleared ${clearedCount}/${waypoints.length} · List ›`)

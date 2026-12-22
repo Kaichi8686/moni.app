@@ -49,7 +49,7 @@ export function OverviewDueSoonTasks({ issues, userId, customGenres = [], onSele
 
   return (
     <section>
-      <h3 className="mb-1 text-[13px] font-bold text-[#2A1A12]">{tx("期限が近いミッション", "Due soon")}</h3>
+      <h3 className="mb-1 text-[13px] font-bold text-[#202124]">{tx("期限が近いミッション", "Due soon")}</h3>
       <ul className="flex flex-col">
         {items.map((issue, index) => {
           const meta = resolveGenreMeta(issue.genre, customGenres);
@@ -69,22 +69,22 @@ export function OverviewDueSoonTasks({ issues, userId, customGenres = [], onSele
             }
           }
           return (
-            <li key={issue.id} className={index < items.length - 1 ? "border-b border-[#F0E7E0]" : ""}>
+            <li key={issue.id} className={index < items.length - 1 ? "border-b border-[#E8EAED]" : ""}>
               <button
                 type="button"
                 onClick={() => onSelect(issue)}
                 className="flex min-h-11 w-full items-center gap-3 py-3 text-left transition active:scale-[0.98] active:brightness-[0.85]"
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                  <span className="truncate text-[15px] font-medium text-[#2A1A12]">{issue.title}</span>
-                  <span className="flex items-center gap-1.5 text-[12px] text-[#6E5E55]">
+                  <span className="truncate text-[15px] font-medium text-[#202124]">{issue.title}</span>
+                  <span className="flex items-center gap-1.5 text-[12px] text-[#5F6368]">
                     <span className={`h-2 w-2 shrink-0 rounded-full ${meta.iconBg}`} aria-hidden />
                     <span className="truncate">{isEn ? meta.en : meta.ja}</span>
                     <span aria-hidden>・</span>
-                    <span className={late ? "shrink-0 font-bold text-[#B03E16]" : "shrink-0"}>{dueText}</span>
+                    <span className={late ? "shrink-0 font-bold text-[#D93025]" : "shrink-0"}>{dueText}</span>
                   </span>
                 </span>
-                <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#B7A497]" aria-hidden />
+                <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#9AA0A6]" aria-hidden />
               </button>
             </li>
           );
