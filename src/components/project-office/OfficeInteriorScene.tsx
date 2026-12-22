@@ -1,13 +1,15 @@
 "use client";
 
 import { useMemo, type RefObject } from "react";
-import { Html } from "@react-three/drei";
+import { AvatarNameTag } from "@/components/project-office/AvatarNameTag";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
+import { OfficeWorkers } from "@/components/project-office/OfficeWorkers";
 import { WarehouseRoom3D, useWarehouseFloorTexture } from "@/components/project-office/WarehouseRoom3D";
-import { OfficeFurniture3D } from "@/components/project-office/OfficeFurniture3D";
+import { OfficeFurniture3D, StarterChair } from "@/components/project-office/OfficeFurniture3D";
 import { EXPANSION_STAGES } from "@/lib/project-office/constants";
 import { stageForPoints } from "@/lib/project-office/expansion";
 import { furnitureSlot } from "@/lib/project-office/furnitureSlots";
+import { deskChairs } from "@/lib/project-office/workerSim";
 import type {
   AvatarLook,
   ExpansionStage,
@@ -32,10 +34,10 @@ type Props = {
   interactive?: boolean;
   onFloorClick?: (tileX: number, tileY: number) => void;
   /**
-   * 外から見下ろす断面模型（ドールハウス）表示。
-   * カメラ側の右の壁を外し、床の下に台座を付ける。
+   * 天井の隅のカメラから見る表示。壁を天井まで伸ばし、手前の壁と天井でふさいで
+   * 部屋の外がどこにも映らないようにする。人は自分で動いて作業する。
    */
-  cutaway?: boolean;
+  securityCam?: boolean;
   /**
    * 名札を入れる DOM の層。Html の置き場所を最初から固定するために渡す
    * （置き場所が途中で変わると、名札が消えることがある）。
@@ -44,8 +46,13 @@ type Props = {
 };
 
 const TILE = 1;
-/** ドールハウス表示の台座の厚み */
-export const DOLLHOUSE_PLINTH = 0.36;
+/** 通常表示の壁の高さ */
+const WALL_H = 2.2;
+
+/** 天井の隅のカメラで見るときの天井の高さ。広い部屋ほど少し高くする */
+export function ceilingHeightForStage(stage: ExpansionStage) {
+  return 2.9 + stage.level * 0.35;
+}
 
 export function OfficeInteriorScene({
   office,
@@ -53,11 +60,9 @@ export function OfficeInteriorScene({
   peers = [],
   interactive = false,
   onFloorClick,
-  cutaway = false,
+  securityCam = false,
   labelLayer,
 }: Props) {
-  // 正投影カメラでは距離で縮まないので、名札は固定サイズにする
-  const labelDistance = cutaway ? undefined : 10;
   const stage = useMemo(
     () => stageForPoints(office.totalEarned) ?? EXPANSION_STAGES[0]!,
     [office.totalEarned],
@@ -72,6 +77,7 @@ export function OfficeInteriorScene({
   const floorColor = isWarehouse ? "#a89070" : "#e7c99a";
   const trimColor = isWarehouse ? "#7a6a55" : "#b08968";
   const planks = useWarehouseFloorTexture(floorW, floorD);
+  const wallH = securityCam ? ceilingHeightForStage(stage) : WALL_H;
   const shadowSpan = Math.max(floorW, floorD) * 0.9 + 2;
 
   return (
@@ -94,18 +100,8 @@ export function OfficeInteriorScene({
       />
       <pointLight position={[0, 2.4, 0]} intensity={0.35} distance={12} color="#ffe8c8" />
 
-      {cutaway ? (
-        <>
-          {/* 台座：床の下の土台と、縁取り。上面は床と重ならないよう少し下げる（ちらつき防止） */}
-          <mesh position={[0, -DOLLHOUSE_PLINTH / 2 - 0.02, 0]} receiveShadow>
-            <boxGeometry args={[floorW + 0.4, DOLLHOUSE_PLINTH - 0.04, floorD + 0.4]} />
-            <meshStandardMaterial color={isWarehouse ? "#6f5a44" : "#8a6a4f"} roughness={0.95} />
-          </mesh>
-          <mesh position={[0, -0.05, 0]}>
-            <boxGeometry args={[floorW + 0.44, 0.06, floorD + 0.44]} />
-            <meshStandardMaterial color={trimColor} roughness={0.8} />
-          </mesh>
-        </>
+      {securityCam ? (
+        <RoomEnclosure width={floorW} depth={floorD} height={wallH} wallColor={wallColor} beamColor={trimColor} />
       ) : null}
 
       {/* floor */}
@@ -153,24 +149,23 @@ export function OfficeInteriorScene({
         : null}
 
       {isWarehouse ? (
-        <WarehouseRoom3D stage={stage} hideRightWall={cutaway} />
+        <WarehouseRoom3D stage={stage} wallH={wallH} />
       ) : (
         <>
           {/* walls */}
-          <mesh position={[0, 1.1, -floorD / 2]} castShadow receiveShadow>
-            <boxGeometry args={[floorW + 0.2, 2.2, 0.12]} />
+          <mesh position={[0, wallH / 2, -floorD / 2]} castShadow receiveShadow>
+            <boxGeometry args={[floorW + 0.2, wallH, 0.12]} />
             <meshStandardMaterial color={wallColor} roughness={0.9} />
           </mesh>
-          <mesh position={[-floorW / 2, 1.1, 0]} castShadow receiveShadow>
-            <boxGeometry args={[0.12, 2.2, floorD]} />
+          <mesh position={[-floorW / 2, wallH / 2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[0.12, wallH, floorD]} />
             <meshStandardMaterial color={wallColor} roughness={0.9} />
           </mesh>
-          {cutaway ? null : (
-            <mesh position={[floorW / 2, 1.1, 0]} castShadow receiveShadow>
-              <boxGeometry args={[0.12, 2.2, floorD]} />
-              <meshStandardMaterial color={wallColor} roughness={0.9} />
-            </mesh>
-          )}
+          {/* 光は右の上から入るので、天井まで伸ばすときは影を落とさない */}
+          <mesh position={[floorW / 2, wallH / 2, 0]} castShadow={!securityCam} receiveShadow>
+            <boxGeometry args={[0.12, wallH, floorD]} />
+            <meshStandardMaterial color={wallColor} roughness={0.9} />
+          </mesh>
 
           {/* baseboards */}
           <mesh position={[0, 0.08, -floorD / 2 + 0.08]}>
@@ -188,6 +183,12 @@ export function OfficeInteriorScene({
             <meshStandardMaterial color="#d7b48a" />
           </mesh>
 
+          {deskChairs(stage).map((chair) => (
+            <group key={chair.id} position={[chair.x, 0, chair.z]} rotation={[0, Math.PI, 0]}>
+              <StarterChair />
+            </group>
+          ))}
+
           {/* windows on back wall */}
           {[-floorW * 0.28, floorW * 0.28].map((x) => (
             <mesh key={x} position={[x, 1.35, -floorD / 2 + 0.08]}>
@@ -202,80 +203,91 @@ export function OfficeInteriorScene({
         <FurnitureAt key={item.id} item={item} stage={stage} />
       ))}
 
-      {peers
-        .filter((p) => !self?.userId || p.userId !== self.userId)
-        .map((peer) => (
-          <group key={peer.userId}>
-            <OfficeAvatar3D
-              look={peer.avatarLook}
-              position={tileToWorld(peer.x, peer.y, width, depth)}
-              facing={peer.facing}
-              walking={peer.controlling}
-              scale={1.05}
-            />
-            <AvatarNameTag
-              position={tileToWorld(peer.x, peer.y, width, depth)}
-              distanceFactor={labelDistance}
-              labelLayer={labelLayer}
-              className="bg-black/50 font-medium"
-            >
-              {peer.displayName}
-            </AvatarNameTag>
-          </group>
-        ))}
+      {securityCam ? (
+        <OfficeWorkers stage={stage} placedItems={office.placedItems} self={self} peers={peers} labelLayer={labelLayer} />
+      ) : (
+        <>
+          {peers
+            .filter((p) => !self?.userId || p.userId !== self.userId)
+            .map((peer) => (
+              <group key={peer.userId}>
+                <OfficeAvatar3D
+                  look={peer.avatarLook}
+                  position={tileToWorld(peer.x, peer.y, width, depth)}
+                  facing={peer.facing}
+                  walking={peer.controlling}
+                  scale={1.05}
+                />
+                <AvatarNameTag
+                  position={labelPosition(peer.x, peer.y, width, depth)}
+                  distanceFactor={10}
+                  labelLayer={labelLayer}
+                  className="bg-black/50 font-medium"
+                >
+                  {peer.displayName}
+                </AvatarNameTag>
+              </group>
+            ))}
 
-      {self ? (
-        <group>
-          <OfficeAvatar3D
-            look={self.look}
-            position={tileToWorld(self.x, self.y, width, depth)}
-            facing={self.facing}
-            walking={self.walking}
-            scale={1.08}
-          />
-          {self.displayName ? (
-            <AvatarNameTag
-              position={tileToWorld(self.x, self.y, width, depth)}
-              distanceFactor={labelDistance}
-              labelLayer={labelLayer}
-              className="bg-orange-500/90 font-bold"
-            >
-              {self.displayName}
-            </AvatarNameTag>
+          {self ? (
+            <group>
+              <OfficeAvatar3D
+                look={self.look}
+                position={tileToWorld(self.x, self.y, width, depth)}
+                facing={self.facing}
+                walking={self.walking}
+                scale={1.08}
+              />
+              {self.displayName ? (
+                <AvatarNameTag
+                  position={labelPosition(self.x, self.y, width, depth)}
+                  distanceFactor={10}
+                  labelLayer={labelLayer}
+                  className="bg-orange-500/90 font-bold"
+                >
+                  {self.displayName}
+                </AvatarNameTag>
+              ) : null}
+            </group>
           ) : null}
-        </group>
-      ) : null}
+        </>
+      )}
     </group>
   );
 }
 
-/** アバターの頭の上に出す名札 */
-function AvatarNameTag({
-  position,
-  distanceFactor,
-  labelLayer,
-  className,
-  children,
+/** 手前の壁と天井。内側だけを描き、部屋を箱としてふさぐ */
+function RoomEnclosure({
+  width,
+  depth,
+  height,
+  wallColor,
+  beamColor,
 }: {
-  position: [number, number, number];
-  distanceFactor?: number;
-  labelLayer?: RefObject<HTMLDivElement | null>;
-  className: string;
-  children: React.ReactNode;
+  width: number;
+  depth: number;
+  height: number;
+  wallColor: string;
+  beamColor: string;
 }) {
+  const beams = Math.max(2, Math.round(depth / 2.5));
   return (
-    <Html
-      position={[position[0], 1.55, position[2]]}
-      center
-      distanceFactor={distanceFactor}
-      portal={labelLayer as RefObject<HTMLElement> | undefined}
-    >
-      <div
-        className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] text-white ${className}`}
-      >
-        {children}
-      </div>
-    </Html>
+    <group>
+      <mesh position={[0, height / 2, depth / 2]} rotation={[0, Math.PI, 0]}>
+        <planeGeometry args={[width + 0.4, height + 0.2]} />
+        <meshStandardMaterial color={wallColor} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, height, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[width + 0.4, depth + 0.4]} />
+        <meshStandardMaterial color={wallColor} roughness={1} />
+      </mesh>
+      {Array.from({ length: beams }, (_, i) => (
+        <mesh key={i} position={[0, height - 0.06, -depth / 2 + ((i + 0.5) * depth) / beams]}>
+          <boxGeometry args={[width, 0.12, 0.16]} />
+          <meshStandardMaterial color={beamColor} roughness={0.9} />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
@@ -288,6 +300,12 @@ function tileToWorld(
   const floorW = width * TILE;
   const floorD = depth * TILE;
   return [tx * TILE - floorW / 2 + TILE / 2, 0, ty * TILE - floorD / 2 + TILE / 2];
+}
+
+/** 頭の上の名札の位置 */
+function labelPosition(tx: number, ty: number, width: number, depth: number): [number, number, number] {
+  const [x, , z] = tileToWorld(tx, ty, width, depth);
+  return [x, 1.55, z];
 }
 
 /** 家具は種類ごとに決めた場所に置く（保存されている x, y は使わない） */
