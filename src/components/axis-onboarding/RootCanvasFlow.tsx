@@ -30,7 +30,7 @@ import {
   yearsAheadOf,
 } from "@/lib/axis-onboarding/rootCanvas";
 import { ROOT_FRAGMENT_BY_ID, ROOT_FRAGMENTS } from "@/lib/axis-onboarding/rootFragments";
-import { clearMasu, confirmRoot, statementLine } from "@/lib/axis-onboarding/storage";
+import { confirmRoot, finishRoot, saveAxisState, statementLine } from "@/lib/axis-onboarding/storage";
 import type { AxisOnboardingState, RootItem, RootScreen } from "@/lib/axis-onboarding/types";
 import { postWhyLock } from "@/lib/axis-onboarding/whyLock";
 
@@ -41,6 +41,7 @@ type Props = {
   reduceMotion: boolean;
   onBackFromStart: () => void;
   onPause: () => void;
+  onExit: () => void;
 };
 
 const SERIF = "font-[family-name:var(--font-noto-serif-jp),serif]";
@@ -62,14 +63,20 @@ function rootStyle(): CSSProperties {
   };
 }
 
-export function RootCanvasFlow({ state, setState, ownerId, reduceMotion, onBackFromStart, onPause }: Props) {
-  const screen = state.why?.status === "confirmed" && state.masu[1].status !== "cleared" ? "sealed" : rootScreenOf(state);
+export function RootCanvasFlow({ state, setState, ownerId, reduceMotion, onBackFromStart, onPause, onExit }: Props) {
+  const screen = state.why?.status === "confirmed" ? "sealed" : rootScreenOf(state);
   const root = state.root;
 
   const go = (next: RootScreen) => setState((s) => withRootScreen(s, next));
 
   const back = () => {
-    if (screen === "sealed") return;
+    if (screen === "sealed") {
+      const next = finishRoot(state, keptWords(state.root)[0] || statementLine(state.why).slice(0, 8));
+      saveAxisState(next, ownerId);
+      setState(next);
+      onExit();
+      return;
+    }
     if (screen === "place") {
       onBackFromStart();
       return;
@@ -135,7 +142,7 @@ export function RootCanvasFlow({ state, setState, ownerId, reduceMotion, onBackF
         {screen === "sign" ? (
           <SignScreen state={state} setState={setState} ownerId={ownerId} reduceMotion={reduceMotion} />
         ) : null}
-        {screen === "sealed" ? <SealedScreen state={state} setState={setState} /> : null}
+        {screen === "sealed" ? <SealedScreen state={state} setState={setState} ownerId={ownerId} onExit={onExit} /> : null}
       </div>
     </div>
   );
@@ -582,9 +589,13 @@ function SignScreen({
 function SealedScreen({
   state,
   setState,
+  ownerId,
+  onExit,
 }: {
   state: AxisOnboardingState;
   setState: Dispatch<SetStateAction<AxisOnboardingState>>;
+  ownerId: string | null;
+  onExit: () => void;
 }) {
   const line = statementLine(state.why);
   const nickname = state.why?.nickname || state.root.nickname;
@@ -610,11 +621,16 @@ function SealedScreen({
       <p className="mt-4 text-[13px] text-[var(--root-muted)]">確定済み。変更できません。</p>
       <button
         type="button"
-        onClick={() => setState((s) => clearMasu(s, 1, mark))}
+        onClick={() => {
+          const next = finishRoot(state, mark);
+          saveAxisState(next, ownerId);
+          setState(next);
+          onExit();
+        }}
         className="mt-6 flex min-h-12 w-full items-center justify-center rounded-full text-[15px] font-semibold text-white"
         style={{ backgroundColor: "var(--root-accent)" }}
       >
-        つぎへ
+        閉じる
       </button>
     </div>
   );

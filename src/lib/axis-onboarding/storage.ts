@@ -1,6 +1,6 @@
 import { emptyBoard } from "@/lib/axis-onboarding/board";
 import { FORGIVE_OPTIONS } from "@/lib/axis-onboarding/boardData";
-import { emptyRoot, normalizeRoot } from "@/lib/axis-onboarding/rootCanvas";
+import { emptyRoot, isRootScreen, normalizeRoot } from "@/lib/axis-onboarding/rootCanvas";
 import type {
   AxisMasuId,
   AxisOnboardingState,
@@ -233,10 +233,74 @@ function parseState(raw: string | null): AxisOnboardingState | null {
       whatCandidates: Array.isArray(parsed.whatCandidates) ? parsed.whatCandidates : [],
       whatRejectRounds: typeof parsed.whatRejectRounds === "number" ? parsed.whatRejectRounds : 0,
     };
-    return applyLockGate(merged);
+    return settleRootOnly(applyLockGate(merged));
   } catch {
     return null;
   }
+}
+
+/** 軸づくりは根っこの一文だけ。途中の情報収集以降や、確定後の次マスには戻さない。 */
+export function settleRootOnly(state: AxisOnboardingState): AxisOnboardingState {
+  const confirmed = state.why?.status === "confirmed";
+  if (confirmed) {
+    const cleared = state.masu[1].status === "cleared";
+    return {
+      ...state,
+      overviewSeen: true,
+      currentMasu: 1,
+      clearingMasu: null,
+      phase: state.phase === "paused" ? "paused" : cleared ? "complete" : "in_progress",
+      completedAt: cleared ? (state.completedAt ?? state.masu[1].clearedAt ?? state.why?.confirmedAt ?? null) : null,
+      masu: {
+        ...state.masu,
+        1: {
+          ...state.masu[1],
+          stepId: "sealed",
+          status: cleared ? "cleared" : "in_progress",
+        },
+      },
+    };
+  }
+  const step = state.masu[1].stepId;
+  const rootStep = isRootScreen(step) && step !== "sealed" ? step : "place";
+  return {
+    ...state,
+    currentMasu: 1,
+    clearingMasu: null,
+    completedAt: null,
+    phase: state.phase === "paused" ? "paused" : "in_progress",
+    masu: {
+      ...state.masu,
+      1: {
+        ...state.masu[1],
+        stepId: rootStep,
+        status: state.masu[1].status === "cleared" ? "in_progress" : state.masu[1].status,
+        clearedAt: state.masu[1].status === "cleared" ? null : state.masu[1].clearedAt,
+      },
+    },
+  };
+}
+
+export function finishRoot(state: AxisOnboardingState, markLabel: string): AxisOnboardingState {
+  if (state.why?.status !== "confirmed") return state;
+  const now = new Date().toISOString();
+  return settleRootOnly({
+    ...state,
+    masu: {
+      ...state.masu,
+      1: {
+        ...state.masu[1],
+        status: "cleared",
+        stepId: "sealed",
+        clearedAt: state.masu[1].clearedAt ?? now,
+        markLabel,
+      },
+    },
+    phase: "complete",
+    completedAt: state.completedAt ?? now,
+    clearingMasu: null,
+    currentMasu: 1,
+  });
 }
 
 export function loadAxisState(ownerId?: string | null): AxisOnboardingState {
@@ -488,6 +552,9 @@ export function archiveAndResetWhy(state: AxisOnboardingState): AxisOnboardingSt
     theme: { contributionWordId: null, changeWordId: null, fellBack: false },
     currentMasu: 1,
     clearingMasu: null,
+    completedAt: null,
+    phase: "in_progress",
+    overviewSeen: true,
     masu: {
       ...state.masu,
       1: { status: "available", stepId: "place", clearedAt: null, markLabel: null },
@@ -530,21 +597,21 @@ export function clearMasu(
 }
 
 export function hasIncompleteAxis(state: AxisOnboardingState): boolean {
-  if (state.phase === "complete" && [1, 2, 3, 4].every((id) => state.masu[id as AxisMasuId].status === "cleared")) {
-    return false;
-  }
+  if (state.why?.status === "confirmed" && state.masu[1].status === "cleared") return false;
+  if (state.phase === "complete" && state.masu[1].status === "cleared") return false;
   if (
     !state.overviewSeen &&
     state.currentMasu === 1 &&
     state.beneficiaries.optionIds.length === 0 &&
-    !state.why
+    !state.why &&
+    state.root.items.length === 0 &&
+    state.root.draftText.trim().length === 0
   ) {
     return false;
   }
   return (
     state.phase === "paused" ||
     state.overviewSeen ||
-    state.masu[1].status === "cleared" ||
     Boolean(state.why?.confirmedAt) ||
     state.why?.status === "pending" ||
     state.beneficiaries.optionIds.length > 0 ||
