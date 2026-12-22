@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { emptyAxisState, archiveAndResetWhy, confirmWhy, saveWhyDraft, tryUpdateConfirmedWhy } from "@/lib/axis-onboarding/storage";
+import { emptyAxisState, archiveAndResetWhy, axisLineOf, confirmRoot, confirmWhy, saveWhyDraft, tryUpdateConfirmedWhy } from "@/lib/axis-onboarding/storage";
 import { draftBlanksReady, draftFieldOk } from "@/lib/axis-onboarding/board";
 import { canRebuildWhy, rejectConfirmedWhyMutation, whyHash } from "@/lib/axis-onboarding/whyLock";
 
@@ -69,5 +69,18 @@ describe("why lock", () => {
   it("hashes why text stably", () => {
     assert.equal(whyHash("教える", "進む"), whyHash("教える", "進む"));
     assert.notEqual(whyHash("教える", "進む"), whyHash("作る", "進む"));
+  });
+
+  it("locks a confirmed root sentence and archives that sentence", () => {
+    let state = emptyAxisState();
+    state = confirmRoot(state, { text: "家族のそばで、誰かの一日を支える", nickname: "みどり" });
+    assert.equal(axisLineOf(state), "家族のそばで、誰かの一日を支える");
+    const again = confirmRoot(state, { text: "別の一文を書いてしまう", nickname: "みどり" });
+    assert.equal(again.why?.text, "家族のそばで、誰かの一日を支える");
+    state = archiveAndResetWhy(state);
+    assert.equal(state.why, null);
+    assert.equal(state.whyArchive[0]?.text, "家族のそばで、誰かの一日を支える");
+    assert.equal(state.root.items.length, 0);
+    assert.equal(state.masu[1].stepId, "place");
   });
 });

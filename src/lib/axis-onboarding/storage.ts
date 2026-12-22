@@ -1,5 +1,6 @@
 import { emptyBoard } from "@/lib/axis-onboarding/board";
 import { FORGIVE_OPTIONS } from "@/lib/axis-onboarding/boardData";
+import { emptyRoot, normalizeRoot } from "@/lib/axis-onboarding/rootCanvas";
 import type {
   AxisMasuId,
   AxisOnboardingState,
@@ -7,12 +8,13 @@ import type {
   AxisStoryRecord,
   AxisWhyFields,
   AxisWhyStatement,
+  RootCanvasState,
   WhyArchiveEntry,
   WhyBoard,
   WhyReview,
   WhyStatus,
 } from "@/lib/axis-onboarding/types";
-import { rejectConfirmedWhyMutation } from "@/lib/axis-onboarding/whyLock";
+import { rejectConfirmedWhyMutation, statementFields } from "@/lib/axis-onboarding/whyLock";
 
 export function axisStorageKey(ownerId: string | null | undefined): string {
   const id = (ownerId ?? "").trim() || "guest";
@@ -45,7 +47,7 @@ export function emptyAxisState(): AxisOnboardingState {
     currentMasu: 1,
     clearingMasu: null,
     masu: {
-      1: emptyMasu("board", "available"),
+      1: emptyMasu("place", "available"),
       2: emptyMasu("target", "locked"),
       3: emptyMasu("candidates", "locked"),
       4: emptyMasu("process", "locked"),
@@ -58,6 +60,7 @@ export function emptyAxisState(): AxisOnboardingState {
     },
     theme: { contributionWordId: null, changeWordId: null, fellBack: false },
     board: emptyBoard(),
+    root: emptyRoot(),
     why: null,
     whyReview: null,
     whyArchive: [],
@@ -79,12 +82,17 @@ export function emptyAxisState(): AxisOnboardingState {
 }
 
 function migrateWhy(raw: Partial<AxisWhyStatement> | null | undefined): AxisWhyStatement | null {
-  if (!raw || typeof raw.contribution !== "string") return null;
+  if (!raw) return null;
+  if (typeof raw.contribution !== "string" && typeof raw.text !== "string") return null;
+  if (typeof raw.contribution !== "string") raw = { ...raw, contribution: raw.text ?? "" };
   let status: WhyStatus = raw.status ?? "draft";
   if (!raw.status) {
     if (raw.isDraft) status = "draft";
     else if (raw.confirmedAt) status = "confirmed";
   }
+  // 一晩置く導線は廃止。未確定の pending は下書きとして続ける
+  if (status === "pending") status = "draft";
+  const text = typeof raw.text === "string" ? raw.text : "";
   const reread =
     raw.rereadResponse === "yes"
       ? "yes"
@@ -96,6 +104,8 @@ function migrateWhy(raw: Partial<AxisWhyStatement> | null | undefined): AxisWhyS
     impact: raw.impact ?? "",
     who: raw.who ?? "",
     avoid: raw.avoid ?? "",
+    text,
+    nickname: typeof raw.nickname === "string" ? raw.nickname : "",
     status,
     isDraft: status !== "confirmed",
     pendingFrom: raw.pendingFrom ?? null,
@@ -210,6 +220,7 @@ function parseState(raw: string | null): AxisOnboardingState | null {
       theme: { ...base.theme, ...(parsed.theme ?? {}) },
       beneficiaries: parsed.beneficiaries ?? base.beneficiaries,
       board: migrateBoard(parsed, why),
+      root: normalizeRoot(parsed.root as Partial<RootCanvasState> | undefined),
       why,
       whyReview: parsed.whyReview ?? null,
       whyArchive: Array.isArray(parsed.whyArchive) ? parsed.whyArchive : [],
@@ -246,7 +257,9 @@ export function loadBestAxisState(ownerId?: string | null): AxisOnboardingState 
       s.masu[1].status === "cleared" ||
       s.phase === "paused" ||
       s.beneficiaries.optionIds.length > 0 ||
-      s.board.scene1.wordIds.length > 0,
+      s.board.scene1.wordIds.length > 0 ||
+      s.root.items.length > 0 ||
+      s.root.draftText.trim().length > 0,
   );
   return progressed ?? candidates[0] ?? emptyAxisState();
 }
@@ -266,10 +279,19 @@ export function formatAxisLine(contribution: string, impact: string): string {
   return `${a || "……"}ことで、${b || "……"}になってほしい`;
 }
 
+/** 確定済みの一文。旧データは contribution / impact から組み立てる */
+export function statementLine(why: AxisWhyStatement | null | undefined): string {
+  if (!why) return "";
+  const text = why.text?.trim() ?? "";
+  if (text) return text;
+  if (!why.impact.trim()) return why.contribution.trim();
+  return formatAxisLine(why.contribution, why.impact);
+}
+
 /** マス②〜④の固定表示は、確定済みの本文だけを返す */
 export function axisLineOf(state: AxisOnboardingState): string {
   if (!state.why || state.why.status !== "confirmed") return "";
-  return formatAxisLine(state.why.contribution, state.why.impact);
+  return statementLine(state.why);
 }
 
 export function emptyWhyDraft(): AxisWhyStatement {
@@ -278,6 +300,8 @@ export function emptyWhyDraft(): AxisWhyStatement {
     impact: "",
     who: "",
     avoid: "",
+    text: "",
+    nickname: "",
     status: "draft",
     isDraft: true,
     pendingFrom: null,
@@ -329,6 +353,49 @@ export function setWhyPending(
       pendingFrom: state.why?.pendingFrom ?? now,
       confirmedAt: null,
       history: [],
+    },
+  };
+}
+
+export function confirmRoot(
+  state: AxisOnboardingState,
+  input: { text: string; nickname: string },
+): AxisOnboardingState {
+  const text = input.text.trim();
+  const nickname = input.nickname.trim();
+  const gate = rejectConfirmedWhyMutation(state, statementFields(text));
+  if (!gate.ok && state.why) return state;
+  const now = new Date();
+  const base = state.why ?? emptyWhyDraft();
+  return {
+    ...state,
+    root: {
+      ...state.root,
+      draftText: text,
+      nickname,
+      updatedAt: now.toISOString(),
+    },
+    why: {
+      ...base,
+      contribution: text,
+      impact: "",
+      who: "",
+      avoid: "",
+      text,
+      nickname,
+      status: "confirmed",
+      isDraft: false,
+      pendingFrom: null,
+      confirmedAt: now.toISOString(),
+      version: base.version + 1,
+      history: [],
+      rereadAt: null,
+      rereadResponse: null,
+      rereadNote: "",
+    },
+    masu: {
+      ...state.masu,
+      1: { ...state.masu[1], stepId: "sealed", status: "in_progress" },
     },
   };
 }
@@ -401,7 +468,7 @@ export function archiveAndResetWhy(state: AxisOnboardingState): AxisOnboardingSt
   if (!state.why || state.why.status !== "confirmed") return state;
   const archived: WhyArchiveEntry = {
     whyId: `${state.sessionId}:${state.why.version}`,
-    text: formatAxisLine(state.why.contribution, state.why.impact),
+    text: statementLine(state.why),
     contribution: state.why.contribution,
     impact: state.why.impact,
     who: state.why.who,
@@ -416,13 +483,14 @@ export function archiveAndResetWhy(state: AxisOnboardingState): AxisOnboardingSt
     whyReview: null,
     rebuildRequestedAt: new Date().toISOString(),
     board: emptyBoard(),
+    root: emptyRoot(),
     beneficiaries: { optionIds: [], otherText: "" },
     theme: { contributionWordId: null, changeWordId: null, fellBack: false },
     currentMasu: 1,
     clearingMasu: null,
     masu: {
       ...state.masu,
-      1: { status: "available", stepId: "board", clearedAt: null, markLabel: null },
+      1: { status: "available", stepId: "place", clearedAt: null, markLabel: null },
       2: { ...state.masu[2], status: "locked" },
       3: { ...state.masu[3], status: "locked" },
       4: { ...state.masu[4], status: "locked" },
@@ -480,7 +548,9 @@ export function hasIncompleteAxis(state: AxisOnboardingState): boolean {
     Boolean(state.why?.confirmedAt) ||
     state.why?.status === "pending" ||
     state.beneficiaries.optionIds.length > 0 ||
-    state.board.scene1.wordIds.length > 0
+    state.board.scene1.wordIds.length > 0 ||
+    state.root.items.length > 0 ||
+    state.root.draftText.trim().length > 0
   );
 }
 
