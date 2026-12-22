@@ -3,6 +3,7 @@
 import { useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import { RootCanvasFlow } from "@/components/axis-onboarding/RootCanvasFlow";
+import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
 import {
   emptyAxisState,
   loadBestAxisState,
@@ -73,25 +74,28 @@ export function AxisOnboardingApp({ onExit }: Props) {
   }, []);
 
   if (!hydrated) {
-    return <main className="h-[100dvh] bg-[#10162B]" aria-busy="true" />;
+    return (
+      <WhyShell progress={0} hideChrome>
+        <div className="flex flex-1" aria-busy="true" />
+      </WhyShell>
+    );
   }
 
   if (state.phase === "paused") {
     return (
-      <div className="flex h-[100dvh] flex-col items-center justify-center bg-[#10162B] px-6 text-center text-[#F6F1E8]">
-        <p className="font-[family-name:var(--font-noto-serif-jp),serif] text-[26px] leading-snug">ここまで保存しました</p>
-        <p className="mt-3 text-[13px] text-[#C9C2B6]">続きから、いつでも戻れます。</p>
-        <button
-          type="button"
-          onClick={resume}
-          className="mt-8 flex min-h-12 w-full max-w-sm items-center justify-center rounded-full bg-[#EE7430] text-[15px] font-semibold text-white"
-        >
-          続きから再開
-        </button>
-        <button type="button" onClick={onExit} className="mt-2 min-h-12 text-[13px] text-[#C9C2B6]">
-          閉じる
-        </button>
-      </div>
+      <WhyShell
+        progress={0}
+        hideChrome
+        footer={<WhyPrimaryButton label="続きから再開" onClick={resume} />}
+      >
+        <div className="flex flex-1 flex-col items-center justify-center text-center">
+          <WhyQuestionTitle>ここまで保存しました</WhyQuestionTitle>
+          <p className="mt-3 text-[13px] text-[var(--why-muted)]">続きから、いつでも戻れます。</p>
+          <button type="button" onClick={onExit} className="mt-4 min-h-12 text-[13px] text-[var(--why-muted)]">
+            閉じる
+          </button>
+        </div>
+      </WhyShell>
     );
   }
 
