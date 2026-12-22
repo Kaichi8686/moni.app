@@ -348,6 +348,20 @@ export default function WorkspaceOverview() {
           <div className="mb-4">
             <ProjectBriefSection />
           </div>
+          <Link
+            href={`/projects/${projectId}/goals`}
+            className="mb-4 flex w-full flex-col gap-1 rounded-2xl border border-orange-100 bg-orange-50/70 px-4 py-3 text-left"
+          >
+            <span className="text-[13px] font-bold text-orange-900">
+              {tx("大きな目標から、仲間と進める", "Move toward a big goal with others")}
+            </span>
+            <span className="text-[12px] leading-relaxed text-orange-900/80">
+              {tx(
+                "賛同した仲間で細かな目標を決め、グループに分かれて課題を作ります。",
+                "Agree on the goal, set smaller goals, split into groups, and write challenges.",
+              )}
+            </span>
+          </Link>
           {problemMotivation ? (
             <button
               type="button"
