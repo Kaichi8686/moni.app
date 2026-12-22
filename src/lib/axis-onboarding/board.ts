@@ -102,6 +102,33 @@ export function scenesFilledCount(state: AxisOnboardingState): number {
   return [scene1Filled(state), scene2Filled(state), scene3Filled(state)].filter(Boolean).length;
 }
 
+/** 枠1〜4の回答数。重なった言葉が埋まると輪をくっきりさせる */
+export function openingFilledCount(state: AxisOnboardingState): number {
+  return [whoFilled(state), scene1Filled(state), scene2Filled(state), scene3Filled(state)].filter(
+    Boolean,
+  ).length;
+}
+
+export function axisRingBlurPx(state: AxisOnboardingState): number {
+  if (overlapFilled(state)) return 0;
+  const answered = openingFilledCount(state);
+  return [5, 3.6, 2.4, 1.2, 0.5][answered] ?? 5;
+}
+
+/** 枠2と枠3の貢献語が一致するか。タグIDだけを見る */
+export function scene12ContributionOverlap(state: AxisOnboardingState): boolean {
+  if (state.board.scene1.skipped) return false;
+  const id = state.board.scene2.contributionId;
+  return Boolean(id && state.board.scene1.wordIds.includes(id));
+}
+
+/** 枠3と枠4の変化語が一致するか。タグIDだけを見る */
+export function scene23ChangeOverlap(state: AxisOnboardingState): boolean {
+  const a = state.board.scene2.changeWordId;
+  const b = state.board.scene3.changeWordId;
+  return Boolean(a && b && a === b);
+}
+
 export function overlapUnlocked(state: AxisOnboardingState): boolean {
   return whoFilled(state) && scene1Filled(state) && scene2Filled(state) && scene3Filled(state);
 }

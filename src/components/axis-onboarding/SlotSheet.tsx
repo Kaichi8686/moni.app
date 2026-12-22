@@ -21,11 +21,22 @@ type Props = {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** 問い画面だけ、高めのシートと大きなセリフ問い */
+  tone?: "default" | "question";
 };
 
 /** 下から開く回答シート。マス②〜④でも再利用する前提 */
-export function SlotSheet({ open, position, title, onClose, children, footer }: Props) {
+export function SlotSheet({
+  open,
+  position,
+  title,
+  onClose,
+  children,
+  footer,
+  tone = "default",
+}: Props) {
   if (!open || typeof document === "undefined") return null;
+  const question = tone === "question";
   return createPortal(
     <div className="why-sheet-root fixed inset-0 z-[90] flex items-end justify-center" style={sheetVars}>
       <style>{`
@@ -50,9 +61,11 @@ export function SlotSheet({ open, position, title, onClose, children, footer }: 
       <div
         role="dialog"
         aria-modal="true"
-        className="relative z-10 flex max-h-[92dvh] w-full max-w-[520px] flex-col rounded-t-2xl bg-[var(--why-bg,#F8F8F5)] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[var(--why-text)]"
+        className={`relative z-10 flex w-full max-w-[520px] flex-col rounded-t-2xl bg-[var(--why-bg,#F8F8F5)] pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[var(--why-text)] ${
+          question ? "h-[90dvh]" : "max-h-[92dvh]"
+        }`}
       >
-        <div className="flex items-center justify-between px-5 pt-3">
+        <div className={`flex items-center justify-between px-5 ${question ? "pt-4" : "pt-3"}`}>
           <p className="text-[12px] text-[var(--why-muted)]">{position}</p>
           <button
             type="button"
@@ -63,11 +76,22 @@ export function SlotSheet({ open, position, title, onClose, children, footer }: 
           </button>
         </div>
         {title ? (
-          <h2 className="px-5 font-[family-name:var(--font-noto-serif-jp),serif] text-[20px] leading-snug text-[var(--why-text)]">
+          <h2
+            className={`font-[family-name:var(--font-noto-serif-jp),serif] font-medium leading-snug text-[var(--why-text)] ${
+              question ? "px-6 pt-4" : "px-5 text-[20px]"
+            }`}
+            style={
+              question
+                ? { fontSize: "clamp(26px, 6.5vw, 32px)", textWrap: "balance" }
+                : undefined
+            }
+          >
             {title}
           </h2>
         ) : null}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto px-5 ${question ? "py-6" : "py-3"}`}>
+          {children}
+        </div>
         {footer ? <div className="px-5 pt-2">{footer}</div> : null}
       </div>
     </div>,

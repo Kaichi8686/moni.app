@@ -354,8 +354,8 @@ export default function WorkspaceOverview() {
               onClick={() => setGoalDetailOpen(true)}
               className="mb-4 flex w-full flex-col gap-0.5 text-left active:scale-[0.98] active:brightness-[0.85]"
             >
-              <span className="text-[11px] text-[#6E5E55]">{tx("社会に与えたい影響", "The impact you want to have")}</span>
-              <span className="text-[14px] font-medium leading-relaxed text-[#2A1A12]">{problemMotivation}</span>
+              <span className="text-[11px] text-[#5F6368]">{tx("社会に与えたい影響", "The impact you want to have")}</span>
+              <span className="text-[14px] font-medium leading-relaxed text-[#202124]">{problemMotivation}</span>
             </button>
           ) : null}
 
@@ -381,30 +381,30 @@ export default function WorkspaceOverview() {
 
           {currentStep ? (
             <div className="mt-6">
-              <p className="text-[12px] font-bold text-[#9E3A18]">
+              <p className="text-[12px] font-bold text-[#E65100]">
                 {tx(
                   `いまのステップ ・ この区間の${currentStep.positionInSegment}つ目`,
                   `Current step · #${currentStep.positionInSegment} in this section`,
                 )}
               </p>
-              <h3 className="mt-0.5 text-[26px] font-black leading-tight tracking-[0.01em] text-[#2A1A12]">
+              <h3 className="mt-0.5 text-[26px] font-black leading-tight tracking-[0.01em] text-[#202124]">
                 {currentStep.title}
               </h3>
               {currentStep.issueTotal > 0 ? (
                 <div className="mt-3 flex items-center gap-2.5">
                   <span
-                    className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[#F1E6DD]"
+                    className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[#FFE7C2]"
                     role="progressbar"
                     aria-valuemin={0}
                     aria-valuemax={currentStep.issueTotal}
                     aria-valuenow={currentStep.issueDone}
                   >
                     <span
-                      className="rounded-full bg-[#C24A22] transition-[width] duration-500"
+                      className="rounded-full bg-[#FF9600] transition-[width] duration-500"
                       style={{ width: `${(currentStep.issueDone / currentStep.issueTotal) * 100}%` }}
                     />
                   </span>
-                  <span className="text-[12px] text-[#6E5E55]">
+                  <span className="text-[12px] text-[#5F6368]">
                     {tx(
                       `ミッション ${currentStep.issueDone}/${currentStep.issueTotal} おわった`,
                       `${currentStep.issueDone}/${currentStep.issueTotal} tasks done`,
@@ -420,7 +420,7 @@ export default function WorkspaceOverview() {
                       setAchieveError("");
                       setAchievePhaseId(currentStep.id);
                     }}
-                    className="inline-flex min-h-11 items-center rounded-full bg-[#C24A22] px-4 text-[13px] font-bold text-white active:scale-[0.98] active:brightness-[0.85]"
+                    className="inline-flex min-h-11 items-center rounded-full bg-[#FF9600] px-4 text-[13px] font-bold text-white active:scale-[0.98] active:brightness-[0.85]"
                   >
                     {tx("このステップを達成する", "Mark step achieved")}
                   </button>
@@ -439,7 +439,7 @@ export default function WorkspaceOverview() {
                     <button
                       type="button"
                       onClick={() => setWaypointCreateOpen(true)}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#E8D6C8] bg-white px-4 text-[13px] font-medium text-[#9E3A18] active:scale-[0.98] active:brightness-[0.85]"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#E8EAED] bg-white px-4 text-[13px] font-medium text-[#E65100] active:scale-[0.98] active:brightness-[0.85]"
                     >
                       <Flag className="h-4 w-4" aria-hidden />
                       {tx("中間地点を決める", "Set a waypoint")}

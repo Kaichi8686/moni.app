@@ -39,54 +39,56 @@ export const CHANGE_OPTIONS: Array<AxisOption & { tag: string }> = CHANGE_WORDS.
   tags: [w.id],
 }));
 
-/** 許せなかったこと ↔ 変化語 1対1 */
-export const FORGIVE_OPTIONS: Array<AxisOption & { tag: string; changeWordId: string }> = [
+/** 許せなかったこと ↔ 変化語 1対1。タグIDは変えない */
+export const FORGIVE_OPTIONS: Array<
+  AxisOption & { tag: string; changeWordId: string; after?: string }
+> = [
   {
     id: "fg_respect",
-    label: "誰かが軽く扱われていた",
+    label: "人が軽く扱われているのを見ると、耐えられない",
     tag: "respect",
     changeWordId: "respect",
-    scene: "本当は、尊重されてほしかった",
+    after: "本当は、大切にされてほしい",
     tags: ["respect"],
   },
   {
     id: "fg_rewarded",
-    label: "努力が報われていなかった",
+    label: "頑張っている人が報われないのが、悔しい",
     tag: "rewarded",
     changeWordId: "rewarded",
-    scene: "本当は、報われてほしかった",
+    after: "本当は、報われてほしい",
     tags: ["rewarded"],
   },
   {
     id: "fg_opportunity",
-    label: "情報や機会が届いていなかった",
+    label: "知っていれば救われた人がいるのが、歯がゆい",
     tag: "opportunity",
     changeWordId: "opportunity",
-    scene: "本当は、機会が届いてほしかった",
+    after: "本当は、必要な情報が届いてほしい",
     tags: ["opportunity"],
   },
   {
     id: "fg_time",
-    label: "無駄な手間で時間が奪われていた",
+    label: "意味のない手間で時間が消えるのが、許せない",
     tag: "time_back",
     changeWordId: "time_back",
-    scene: "本当は、時間が戻ってほしかった",
+    after: "本当は、時間が戻ってほしい",
     tags: ["time_back"],
   },
   {
     id: "fg_bond",
-    label: "孤立している人がいた",
+    label: "一人で抱え込んでいる人を見ると、放っておけない",
     tag: "bond",
     changeWordId: "bond",
-    scene: "本当は、つながってほしかった",
+    after: "本当は、つながってほしい",
     tags: ["bond"],
   },
   {
     id: "fg_protected",
-    label: "弱い立場の人が損をしていた",
+    label: "弱い立場の人が損をするのが、納得できない",
     tag: "protected",
     changeWordId: "protected",
-    scene: "本当は、守られてほしかった",
+    after: "本当は、守られてほしい",
     tags: ["protected"],
   },
   {
@@ -94,17 +96,32 @@ export const FORGIVE_OPTIONS: Array<AxisOption & { tag: string; changeWordId: st
     label: "思い出せない",
     tag: "",
     changeWordId: "",
-    scene: "きっかけを変えて、もう一度試せます",
   },
 ];
 
+const SCENE1_LABELS: Record<string, string> = {
+  teach: "つい、人に教えてしまう",
+  make: "気づくと、何か作り始めている",
+  connect: "人と人を、つなぎたくなる",
+  arrange: "散らかっていると、整えたくなる",
+  research: "気になると、とことん調べてしまう",
+  listen: "人の話を、最後まで聞いてしまう",
+  convey: "思ったことを、伝えたくなる",
+  draw: "頭の中を、絵や図にしてしまう",
+};
+
+/** 枠2の表示ラベル。id と tag は貢献語のまま */
 export const SCENE1_OPTIONS: Array<AxisOption & { tag: string }> = [
-  ...CONTRIBUTION_OPTIONS,
+  ...CONTRIBUTION_OPTIONS.map((o) => ({
+    id: o.id,
+    label: SCENE1_LABELS[o.id] ?? o.label,
+    tag: o.tag,
+    tags: o.tags,
+  })),
   {
     id: STORY_CANT_REMEMBER_ID,
     label: "思い出せない",
     tag: "",
-    scene: "きっかけを変えて、もう一度試せます",
   },
 ];
 
