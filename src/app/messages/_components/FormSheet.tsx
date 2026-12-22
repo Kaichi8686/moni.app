@@ -96,7 +96,7 @@ export function Chips({ options, selected, onToggle }: ChipsProps) {
             aria-pressed={on}
             onClick={() => onToggle(o.value)}
             className={`h-10 max-w-full truncate rounded-full px-4 text-sm font-medium ${
-              on ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-700"
+              on ? "bg-[#FF9600] text-zinc-950" : "bg-zinc-100 text-zinc-700"
             }`}
           >
             {o.label}
