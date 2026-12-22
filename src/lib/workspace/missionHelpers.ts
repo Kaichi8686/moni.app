@@ -1,7 +1,8 @@
 import { isIssueAssignedTo } from "@/lib/workspace/issueAssignees";
 import { daysUntilDue, isIssueSubmitted } from "@/lib/workspace/issueWork";
 import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
-import type { BuiltinTaskGenre, Issue, TaskGenre } from "@/lib/workspace/types";
+import type { BuiltinTaskGenre, Issue, TaskGenre, Project } from "@/lib/workspace/types";
+import { hasMeaningfulTargetDate } from "@/lib/workspace/issueDueSchedule";
 
 /** ミッション名からビルトインジャンルを推測するキーワード（先に当たったものを採用） */
 const GENRE_KEYWORDS: Array<{ genre: BuiltinTaskGenre; words: string[] }> = [
@@ -146,4 +147,17 @@ export function missionStreakDays(issues: Issue[], now = new Date()): number {
     cursor.setDate(cursor.getDate() - 1);
   }
   return streak;
+}
+
+/**
+ * 完成予定日（YYYY-MM-DD）。決めていなければ null。
+ * 未設定のプロジェクトは targetDate に作成日時がそのまま入るので（mapRows）、それは未設定とみなす。
+ */
+export function projectGoalDateKey(
+  project: Pick<Project, "startDate" | "targetDate" | "createdAt"> | null | undefined,
+): string | null {
+  if (!project?.targetDate || project.targetDate === project.createdAt) return null;
+  if (!hasMeaningfulTargetDate(project.targetDate, project.startDate)) return null;
+  const key = project.targetDate.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) ? key : null;
 }
