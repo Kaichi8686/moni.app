@@ -71,7 +71,7 @@ export function WhyRebuildPanel() {
               saveAxisState(next, ownerId);
               setConfirming(false);
               setReady(false);
-              setMessage("以前の一文を履歴に残し、マス①からやり直せます。");
+              setMessage("以前の一文を履歴に残し、根っこからやり直せます。");
             }}
           >
             作り直す

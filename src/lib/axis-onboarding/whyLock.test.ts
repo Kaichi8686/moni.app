@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { emptyAxisState, archiveAndResetWhy, axisLineOf, confirmRoot, confirmWhy, saveWhyDraft, tryUpdateConfirmedWhy } from "@/lib/axis-onboarding/storage";
+import { emptyAxisState, archiveAndResetWhy, axisLineOf, confirmRoot, confirmWhy, finishRoot, hasIncompleteAxis, saveWhyDraft, settleRootOnly, tryUpdateConfirmedWhy } from "@/lib/axis-onboarding/storage";
 import { draftBlanksReady, draftFieldOk } from "@/lib/axis-onboarding/board";
 import { canRebuildWhy, rejectConfirmedWhyMutation, whyHash } from "@/lib/axis-onboarding/whyLock";
 
@@ -82,5 +82,37 @@ describe("why lock", () => {
     assert.equal(state.whyArchive[0]?.text, "家族のそばで、誰かの一日を支える");
     assert.equal(state.root.items.length, 0);
     assert.equal(state.masu[1].stepId, "place");
+    assert.equal(state.phase, "in_progress");
+  });
+
+  it("finishes the axis when the root sentence is sealed", () => {
+    let state = emptyAxisState();
+    state = confirmRoot(state, { text: "家族のそばで、誰かの一日を支える", nickname: "みどり" });
+    assert.equal(hasIncompleteAxis(settleRootOnly(state)), true);
+    state = finishRoot(state, "家族");
+    assert.equal(state.phase, "complete");
+    assert.equal(state.currentMasu, 1);
+    assert.equal(state.masu[1].status, "cleared");
+    assert.equal(state.masu[2].status, "locked");
+    assert.equal(hasIncompleteAxis(state), false);
+  });
+
+  it("keeps a confirmed root on the sealed screen instead of later steps", () => {
+    let state = emptyAxisState();
+    state = confirmRoot(state, { text: "家族のそばで、誰かの一日を支える", nickname: "みどり" });
+    state = {
+      ...state,
+      currentMasu: 2,
+      masu: {
+        ...state.masu,
+        1: { ...state.masu[1], status: "cleared", stepId: "sealed" },
+        2: { ...state.masu[2], status: "in_progress", stepId: "target" },
+      },
+    };
+    const settled = settleRootOnly(state);
+    assert.equal(settled.currentMasu, 1);
+    assert.equal(settled.masu[1].stepId, "sealed");
+    assert.equal(settled.phase, "complete");
+    assert.equal(hasIncompleteAxis(settled), false);
   });
 });
