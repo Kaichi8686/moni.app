@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { differenceInMinutes, format } from "date-fns";
+import { differenceInMinutes, format, isSameDay, isSameMinute } from "date-fns";
+import { FileText, Trophy } from "lucide-react";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
 import { ReadReceipt } from "@/components/messages/ReadReceipt";
 import { useLongPress } from "@/hooks/useLongPress";
@@ -11,6 +12,7 @@ import { ReactionPicker } from "@/app/messages/_components/ReactionPicker";
 import { CollabRequestCard } from "@/app/messages/_components/CollabRequestCard";
 import { TaskCreateCard } from "@/app/messages/_components/TaskCreateCard";
 import { VoiceMessagePlayer } from "@/app/messages/_components/VoiceMessagePlayer";
+import { messageSummary } from "@/lib/messages/messageSummary";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { CollabRequestMetadata, Message, TaskCardMetadata, VoiceMetadata } from "@/lib/types/messages";
 
@@ -19,6 +21,9 @@ type Reader = { id: string; displayName: string; avatarUrl?: string | null };
 type Props = {
   message: Message;
   prevMessage?: Message;
+  nextMessage?: Message;
+  /** グループでは送信者名と既読人数を出す */
+  isGroup?: boolean;
   currentUserId: string | null;
   readBy?: Reader[];
   onReply: () => void;
@@ -29,6 +34,17 @@ type Props = {
   onTranslate?: () => void;
   onCollabRespond?: (status: "accepted" | "declined") => void;
 };
+
+/** 同じ人が5分以内に続けて送ったものは、ひとかたまりに見せる */
+function isSameRun(a: Message | undefined, b: Message | undefined): boolean {
+  if (!a || !b || a.senderId !== b.senderId) return false;
+  const at = new Date(a.createdAt);
+  const bt = new Date(b.createdAt);
+  return isSameDay(at, bt) && Math.abs(differenceInMinutes(bt, at)) <= 5;
+}
+
+/** 自前の枠を持つ中身。吹き出しの色と余白を付けない */
+const UNFRAMED = new Set<Message["contentType"]>(["image", "collab_request", "task_card"]);
 
 function ReactionDisplay({
   reactions,
@@ -43,13 +59,13 @@ function ReactionDisplay({
   }, {});
 
   return (
-    <div className="mt-0.5 flex flex-wrap gap-1">
+    <div className="relative z-[1] -mt-2 flex flex-wrap gap-1 px-2">
       {Object.entries(grouped).map(([emoji, count]) => (
         <button
           key={emoji}
           type="button"
           onClick={() => onToggle(emoji)}
-          className="rounded-full border border-zinc-100 bg-white px-1.5 py-0.5 text-xs shadow-sm"
+          className="rounded-full border-2 border-white bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600"
         >
           {emoji} {count > 1 ? count : ""}
         </button>
@@ -61,6 +77,8 @@ function ReactionDisplay({
 export function MessageBubble({
   message,
   prevMessage,
+  nextMessage,
+  isGroup = false,
   currentUserId,
   readBy = [],
   onReply,
@@ -71,16 +89,18 @@ export function MessageBubble({
   onTranslate,
   onCollabRespond,
 }: Props) {
-  const { tx } = useI18n();
+  const { locale, tx } = useI18n();
   const isMine = message.senderId === currentUserId;
   const [showActions, setShowActions] = useState(false);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
 
-  const showAvatar =
-    !isMine &&
-    (!prevMessage ||
-      prevMessage.senderId !== message.senderId ||
-      differenceInMinutes(new Date(message.createdAt), new Date(prevMessage.createdAt)) > 5);
+  const startsRun = !isSameRun(prevMessage, message);
+  const endsRun = !isSameRun(message, nextMessage);
+  // 同じ分に続いたメッセージは最後の1つにだけ時刻を出す
+  const showMeta =
+    endsRun ||
+    !nextMessage ||
+    !isSameMinute(new Date(message.createdAt), new Date(nextMessage.createdAt));
 
   const longPress = useLongPress(() => {
     setShowActions(true);
@@ -89,105 +109,131 @@ export function MessageBubble({
 
   const swipe = useSwipeReply(onReply);
 
-  if (message.isDeleted) {
-    return (
-      <div className={`flex ${isMine ? "justify-end" : "justify-start"}`}>
-        <span className="rounded-2xl bg-zinc-100 px-3 py-2 text-xs italic text-zinc-400">{tx("メッセージを取り消しました", "Message unsent")}</span>
-      </div>
-    );
-  }
-
   const voiceMeta = message.metadata as unknown as VoiceMetadata;
+  const framed = message.isDeleted || !UNFRAMED.has(message.contentType);
+  const corners = isMine
+    ? `${startsRun ? "" : "rounded-tr-[6px]"} ${endsRun ? "" : "rounded-br-[6px]"}`
+    : `${startsRun ? "" : "rounded-tl-[6px]"} ${endsRun ? "" : "rounded-bl-[6px]"}`;
+  const tone = message.isDeleted
+    ? "border border-zinc-200 text-zinc-400"
+    : isMine
+      ? "bg-violet-600 text-white"
+      : "bg-zinc-100 text-zinc-900";
+  const pressHandlers = message.isDeleted ? {} : longPress;
+  const swipeHandlers = message.isDeleted ? {} : swipe;
 
   return (
-    <div className={`flex items-end gap-2 ${isMine ? "flex-row-reverse" : "flex-row"}`} {...swipe}>
+    <div
+      className={`flex items-end gap-2 ${startsRun || message.replyTo ? "mt-3" : "mt-0.5"} ${isMine ? "flex-row-reverse" : "flex-row"}`}
+      {...swipeHandlers}
+    >
       {!isMine ? (
-        <div className="h-7 w-7 shrink-0">
-          {showAvatar ? (
+        <div className="h-8 w-8 shrink-0">
+          {endsRun ? (
             <MemberAvatarBubble
               userId={message.sender.id}
               name={message.sender.displayName}
               avatarUrl={message.sender.avatarUrl}
               size="sm"
-              className="!h-7 !w-7 !text-xs"
+              className="!h-8 !w-8 !text-xs !shadow-none !ring-0"
             />
           ) : null}
         </div>
       ) : null}
 
-      <div className={`flex max-w-[75%] flex-col ${isMine ? "items-end" : "items-start"}`}>
-        {showAvatar && !isMine ? (
-          <span className="mb-1 pl-1 text-xs text-zinc-500">{message.sender.displayName}</span>
+      <div className={`flex min-w-0 flex-1 flex-col ${isMine ? "items-end" : "items-start"}`}>
+        {isGroup && startsRun && !isMine ? (
+          <span className="mb-1 max-w-full truncate pl-3 text-xs text-zinc-500">{message.sender.displayName}</span>
         ) : null}
 
-        {message.replyTo ? (
+        {message.replyTo && !message.isDeleted ? (
           <div
-            className={`mb-1 max-w-full truncate rounded-xl px-3 py-1.5 text-xs ${
-              isMine ? "bg-violet-100 text-violet-700" : "bg-zinc-200 text-zinc-600"
-            }`}
+            className={`mb-1 max-w-[75%] text-xs text-zinc-500 ${
+              isMine ? "border-r-2 pr-2.5 text-right" : "ml-1 border-l-2 pl-2.5"
+            } border-zinc-300`}
           >
-            <p className="font-medium">{message.replyTo.sender?.displayName}</p>
-            <p className="truncate">{message.replyTo.content}</p>
+            <p className="truncate font-medium">{message.replyTo.sender?.displayName}</p>
+            <p className="truncate">{messageSummary(message.replyTo, locale)}</p>
           </div>
         ) : null}
 
-        <div
-          {...longPress}
-          className={`relative cursor-pointer select-none rounded-2xl px-4 py-2.5 ${
-            isMine
-              ? "rounded-br-md bg-violet-600 text-white"
-              : "rounded-bl-md border border-zinc-100 bg-white text-zinc-900 shadow-sm"
-          }`}
-        >
-          {message.contentType === "text" ? (
-            <p className="whitespace-pre-wrap break-words text-sm">{message.content}</p>
-          ) : null}
-          {message.contentType === "image" && typeof message.metadata.url === "string" ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={message.metadata.url} alt="" className="max-w-full rounded-xl" />
-          ) : null}
-          {message.contentType === "voice" && typeof voiceMeta.url === "string" ? (
-            <VoiceMessagePlayer
-              url={voiceMeta.url}
-              duration={voiceMeta.duration_seconds ?? 0}
-              waveform={voiceMeta.waveform ?? []}
-              isMine={isMine}
-            />
-          ) : null}
-          {message.contentType === "file" && typeof message.metadata.url === "string" ? (
-            <a
-              href={message.metadata.url as string}
-              target="_blank"
-              rel="noreferrer"
-              className={`text-sm underline ${isMine ? "text-violet-100" : "text-violet-600"}`}
+        <div className={`flex max-w-full items-end gap-1.5 ${isMine ? "flex-row-reverse" : "flex-row"}`}>
+          <div
+            {...pressHandlers}
+            className={`min-w-0 max-w-[17rem] select-none overflow-hidden rounded-[20px] sm:max-w-[21rem] ${corners} ${
+              framed ? `px-3.5 py-2 ${tone}` : ""
+            }`}
+          >
+            {message.isDeleted ? (
+              <p className="text-sm">{tx("メッセージを取り消しました", "Message unsent")}</p>
+            ) : (
+              <>
+                {message.contentType === "text" ? (
+                  <p className="whitespace-pre-wrap text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{message.content}</p>
+                ) : null}
+                {message.contentType === "image" && typeof message.metadata.url === "string" ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={message.metadata.url} alt={tx("写真", "Photo")} className="block max-h-80 max-w-full object-cover" />
+                ) : null}
+                {message.contentType === "voice" && typeof voiceMeta.url === "string" ? (
+                  <VoiceMessagePlayer
+                    url={voiceMeta.url}
+                    duration={voiceMeta.duration_seconds ?? 0}
+                    waveform={voiceMeta.waveform ?? []}
+                    isMine={isMine}
+                  />
+                ) : null}
+                {message.contentType === "file" && typeof message.metadata.url === "string" ? (
+                  <a
+                    href={message.metadata.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 py-0.5 text-[15px]"
+                  >
+                    <FileText className="h-5 w-5 shrink-0" aria-hidden />
+                    <span className="min-w-0 truncate">
+                      {(message.metadata.filename as string) || tx("ファイル", "File")}
+                    </span>
+                  </a>
+                ) : null}
+                {message.contentType === "collab_request" ? (
+                  <CollabRequestCard
+                    metadata={message.metadata as unknown as CollabRequestMetadata}
+                    isMine={isMine}
+                    onRespond={onCollabRespond}
+                  />
+                ) : null}
+                {message.contentType === "task_card" ? (
+                  <TaskCreateCard metadata={message.metadata as unknown as TaskCardMetadata} isMine={isMine} />
+                ) : null}
+                {message.contentType === "milestone_share" ? (
+                  <p className="flex items-center gap-2 text-[15px]">
+                    <Trophy className="h-5 w-5 shrink-0" aria-hidden />
+                    {(message.metadata.title as string) || tx("実績をシェア", "Share a milestone")}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
+
+          {showMeta || message.isEdited ? (
+            <div
+              className={`flex shrink-0 flex-col pb-0.5 text-[11px] leading-[1.3] tabular-nums text-zinc-400 ${
+                isMine ? "items-end" : "items-start"
+              }`}
             >
-              📎 {(message.metadata.filename as string) || tx("ファイル", "File")}
-            </a>
-          ) : null}
-          {message.contentType === "collab_request" ? (
-            <CollabRequestCard
-              metadata={message.metadata as unknown as CollabRequestMetadata}
-              isMine={isMine}
-              onRespond={onCollabRespond}
-            />
-          ) : null}
-          {message.contentType === "task_card" ? (
-            <TaskCreateCard metadata={message.metadata as unknown as TaskCardMetadata} isMine={isMine} />
-          ) : null}
-          {message.contentType === "milestone_share" ? (
-            <p className="text-sm">🏆 {(message.metadata.title as string) || tx("実績をシェア", "Share a milestone")}</p>
-          ) : null}
-          {message.isEdited ? (
-            <span className={`text-xs ${isMine ? "text-violet-200" : "text-zinc-400"}`}> {tx("編集済み", "Edited")}</span>
+              {message.isEdited && !message.isDeleted ? <span>{tx("編集済み", "Edited")}</span> : null}
+              {showMeta ? (
+                <>
+                  {isMine && !message.isDeleted ? <ReadReceipt readers={readBy} showCount={isGroup} /> : null}
+                  <span>{format(new Date(message.createdAt), "H:mm")}</span>
+                </>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
-        <div className={`mt-0.5 flex items-center gap-1 ${isMine ? "flex-row-reverse" : "flex-row"}`}>
-          <span className="text-xs text-zinc-400">{format(new Date(message.createdAt), "HH:mm")}</span>
-          {isMine ? <ReadReceipt readers={readBy} /> : null}
-        </div>
-
-        {message.reactions.length > 0 ? (
+        {message.reactions.length > 0 && !message.isDeleted ? (
           <ReactionDisplay reactions={message.reactions} onToggle={onReact} />
         ) : null}
       </div>

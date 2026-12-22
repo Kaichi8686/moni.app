@@ -3,7 +3,7 @@
 import { Suspense, useEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { AppBottomNav } from "@/components/AppBottomNav";
-import { InboxList } from "@/app/messages/_components/InboxList";
+import { InboxHeader, InboxList } from "@/app/messages/_components/InboxList";
 import { InboxListSkeleton } from "@/components/ui/Skeleton";
 
 const CONVERSATION_PATH_RE =
@@ -58,8 +58,9 @@ export function MessagesShell({ children }: { children: ReactNode }) {
         <Suspense
           fallback={
             <div className="min-h-[100dvh] bg-[#ffffff] pb-bottom-nav">
-              <div className="border-b border-zinc-100 px-4 py-2">
-                <div className="h-10 animate-pulse rounded-xl bg-zinc-100" />
+              <InboxHeader />
+              <div className="px-4 pb-2">
+                <div className="h-10 rounded-[10px] bg-zinc-100" />
               </div>
               <InboxListSkeleton />
             </div>

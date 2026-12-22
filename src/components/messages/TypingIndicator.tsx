@@ -11,10 +11,7 @@ export function TypingIndicator({ conversationId, currentUserId }: Props) {
   const [typingUsers, setTypingUsers] = useState<TypingPresence[]>([]);
 
   useEffect(() => {
-    if (!conversationId) {
-      setTypingUsers([]);
-      return;
-    }
+    if (!conversationId) return;
     return subscribeTypingUsers((users) => {
       // 自分自身の入力中は表示しない（相手の名前だけ）
       const others = users.filter(
@@ -35,17 +32,17 @@ export function TypingIndicator({ conversationId, currentUserId }: Props) {
       : tx(`${typingUsers.length}人が入力中...`, `${typingUsers.length} people are typing…`);
 
   return (
-    <div className="flex items-center gap-2 px-1 py-1" role="status" aria-live="polite">
-      <div className="flex gap-1" aria-hidden>
+    <div className="mt-3 flex items-center gap-2 pl-10" role="status" aria-live="polite">
+      <div className="flex shrink-0 gap-1 rounded-full bg-zinc-100 px-3.5 py-3" aria-hidden>
         {[0, 1, 2].map((i) => (
           <div
             key={i}
-            className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400"
+            className="h-1.5 w-1.5 rounded-full bg-zinc-400 motion-safe:animate-bounce"
             style={{ animationDelay: `${i * 150}ms` }}
           />
         ))}
       </div>
-      <span className="text-xs text-gray-400">{label}</span>
+      <span className="truncate text-xs text-zinc-400">{label}</span>
     </div>
   );
 }

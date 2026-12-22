@@ -1,7 +1,6 @@
 "use client";
 
 import { FollowingChatEntry } from "@/app/messages/_components/FollowingChatEntry";
-import { StackedFollowAvatars } from "@/components/messages/StackedFollowAvatars";
 
 const DEMO_USERS = [
   {
@@ -31,17 +30,7 @@ export default function FollowingChatDevPage() {
         <h1 className="border-b px-4 py-3 text-sm font-semibold text-zinc-500">
           Following chat entry QA
         </h1>
-        <div className="flex items-center gap-4 border-b px-4 py-4">
-          <StackedFollowAvatars
-            users={DEMO_USERS.map((u) => ({
-              id: u.id,
-              displayName: u.displayName,
-              avatarUrl: u.avatarUrl,
-            }))}
-          />
-          <p className="text-sm text-zinc-600">Stacked avatars (2 most recent)</p>
-        </div>
-        <FollowingChatEntry recentFollowing={DEMO_USERS} onOpen={() => undefined} />
+        <FollowingChatEntry users={DEMO_USERS} onSelect={() => undefined} />
       </div>
     </main>
   );

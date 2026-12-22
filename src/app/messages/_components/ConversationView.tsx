@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { isSameDay } from "date-fns";
+import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
 import { ConversationHeader } from "@/app/messages/_components/ConversationHeader";
 import { DmSharedSpacePanel } from "@/app/messages/_components/DmSharedSpacePanel";
 import { MessageBubble } from "@/app/messages/_components/MessageBubble";
@@ -22,6 +24,7 @@ import {
   toggleReaction,
   updateMessageMetadata,
 } from "@/lib/messages/api";
+import { formatDayDivider } from "@/lib/messages/formatTime";
 import { profileToSender } from "@/lib/messages/mappers";
 import { ensureRealtimeAuth } from "@/lib/messages/ensureRealtimeAuth";
 import { clearMailProjectScope, isProjectId, writeMailProjectScope } from "@/lib/messages/mailScope";
@@ -30,12 +33,12 @@ import { closeProjectCluster, openProjectCluster } from "@/lib/navigation/projec
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { ConversationSkeleton } from "@/components/ui/Skeleton";
-import type { Message } from "@/lib/types/messages";
+import type { Message, MessageSender } from "@/lib/types/messages";
 
 type Props = { conversationId: string };
 
 export function ConversationView({ conversationId }: Props) {
-  const { tx } = useI18n();
+  const { locale, tx } = useI18n();
   const searchParams = useSearchParams();
   const projectParam = searchParams.get("project");
 
@@ -59,6 +62,9 @@ export function ConversationView({ conversationId }: Props) {
     subtitle?: string;
     type?: string;
     id?: string;
+    otherUser?: MessageSender;
+    iconEmoji?: string | null;
+    thumbnailUrl?: string | null;
     chrome?: "messages" | "login" | "chat";
   } | null>(null);
   const [readMap, setReadMap] = useState<Map<string, string>>(new Map());
@@ -76,6 +82,19 @@ export function ConversationView({ conversationId }: Props) {
       if (el) el.scrollTop = el.scrollHeight;
     });
   }, []);
+
+  // 入力欄やメニューで表示域が縮んでも、最下部を見ていたなら最新を見せ続ける
+  const atBottomRef = useRef(true);
+  const threadReady = Boolean(header && userId);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!threadReady || !el) return;
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [threadReady]);
 
   const lastMessageIdRef = useRef<string | null>(null);
 
@@ -129,7 +148,7 @@ export function ConversationView({ conversationId }: Props) {
           id: conversationId,
         });
       } else {
-        setHeader({ title: head.title, subtitle: head.subtitle, type: head.type, id: head.id });
+        setHeader(head);
         if (head.type === "direct") {
           markDirectConversationOpened(conversationId);
         }
@@ -334,7 +353,7 @@ export function ConversationView({ conversationId }: Props) {
     .join("\n");
 
   if (!header) {
-    return <ConversationSkeleton />;
+    return <ConversationSkeleton className="!bg-white" />;
   }
 
   const headerTitle =
@@ -365,6 +384,15 @@ export function ConversationView({ conversationId }: Props) {
       <ConversationHeader
         title={headerTitle}
         subtitle={header.subtitle}
+        avatar={
+          <ConversationAvatar
+            type={header.type}
+            user={header.otherUser}
+            thumbnailUrl={header.thumbnailUrl}
+            iconEmoji={header.iconEmoji}
+            size="sm"
+          />
+        }
         onTitleClick={
           header.type === "group" || header.type === "project"
             ? () => setShowGroupInfo(true)
@@ -382,12 +410,44 @@ export function ConversationView({ conversationId }: Props) {
 
       <PinnedMessages messages={pinnedMessages} onJump={jumpToMessage} />
 
-      <div ref={scrollRef} className="flex-1 space-y-1 overflow-y-auto px-4 py-4">
-        {messages.map((message, i) => (
-          <div key={message.id} id={`msg-${message.id}`}>
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+        }}
+        className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-3 pt-2">
+        {messages.length === 0 ? (
+          <div className="m-auto flex flex-col items-center px-6 py-10 text-center">
+            <ConversationAvatar
+              type={header.type}
+              user={header.otherUser}
+              thumbnailUrl={header.thumbnailUrl}
+              iconEmoji={header.iconEmoji}
+              size="lg"
+            />
+            <p className="mt-4 text-lg font-semibold text-zinc-900">{headerTitle}</p>
+            <p className="mt-1 text-sm text-zinc-500">
+              {tx("最初のメッセージを送ってみましょう", "Send the first message")}
+            </p>
+          </div>
+        ) : null}
+        {messages.map((message, i) => {
+          const prev = messages[i - 1];
+          const newDay = !prev || !isSameDay(new Date(prev.createdAt), new Date(message.createdAt));
+          return (
+          <Fragment key={message.id}>
+          {newDay ? (
+            <p className="pb-2 pt-5 text-center text-xs font-medium text-zinc-400">
+              {formatDayDivider(message.createdAt, locale)}
+            </p>
+          ) : null}
+          <div id={`msg-${message.id}`}>
             <MessageBubble
               message={message}
-              prevMessage={messages[i - 1]}
+              prevMessage={prev}
+              nextMessage={messages[i + 1]}
+              isGroup={header.type !== "direct"}
               currentUserId={userId}
               readBy={getReadBy(message)}
               onReply={() => setReplyTo(message)}
@@ -399,7 +459,9 @@ export function ConversationView({ conversationId }: Props) {
               onCollabRespond={(status) => void handleCollabRespond(message, status)}
             />
           </div>
-        ))}
+          </Fragment>
+          );
+        })}
         <TypingIndicator conversationId={conversationId} currentUserId={userId} />
       </div>
 

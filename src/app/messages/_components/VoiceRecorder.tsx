@@ -75,15 +75,15 @@ export function VoiceRecordButton({ onStart, onStop }: Props) {
         e.preventDefault();
         stopRecording();
       }}
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all ${
-        isRecording ? "scale-125 bg-red-500 text-white" : "text-zinc-500"
+      className={`flex h-10 w-10 shrink-0 select-none items-center justify-center rounded-full transition-all ${
+        isRecording ? "scale-125 bg-red-500 text-white" : "text-zinc-900"
       }`}
       aria-label={tx("ボイスメッセージ", "Voice message")}
     >
       {isRecording ? (
         <span className="text-[10px] font-mono">{duration}s</span>
       ) : (
-        <Mic className="h-6 w-6" />
+        <Mic className="h-6 w-6" strokeWidth={1.75} />
       )}
     </button>
   );

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { InboxConversation, Message, MessageContentType } from "@/lib/types/messages";
+import type { InboxConversation, Message, MessageContentType, MessageSender } from "@/lib/types/messages";
 import { mapInboxRow, mapMessageRow, profileToSender } from "@/lib/messages/mappers";
 import { loadMutualFollowList } from "@/lib/profile/followActions";
 import { isFollowingUser } from "@/lib/profile/profileData";
@@ -928,11 +928,13 @@ export async function fetchConversationHeader(
   subtitle?: string;
   type: string;
   memberCount: number;
-  otherUserId?: string;
+  otherUser?: MessageSender;
+  iconEmoji?: string | null;
+  thumbnailUrl?: string | null;
 } | null> {
   const { data: conv } = await client
     .from("conversations")
-    .select("id, type, name, icon_emoji")
+    .select("id, type, name, icon_emoji, project_id")
     .eq("id", conversationId)
     .maybeSingle();
 
@@ -954,12 +956,19 @@ export async function fetchConversationHeader(
       .select("id, display_name, avatar_url")
       .eq("id", otherId)
       .maybeSingle();
-    const name = profile ? profileToSender(profile).displayName : "ユーザー";
-    return { id: conversationId, title: name, type: conv.type as string, memberCount: count, otherUserId: otherId };
+    const otherUser = profile ? profileToSender(profile) : { id: otherId, displayName: "ユーザー" };
+    return { id: conversationId, title: otherUser.displayName, type: conv.type as string, memberCount: count, otherUser };
   }
+
+  const projectId = conv.type === "project" ? (conv.project_id as string | null) : null;
+  const { data: project } = projectId
+    ? await client.from("projects").select("thumbnail_url").eq("id", projectId).maybeSingle()
+    : { data: null };
 
   return {
     id: conversationId,
+    iconEmoji: conv.icon_emoji as string | null,
+    thumbnailUrl: (project?.thumbnail_url as string | null | undefined)?.trim() || null,
     title: (conv.name as string | null)?.trim() || "グループ",
     subtitle: `${count}人`,
     type: conv.type as string,

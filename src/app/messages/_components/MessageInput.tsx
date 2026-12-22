@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   Calendar,
   CheckCircle,
+  ImageIcon,
   Paperclip,
-  PlusCircle,
-  Send,
+  Plus,
+  SendHorizontal,
   Sparkles,
   Trophy,
   UserPlus,
@@ -58,6 +59,16 @@ export function MessageInput({
   const [showAi, setShowAi] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const imageRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  // 入力した行数に合わせて欄を伸ばす（上限は CSS の max-height）
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -68,8 +79,8 @@ export function MessageInput({
   const insert = async (
     params: Parameters<typeof sendMessage>[1],
     opts?: { scheduled?: boolean },
-  ) => {
-    if (!supabase || sending) return;
+  ): Promise<boolean> => {
+    if (!supabase || sending) return false;
     setSending(true);
     clearTyping();
     const msg = await sendMessage(supabase, params);
@@ -81,12 +92,15 @@ export function MessageInput({
       onScheduled?.();
       onSendComplete();
     }
+    return Boolean(msg);
   };
 
   const handleSend = async (scheduledAt?: string) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    await insert(
+    if (!trimmed || sending) return;
+    // 送信した瞬間に欄を空ける。失敗したら書いた内容を戻す
+    if (!scheduledAt) setText("");
+    const sent = await insert(
       {
         conversationId,
         senderId,
@@ -96,7 +110,10 @@ export function MessageInput({
       },
       { scheduled: Boolean(scheduledAt) },
     );
-    if (!scheduledAt) setText("");
+    if (!scheduledAt && !sent) {
+      setText((current) => current || trimmed);
+      alert(tx("送信に失敗しました", "Failed to send"));
+    }
   };
 
   const sendVoice = async (blob: Blob, duration: number, waveform: number[]) => {
@@ -148,100 +165,128 @@ export function MessageInput({
     }
   };
 
+  const shareMilestone = () =>
+    void insert({
+      conversationId,
+      senderId,
+      contentType: "milestone_share",
+      metadata: {
+        title: tx("マイルストーン達成！", "Milestone achieved!"),
+        type: "badge",
+        milestone_id: "local",
+        achieved_at: new Date().toISOString(),
+      },
+      replyToId: replyTo?.id,
+    });
+
   const extras = [
-    { id: "file", icon: Paperclip, label: tx("ファイル", "File"), action: () => fileRef.current?.click() },
-    { id: "collab", icon: UserPlus, label: tx("コラボ依頼", "Collab request"), action: () => setShowCollab(true) },
-    { id: "task", icon: CheckCircle, label: tx("タスク作成", "Create task"), action: () => setShowTask(true) },
-    {
-      id: "milestone",
-      icon: Trophy,
-      label: tx("実績シェア", "Share milestone"),
-      action: () =>
-        void insert({
-          conversationId,
-          senderId,
-          contentType: "milestone_share",
-          metadata: {
-            title: tx("マイルストーン達成！", "Milestone achieved!"),
-            type: "badge",
-            milestone_id: "local",
-            achieved_at: new Date().toISOString(),
-          },
-          replyToId: replyTo?.id,
-        }),
-    },
-    { id: "schedule", icon: Calendar, label: tx("予定送信", "Schedule send"), action: () => setShowSchedule(true) },
-    { id: "ai", icon: Sparkles, label: tx("AI文章補助", "AI writing help"), action: () => setShowAi(true) },
+    { id: "file", icon: Paperclip, label: tx("ファイル", "File") },
+    { id: "collab", icon: UserPlus, label: tx("コラボ依頼", "Collab request") },
+    { id: "task", icon: CheckCircle, label: tx("タスク作成", "Create task") },
+    { id: "milestone", icon: Trophy, label: tx("実績シェア", "Share milestone") },
+    { id: "schedule", icon: Calendar, label: tx("予定送信", "Schedule send") },
+    { id: "ai", icon: Sparkles, label: tx("AI文章補助", "AI writing help") },
   ] as const;
 
+  const runExtra = (id: (typeof extras)[number]["id"]) => {
+    setShowExtras(false);
+    if (id === "file") fileRef.current?.click();
+    else if (id === "collab") setShowCollab(true);
+    else if (id === "task") setShowTask(true);
+    else if (id === "milestone") shareMilestone();
+    else if (id === "schedule") setShowSchedule(true);
+    else setShowAi(true);
+  };
+
+  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    e.target.value = "";
+    void onFilePicked(picked);
+  };
+
+  const iconButton =
+    "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-900 active:bg-zinc-100";
+
   return (
-    <div className="border-t border-zinc-100 bg-white px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*,*/*"
-        className="hidden"
-        onChange={(e) => {
-          const picked = e.target.files?.[0];
-          e.target.value = "";
-          void onFilePicked(picked);
-        }}
-      />
+    <div className="shrink-0 border-t border-zinc-100 bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+      <input ref={fileRef} type="file" accept="image/*,*/*" className="hidden" onChange={onPick} />
+      <input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
 
-      {showExtras ? (
-        <div className="mb-2 grid grid-cols-4 gap-2 px-1">
-          {extras.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                item.action();
-                setShowExtras(false);
-              }}
-              className="flex flex-col items-center gap-1"
-            >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-zinc-100">
-                <item.icon className="h-5 w-5 text-zinc-600" />
-              </div>
-              <span className="text-[10px] text-zinc-500">{item.label}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="flex items-end gap-2">
-        <button type="button" onClick={() => setShowExtras((v) => !v)} className="flex h-9 w-9 shrink-0 items-center justify-center" aria-label={tx("添付", "Attach")}>
-          <PlusCircle className={`h-7 w-7 transition-transform ${showExtras ? "rotate-45 text-violet-600" : "text-zinc-500"}`} />
+      <div className="flex items-end gap-0.5">
+        <button
+          type="button"
+          onClick={() => setShowExtras((v) => !v)}
+          className={iconButton}
+          aria-label={tx("その他の機能", "More")}
+          aria-expanded={showExtras}
+        >
+          <Plus className={`h-7 w-7 transition-transform ${showExtras ? "rotate-45" : ""}`} strokeWidth={1.75} />
         </button>
-        <div className="max-h-[120px] min-h-[40px] flex-1 overflow-y-auto rounded-2xl bg-zinc-100 px-4 py-2.5">
-          <textarea
-            value={text}
-            onChange={(e) => {
-              const next = e.target.value;
-              setText(next);
-              if (next.trim()) broadcastTyping(senderName);
-              else clearTyping();
-            }}
-            onBlur={() => clearTyping()}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void handleSend();
-              }
-            }}
-            placeholder={tx("メッセージを入力", "Type a message")}
-            className="w-full resize-none bg-transparent text-base outline-none sm:text-sm"
-            rows={1}
-          />
-        </div>
+        <button
+          type="button"
+          onClick={() => imageRef.current?.click()}
+          className={iconButton}
+          aria-label={tx("写真を送る", "Send a photo")}
+        >
+          <ImageIcon className="h-6 w-6" strokeWidth={1.75} />
+        </button>
+        <textarea
+          ref={textRef}
+          value={text}
+          onChange={(e) => {
+            const next = e.target.value;
+            setText(next);
+            if (next.trim()) broadcastTyping(senderName);
+            else clearTyping();
+          }}
+          onFocus={() => setShowExtras(false)}
+          onBlur={() => clearTyping()}
+          onKeyDown={(e) => {
+            // 変換確定の Enter では送らない。スマホの Enter は改行にする
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (window.matchMedia("(pointer: coarse)").matches) return;
+            e.preventDefault();
+            void handleSend();
+          }}
+          placeholder={tx("メッセージ", "Message")}
+          aria-label={tx("メッセージを入力", "Type a message")}
+          className="mx-1 block max-h-[136px] min-h-10 min-w-0 flex-1 resize-none overflow-y-auto rounded-[20px] bg-zinc-100 px-4 py-2 text-base leading-6 text-zinc-900 outline-none placeholder:text-zinc-400"
+          rows={1}
+        />
         {text.trim() ? (
-          <button type="button" onClick={() => void handleSend()} disabled={sending} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-600 disabled:opacity-50" aria-label={tx("送信", "Send")}>
-            <Send className="h-4 w-4 text-white" />
+          <button
+            type="button"
+            // フォーカスを奪わず、送信後もキーボードを開いたままにする
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => void handleSend()}
+            disabled={sending}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600 text-white active:bg-violet-700 disabled:opacity-50"
+            aria-label={tx("送信", "Send")}
+          >
+            <SendHorizontal className="h-5 w-5" />
           </button>
         ) : (
           <VoiceRecordButton onStop={(blob, duration, waveform) => void sendVoice(blob, duration, waveform)} />
         )}
       </div>
+
+      {showExtras ? (
+        <div className="grid grid-cols-4 gap-y-4 px-1 pb-3 pt-5">
+          {extras.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => runExtra(item.id)}
+              className="flex flex-col items-center gap-1.5 active:opacity-60"
+            >
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-zinc-100 text-zinc-900">
+                <item.icon className="h-6 w-6" strokeWidth={1.75} />
+              </span>
+              <span className="text-xs text-zinc-600">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {showCollab ? (
         <CollabRequestModal
