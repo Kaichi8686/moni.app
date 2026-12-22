@@ -1,6 +1,6 @@
 import { emptyBoard } from "@/lib/axis-onboarding/board";
 import { FORGIVE_OPTIONS } from "@/lib/axis-onboarding/boardData";
-import { emptyRoot, isRootScreen, normalizeRoot } from "@/lib/axis-onboarding/rootCanvas";
+import { emptyRoot, isRootScreen, normalizeRoot, rootAnswersStarted } from "@/lib/axis-onboarding/rootCanvas";
 import type {
   AxisMasuId,
   AxisOnboardingState,
@@ -47,7 +47,7 @@ export function emptyAxisState(): AxisOnboardingState {
     currentMasu: 1,
     clearingMasu: null,
     masu: {
-      1: emptyMasu("place", "available"),
+      1: emptyMasu("future", "available"),
       2: emptyMasu("target", "locked"),
       3: emptyMasu("candidates", "locked"),
       4: emptyMasu("process", "locked"),
@@ -262,7 +262,7 @@ export function settleRootOnly(state: AxisOnboardingState): AxisOnboardingState 
     };
   }
   const step = state.masu[1].stepId;
-  const rootStep = isRootScreen(step) && step !== "sealed" ? step : "place";
+  const rootStep = isRootScreen(step) && step !== "sealed" ? step : "future";
   return {
     ...state,
     currentMasu: 1,
@@ -322,8 +322,7 @@ export function loadBestAxisState(ownerId?: string | null): AxisOnboardingState 
       s.phase === "paused" ||
       s.beneficiaries.optionIds.length > 0 ||
       s.board.scene1.wordIds.length > 0 ||
-      s.root.items.length > 0 ||
-      s.root.draftText.trim().length > 0,
+      rootAnswersStarted(s.root),
   );
   return progressed ?? candidates[0] ?? emptyAxisState();
 }
@@ -557,7 +556,7 @@ export function archiveAndResetWhy(state: AxisOnboardingState): AxisOnboardingSt
     overviewSeen: true,
     masu: {
       ...state.masu,
-      1: { status: "available", stepId: "place", clearedAt: null, markLabel: null },
+      1: { status: "available", stepId: "future", clearedAt: null, markLabel: null },
       2: { ...state.masu[2], status: "locked" },
       3: { ...state.masu[3], status: "locked" },
       4: { ...state.masu[4], status: "locked" },
@@ -604,8 +603,7 @@ export function hasIncompleteAxis(state: AxisOnboardingState): boolean {
     state.currentMasu === 1 &&
     state.beneficiaries.optionIds.length === 0 &&
     !state.why &&
-    state.root.items.length === 0 &&
-    state.root.draftText.trim().length === 0
+    !rootAnswersStarted(state.root)
   ) {
     return false;
   }
@@ -616,8 +614,7 @@ export function hasIncompleteAxis(state: AxisOnboardingState): boolean {
     state.why?.status === "pending" ||
     state.beneficiaries.optionIds.length > 0 ||
     state.board.scene1.wordIds.length > 0 ||
-    state.root.items.length > 0 ||
-    state.root.draftText.trim().length > 0
+    rootAnswersStarted(state.root)
   );
 }
 

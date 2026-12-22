@@ -1,83 +1,44 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  discardUnkept,
-  emptyRoot,
-  glowAmount,
-  keepSelection,
-  normalizeRoot,
-  sentenceReady,
-} from "@/lib/axis-onboarding/rootCanvas";
-import { ROOT_FRAGMENTS } from "@/lib/axis-onboarding/rootFragments";
+import { clipChars, emptyRoot, normalizeRoot, rootMark, sentenceReady } from "@/lib/axis-onboarding/rootCanvas";
+import { ROOT_QUESTIONS } from "@/lib/axis-onboarding/rootQuestions";
 
-describe("root canvas", () => {
-  it("keeps fragment labels fixed", () => {
-    assert.equal(ROOT_FRAGMENTS.length, 20);
-    assert.equal(ROOT_FRAGMENTS[0]?.label, "海辺の町");
-    assert.equal(ROOT_FRAGMENTS.at(-1)?.label, "伝える");
+describe("root questions", () => {
+  it("keeps the four prompts and three fixed examples", () => {
+    assert.equal(ROOT_QUESTIONS.length, 4);
+    assert.equal(ROOT_QUESTIONS[0]?.prompt, "10年後、どんな自分になっていたい?");
+    assert.equal(ROOT_QUESTIONS[3]?.prompt, "なぜ、あなたがそれをやりたい?");
+    assert.deepEqual(ROOT_QUESTIONS[1]?.examples, ["悩んでいる中高生", "忙しく働く人", "地元のお年寄り"]);
   });
 
-  it("glows with placed count and caps at 1", () => {
-    assert.equal(glowAmount(0), 0);
-    assert.equal(glowAmount(5), 5 / 9);
-    assert.equal(glowAmount(9), 1);
-    assert.equal(glowAmount(12), 1);
-  });
-
-  it("toggles keep and ignores a fourth word", () => {
-    let kept: string[] = [];
-    kept = keepSelection(kept, "a");
-    kept = keepSelection(kept, "b");
-    kept = keepSelection(kept, "c");
-    kept = keepSelection(kept, "d");
-    assert.deepEqual(kept, ["a", "b", "c"]);
-    kept = keepSelection(kept, "b");
-    assert.deepEqual(kept, ["a", "c"]);
-  });
-
-  it("drops words that were not kept", () => {
-    const root = emptyRoot();
-    root.items = [
-      { id: "a", text: "家族", isCustom: false, x: 0.2, y: 0.3 },
-      { id: "b", text: "旅", isCustom: false, x: 0.4, y: 0.5 },
-      { id: "c", text: "教える", isCustom: false, x: 0.6, y: 0.2 },
-      { id: "d", text: "拍手", isCustom: false, x: 0.3, y: 0.7 },
-    ];
-    root.keptIds = ["a", "c", "b"];
-    const next = discardUnkept(root);
-    assert.deepEqual(
-      next.items.map((item) => item.id),
-      ["a", "b", "c"],
-    );
-    assert.equal(next.items.some((item) => item.id === "d"), false);
-  });
-
-  it("requires eight characters and both checks", () => {
+  it("requires eight characters and the product-name check", () => {
     const root = emptyRoot();
     root.draftText = "短い";
-    root.checks = { face: true, noProduct: true };
+    root.checks = { noProduct: true };
     assert.equal(sentenceReady(root), false);
     root.draftText = "家族のそばで教える";
-    root.checks = { face: true, noProduct: false };
+    root.checks = { noProduct: false };
     assert.equal(sentenceReady(root), false);
-    root.checks = { face: true, noProduct: true };
+    root.checks = { noProduct: true };
     assert.equal(sentenceReady(root), true);
   });
 
-  it("restores placed words and draft from saved data", () => {
+  it("drops old canvas fields and keeps answers", () => {
     const restored = normalizeRoot({
-      yearsAhead: 30,
-      items: [{ id: "a", text: "家族", isCustom: false, x: 1.4, y: -0.2 }],
-      keptIds: ["a", "missing"],
+      future: "  好きな仕事で、毎日が楽しい自分  ",
+      who: "悩んでいる中高生",
       draftText: "家族のそばで、誰かの一日を支える",
-      checks: { face: true, noProduct: true },
+      checks: { noProduct: true },
       nickname: "みどり",
-      updatedAt: "2026-12-22T00:00:00.000Z",
-    });
-    assert.equal(restored.yearsAhead, 30);
-    assert.equal(restored.items[0]?.x, 1);
-    assert.equal(restored.items[0]?.y, 0);
-    assert.deepEqual(restored.keptIds, ["a"]);
+      items: [{ id: "a" }],
+      keptIds: ["a"],
+      yearsAhead: 30,
+    } as never);
+    assert.equal(restored.future, "好きな仕事で、毎日が楽しい自分");
+    assert.equal(restored.who, "悩んでいる中高生");
     assert.equal(restored.draftText, "家族のそばで、誰かの一日を支える");
+    assert.equal(restored.checks.noProduct, true);
+    assert.equal("items" in restored, false);
+    assert.equal(rootMark(restored), clipChars("好きな仕事で、毎日が楽しい自分", 10));
   });
 });

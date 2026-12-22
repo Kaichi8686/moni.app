@@ -80,8 +80,8 @@ describe("why lock", () => {
     state = archiveAndResetWhy(state);
     assert.equal(state.why, null);
     assert.equal(state.whyArchive[0]?.text, "家族のそばで、誰かの一日を支える");
-    assert.equal(state.root.items.length, 0);
-    assert.equal(state.masu[1].stepId, "place");
+    assert.equal(state.root.future, "");
+    assert.equal(state.masu[1].stepId, "future");
     assert.equal(state.phase, "in_progress");
   });
 

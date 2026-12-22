@@ -46,25 +46,17 @@ export type AxisWhyHistoryEntry = {
 
 export type WhyStatus = "draft" | "pending" | "confirmed";
 
-export type RootYearsAhead = 5 | 10 | 30;
+export type RootScreen = "future" | "who" | "problem" | "reason" | "write" | "speak" | "sign" | "sealed";
 
-export type RootScreen = "place" | "keep" | "write" | "speak" | "sign" | "sealed";
-
-export type RootItem = {
-  id: string;
-  text: string;
-  isCustom: boolean;
-  /** キャンバス内の相対座標。0〜1 */
-  x: number;
-  y: number;
-};
+export type RootAnswerField = "future" | "who" | "problem" | "reason";
 
 export type RootCanvasState = {
-  yearsAhead: RootYearsAhead;
-  items: RootItem[];
-  keptIds: string[];
+  future: string;
+  who: string;
+  problem: string;
+  reason: string;
   draftText: string;
-  checks: { face: boolean; noProduct: boolean };
+  checks: { noProduct: boolean };
   nickname: string;
   updatedAt: string | null;
 };
