@@ -293,6 +293,17 @@ html.moni-landing-active {
   margin: 0.5em 0;
 }
 
+@media (max-width: 640px) {
+  .doc-layout-grid {
+    grid-template-columns: 1fr !important;
+    grid-template-areas: none !important;
+  }
+
+  .doc-layout-grid > * {
+    grid-area: auto !important;
+  }
+}
+
 /* プロジェクトルーム（スタートアップ学生向けリデザイン） */
 .startup-project-shell {
   --startup-bg: #fafaf8;
