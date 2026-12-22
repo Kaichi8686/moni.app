@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>ミッションタブ モック（落ち着いた版・メッセージタブのオレンジ）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;900&family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* ===== 概要タブ（WorkspaceOverview / OverviewDueSoonTasks）から拾ったトークン ===== */
+  :root {
+    --ink: #202124;        /* 見出し・本文（メッセージタブと同じ） */
+    --sub: #5f6368;        /* 補足テキスト（メッセージタブと同じ） */
+    --eyebrow: #E07F00;    /* 薄い面の上のオレンジ文字（メッセージタブと同じ） */
+    --primary: #FF9600;    /* moni オレンジ（メッセージタブ・ナビと同じ） */
+    --track: #FFE7C2;      /* 進捗バーの下地 */
+    --divider: #f1f3f4;    /* 一覧の区切り線（メッセージタブと同じ） */
+    --outline: #FFD49A;    /* アウトラインボタンの枠 */
+    --chev: #b0b5ba;       /* 一覧の › */
+    --late: #d93025;       /* 期限切れ（メッセージタブの警告色） */
+    --ai: #8A3FFC;         /* 「次の一歩を決める」 */
+    --ai-text: #6F2BD9;
+    --bg: #fafafa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Geist", "Noto Sans JP", "IPAPGothic", system-ui, sans-serif;
+    background: #ececee; color: #18181b; padding: 40px 40px 48px; letter-spacing: -0.011em;
+  }
+  svg.i { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
+
+  .page-title { font-size: 26px; font-weight: 900; margin-bottom: 6px; }
+  .page-sub { color: #52525b; font-size: 14px; margin-bottom: 28px; line-height: 1.6; }
+  .swatches { display: flex; align-items: center; gap: 18px; margin: -8px 0 28px; flex-wrap: wrap; }
+  .sw { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .sw span { width: 28px; height: 28px; border-radius: 8px; display: block; }
+  .sw b { font-family: ui-monospace, monospace; font-size: 12px; }
+  .sw small { color: #71717a; }
+  .arrow-r { font-size: 18px; color: #a1a1aa; font-weight: 700; }
+  .row { display: flex; gap: 36px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 12px; width: 360px; }
+  .label { font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; }
+  .tag { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .tag.ref { background: #fff; color: #52525b; border: 1px solid #d4d4d8; }
+  .tag.after { background: var(--primary); color: #fff; }
+  .notes { font-size: 12.5px; line-height: 1.7; color: #3f3f46; padding-left: 16px; }
+  .notes b { color: #18181b; }
+
+  /* ===== phone ===== */
+  .phone { width: 360px; height: 740px; border-radius: 40px; background: #111; padding: 10px; box-shadow: 0 20px 40px -12px rgba(0,0,0,.25); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 31px; overflow: hidden; background: var(--bg); }
+  .status { height: 34px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 12px; font-weight: 600; background: #fff; }
+  .scroll { position: absolute; top: 34px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+
+  /* ===== 実物のボトムナビ（すりガラスのピル2つ・アイコンのみ） ===== */
+  .bnav { position: absolute; left: 10px; right: 10px; bottom: 12px; display: flex; gap: 8.8px; align-items: center; z-index: 20; }
+  .pill { display: flex; align-items: center; min-height: 58px; padding: 4.5px 5px; border-radius: 999px;
+    background: rgba(255,255,255,.92); backdrop-filter: blur(18px);
+    box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 8px 28px rgba(15,23,42,.12), inset 0 0 0 1px rgba(255,255,255,.7); }
+  .pill.project { flex: 1; }
+  .pill.profile { width: 57px; justify-content: center; }
+  .nitem { flex: 1; height: 46px; border-radius: 999px; display: grid; place-items: center; color: #71717a; font-size: 21.6px; }
+  .nitem.home { flex: 0 0 50px; }
+  .nitem.on { background: rgba(24,24,27,.08); color: #18181b; }
+  .nitem svg.i { stroke-width: 1.75; }
+  .ntoggle { width: 25px; color: #71717a; font-size: 16px; display: grid; place-items: center; }
+  .orb { width: 44px; height: 44px; border-radius: 999px; background: linear-gradient(135deg,#fcd9b6,#e9a37a); }
+
+  /* ===== 共通部品（概要タブと同じ） ===== */
+  .eyebrow { font-size: 12px; font-weight: 700; color: var(--eyebrow); }
+  .h-step { font-size: 26px; font-weight: 900; line-height: 1.2; letter-spacing: .01em; color: var(--ink); margin-top: 2px; }
+  .prog { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .prog .track { flex: 1; height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .prog .track > span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+  .prog small { font-size: 12px; color: var(--sub); white-space: nowrap; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .btn.primary { background: var(--primary); color: #fff; }
+  .btn.outline { background: #fff; border: 1px solid var(--outline); color: var(--eyebrow); font-weight: 500; }
+  .btn.ai { background: #fff; border: 1.5px solid var(--ai); color: var(--ai-text); }
+  .btn.block { width: 100%; min-height: 48px; font-size: 15px; }
+  .btn svg.i { font-size: 16px; }
+  .iconbtn { width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--outline); background: #fff; color: var(--eyebrow); display: grid; place-items: center; font-size: 18px; }
+  .sec-h { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 2px; display: flex; align-items: center; gap: 6px; }
+  .sec-h .n { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--sub); }
+  .gdot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
+  ul.rows { list-style: none; }
+  ul.rows li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 12px 0; border-bottom: 1px solid var(--divider); }
+  ul.rows li:last-child { border-bottom: 0; }
+  .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .rt b { font-size: 15px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rt small { font-size: 12px; color: var(--sub); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .rt small .late { color: var(--late); font-weight: 700; }
+  .chev { color: var(--chev); font-size: 18px; }
+  .ring { width: 24px; height: 24px; border-radius: 999px; border: 2px solid #D9C8BB; flex-shrink: 0; }
+  .ring.done { background: var(--primary); border-color: var(--primary); color: #fff; display: grid; place-items: center; font-size: 14px; }
+  .whitehead { background: #fff; border-bottom: 1px solid #e4e4e7; padding: 14px 16px 18px; }
+  .body { padding: 20px 16px 120px; display: flex; flex-direction: column; gap: 22px; }
+
+  /* 概要：ヘッダー */
+  .ov-office { height: 128px; background: linear-gradient(180deg,#fbe7d6 0%, #f7d6bd 100%); position: relative; }
+  .ov-office::after { content: "オフィスのプレビュー"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: #a1887a; }
+  .ov-name { display: flex; justify-content: space-between; align-items: flex-start; }
+  .ov-name h2 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .ov-name p { font-size: 12px; color: #71717a; margin-top: 4px; }
+  .ov-pct { font-size: 24px; font-weight: 600; color: #f97316; }
+  .ov-bar { margin-top: 12px; height: 10px; border-radius: 999px; background: #f4f4f5; overflow: hidden; }
+  .ov-bar span { display: block; height: 100%; width: 38%; background: #fb923c; border-radius: 999px; }
+
+  /* ① 次にやること */
+  .next { background: #fff; border: 1px solid var(--divider); border-radius: 16px; padding: 14px 14px 14px; }
+  .next .t { font-size: 18px; font-weight: 700; color: var(--ink); margin: 4px 0 6px; line-height: 1.35; }
+  .next .m { font-size: 12px; color: var(--sub); display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+  .next .acts { display: flex; gap: 8px; }
+  .stepnav { display: flex; align-items: flex-start; gap: 8px; }
+  .stepnav .mid { flex: 1; min-width: 0; }
+  .stepnav .arrows { display: flex; gap: 6px; padding-top: 2px; }
+  .arrow { width: 32px; height: 32px; border-radius: 999px; border: 1px solid #e4e4e7; display: grid; place-items: center; color: #52525b; font-size: 16px; background: #fff; }
+  .arrow.off { opacity: .35; }
+  .toprow { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .donerow { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sub); padding: 4px 0; }
+  .donerow .chev { margin-left: auto; }
+
+  /* ② シート */
+  .dim { position: absolute; inset: 0; background: rgba(24,24,27,.4); z-index: 30; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 24px 24px 0 0; padding: 10px 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .grab { width: 36px; height: 5px; border-radius: 99px; background: #e4e4e7; margin: 0 auto; }
+  .sheet h3 { font-size: 17px; font-weight: 700; color: var(--ink); }
+  .field { border: 1.5px solid var(--primary); border-radius: 14px; padding: 12px 14px; font-size: 15px; color: var(--ink); box-shadow: 0 0 0 3px rgba(255,150,0,.18); }
+  .caret { display: inline-block; width: 1.5px; height: 17px; background: var(--primary); vertical-align: -3px; margin-left: 1px; }
+  .flabel { font-size: 12px; font-weight: 700; color: var(--sub); margin-bottom: 7px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--outline); font-size: 13px; color: var(--sub); background: #fff; }
+  .chip.sel { border-color: var(--primary); background: #FFF3E0; color: var(--eyebrow); font-weight: 700; }
+  .hint { font-size: 12px; color: #a1a1aa; text-align: center; }
+
+  /* ③ 完了 */
+  .cele { position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; background: #fff; border-radius: 24px 24px 0 0; padding: 10px 20px 26px; text-align: center; }
+  .cele .badge { width: 64px; height: 64px; border-radius: 999px; margin: 18px auto 12px; background: var(--primary); color: #fff; display: grid; place-items: center; font-size: 32px; box-shadow: 0 0 0 8px #FFF3E0; }
+  .cele h3 { font-size: 22px; font-weight: 900; color: var(--ink); }
+  .cele .what { font-size: 13px; color: var(--sub); margin-top: 4px; }
+  .cele .prog { margin: 18px 0 4px; }
+  .cele .streak { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--eyebrow); margin-top: 12px; }
+  .cele .acts { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+  .conf i { position: absolute; z-index: 32; width: 7px; height: 11px; border-radius: 2px; }
+</style>
+</head>
+<body>
+  <div class="page-title">ミッションタブ モック ── 落ち着いた版を、メッセージタブのオレンジで</div>
+  <div class="page-sub">v2（概要タブに合わせた平らな見た目）の形はそのままに、濃い赤茶色を、メッセージタブやナビで使っているオレンジに置き換えました。<br>
+    文字の色もメッセージタブと同じグレーにしています。立体の厚みはなく、ボタンは平らなピル型です。</div>
+
+  <div class="swatches">
+    <div class="sw"><span style="background:#C24A22"></span><b>#C24A22</b><small>v2 のメイン（赤茶）</small></div>
+    <div class="arrow-r">→</div>
+    <div class="sw"><span style="background:#FF9600"></span><b>#FF9600</b><small>メイン（ボタン・バー）</small></div>
+    <div class="sw"><span style="background:#E07F00"></span><b>#E07F00</b><small>薄い面の上の文字</small></div>
+    <div class="sw"><span style="background:#FFF3E0;border:1px solid #f0d9b5"></span><b>#FFF3E0</b><small>選んだチップの面</small></div>
+    <div class="sw"><span style="background:#202124"></span><b>#202124</b><small>見出し・本文</small></div>
+    <div class="sw"><span style="background:#d93025"></span><b>#d93025</b><small>期限切れ</small></div>
+  </div>
+
+  <div class="row">
+
+    <!-- ============ ① ============ -->
+    <div class="col">
+      <div class="label"><span class="tag after">改善案</span>① 開いた瞬間「次これ」</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="whitehead">
+            <div class="toprow">
+              <span class="iconbtn" title="メモ"><i data-i="sticky-note"></i></span>
+              <span class="btn primary" style="min-height:40px;padding:0 14px"><i data-i="plus"></i>ミッションを追加</span>
+            </div>
+            <div class="stepnav" style="align-items:center">
+              <div class="eyebrow" style="flex:1">ステップ 2 / 4</div>
+              <div class="arrows" style="padding:0"><span class="arrow"><i data-i="chevron-left"></i></span><span class="arrow"><i data-i="chevron-right"></i></span></div>
+            </div>
+            <div class="h-step">文化祭の企画を固める</div>
+            <div class="prog"><div class="track"><span style="width:43%"></span></div><small>ミッション 3/7 クリア</small></div>
+          </div>
+          <div class="body">
+            <div class="next">
+              <div class="eyebrow">次にやること</div>
+              <div class="t">ポスターのラフを3案描く</div>
+              <div class="m"><span class="gdot" style="background:#f97316"></span>つくる · あなた · あと2日</div>
+              <div class="acts"><span class="btn primary" style="flex:1">はじめる</span><span class="btn outline"><i data-i="check"></i>おわった</span></div>
+            </div>
+            <div>
+              <div class="sec-h"><span class="gdot" style="background:#f97316"></span>つくる<span class="n">のこり1</span></div>
+              <ul class="rows">
+                <li><span class="ring"></span><div class="rt"><b>当日の看板サイズを測る</b><small>ゆいと · 12/26まで</small></div><span class="chev"><i data-i="chevron-right"></i></span></li>
+              </ul>
+            </div>
+            <div>
+              <div class="sec-h"><span class="gdot" style="background:#6366f1"></span>考える・書く<span class="n">のこり1</span></div>
+              <ul class="rows">
+                <li><span class="ring"></span><div class="rt"><b>企画書の「ねらい」を書く</b><small>あなた・さくら · <span class="late">明日まで</span></small></div><span class="chev"><i data-i="chevron-right"></i></span></li>
+              </ul>
+            </div>
+            <div class="donerow"><span class="ring done"><i data-i="check"></i></span>クリアしたミッション 3つ<span class="chev"><i data-i="chevron-right"></i></span></div>
+          </div>
+        </div>
+        <div class="bnav">
+          <div class="pill project"><span class="nitem home"><i data-i="house"></i></span><span class="nitem"><i data-i="mail"></i></span><span class="nitem on"><i data-i="list-todo"></i></span><span class="nitem"><i data-i="sparkles"></i></span><span class="ntoggle"><i data-i="chevron-left"></i></span></div>
+          <div class="pill profile"><span class="orb"></span></div>
+        </div>
+      </div></div>
+      <ul class="notes">
+        <li>見出しは概要の <b>「いまのステップ」と同じ組み方</b>（小見出し＋26pxの太字＋細い進捗バー＋「ミッション 3/7 クリア」）</li>
+        <li><b>「次にやること」</b>は白い面に細い枠。ボタンは概要と同じピル型</li>
+        <li>一覧は <b>「期限が近いミッション」と同じ行の形</b>に、完了用の丸を足しただけ</li>
+        <li>メインのボタンは右上の <b>「＋ ミッションを追加」</b>（オレンジ #FF9600）。ジャンル管理は奥へ移す</li>
+        <li>赤バッジはなくし、期限切れだけメッセージタブの警告色 #d93025 の文字で示す</li>
+      </ul>
+    </div>
+
+    <!-- ============ ② ============ -->
+    <div class="col">
+      <div class="label"><span class="tag after">改善案</span>② すぐ追加できるシート</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="whitehead">
+            <div class="toprow"><span class="iconbtn"><i data-i="sticky-note"></i></span><span class="btn primary" style="min-height:40px;padding:0 14px"><i data-i="plus"></i>ミッションを追加</span></div>
+            <div class="eyebrow">ステップ 2 / 4</div><div class="h-step">文化祭の企画を固める</div>
+            <div class="prog"><div class="track"><span style="width:43%"></span></div><small>ミッション 3/7 クリア</small></div>
+          </div>
+        </div>
+        <div class="dim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <h3>ミッションを追加</h3>
+          <div class="field">クラスのインスタで告知する<span class="caret"></span></div>
+          <div>
+            <div class="flabel">ジャンル</div>
+            <div class="chips">
+              <span class="chip sel"><span class="gdot" style="background:#10b981"></span>広める</span>
+              <span class="chip"><span class="gdot" style="background:#f97316"></span>つくる</span>
+              <span class="chip"><span class="gdot" style="background:#6366f1"></span>考える・書く</span>
+              <span class="chip"><span class="gdot" style="background:#0ea5e9"></span>話す</span>
+            </div>
+          </div>
+          <div>
+            <div class="flabel">だれがやる？</div>
+            <div class="chips"><span class="chip sel">自分</span><span class="chip">さくら</span><span class="chip">ゆいと</span><span class="chip"><i data-i="plus"></i></span></div>
+          </div>
+          <div>
+            <div class="flabel">いつまで？</div>
+            <div class="chips"><span class="chip">今日</span><span class="chip sel">今週中</span><span class="chip">来週</span><span class="chip"><i data-i="calendar"></i>日付</span></div>
+          </div>
+          <span class="btn ai" style="align-self:flex-start"><i data-i="sparkles"></i>AIにミッションを提案してもらう</span>
+          <span class="btn primary block">追加する</span>
+          <div class="hint">説明やファイルは あとから追加できます</div>
+        </div>
+      </div></div>
+      <ul class="notes">
+        <li>シートは白地に角丸24px。<b>選択肢は細い枠のピル型</b>で、選んだものだけオレンジ（面 #FFF3E0・文字 #E07F00）</li>
+        <li>ジャンルは絵文字ではなく、一覧と同じ <b>色の点</b> で表す</li>
+        <li>AI提案のボタンは、概要の「次の一歩を決める」と <b>同じ紫の枠ボタン</b></li>
+        <li>入力欄はタイトルだけ必須。ジャンル・担当・期限はタップで選ぶだけ</li>
+      </ul>
+    </div>
+
+    <!-- ============ ③ ============ -->
+    <div class="col">
+      <div class="label"><span class="tag after">改善案</span>③ おわったときの手ごたえ</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>●●●</span></div>
+        <div class="scroll">
+          <div class="whitehead">
+            <div class="toprow"><span class="iconbtn"><i data-i="sticky-note"></i></span><span class="btn primary" style="min-height:40px;padding:0 14px"><i data-i="plus"></i>ミッションを追加</span></div>
+            <div class="eyebrow">ステップ 2 / 4</div><div class="h-step">文化祭の企画を固める</div>
+            <div class="prog"><div class="track"><span style="width:57%"></span></div><small>ミッション 4/7 クリア</small></div>
+          </div>
+        </div>
+        <div class="dim" style="background:rgba(24,24,27,.35)"></div>
+        <div class="conf">
+          <i style="left:52px;top:330px;background:#FF9600;transform:rotate(20deg)"></i>
+          <i style="left:96px;top:296px;background:#f97316;transform:rotate(-30deg)"></i>
+          <i style="left:150px;top:318px;background:#6366f1;transform:rotate(60deg)"></i>
+          <i style="left:206px;top:290px;background:#10b981;transform:rotate(15deg)"></i>
+          <i style="left:262px;top:322px;background:#FF9600;transform:rotate(-50deg)"></i>
+          <i style="left:300px;top:350px;background:#0ea5e9;transform:rotate(35deg)"></i>
+          <i style="left:28px;top:368px;background:#fbbf24;transform:rotate(-15deg)"></i>
+          <i style="left:236px;top:352px;background:#fbbf24;transform:rotate(-70deg)"></i>
+        </div>
+        <div class="cele">
+          <div class="grab"></div>
+          <div class="badge"><i data-i="check"></i></div>
+          <h3>ナイス！クリア！</h3>
+          <div class="what">「ポスターのラフを3案描く」</div>
+          <div class="prog"><div class="track"><span style="width:57%"></span></div><small>ミッション 4/7 クリア</small></div>
+          <div class="streak"><i data-i="flame"></i>3日つづけて進めてる</div>
+          <div class="acts">
+            <span class="btn primary block">次のミッションへ</span>
+            <span class="btn outline block" style="font-size:14px">チームに知らせる</span>
+          </div>
+        </div>
+      </div></div>
+      <ul class="notes">
+        <li>下からシートが出る。<b>チェックの丸</b>は一覧の丸と同じ形で、色を塗ったもの</li>
+        <li>紙吹雪は少なめにし、色はジャンルの色とオレンジに限る</li>
+        <li>進捗バーは概要と同じ細い線のまま、伸びるところを見せる</li>
+        <li>ボタンは <b>主ボタン＋枠ボタン</b> の、概要と同じ組み合わせ</li>
+      </ul>
+    </div>
+
+  </div>
+
+<script>
+  const ICONS = {
+    "house": '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    "mail": '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>',
+    "list-todo": '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/>',
+    "sparkles": '<path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/>',
+    "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+    "chevron-right": '<path d="m9 18 6-6-6-6"/>',
+    "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    "sticky-note": '<path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/>',
+    "check": '<path d="M20 6 9 17l-5-5"/>',
+    "flame": '<path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/>',
+    "calendar": '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>'
+  };
+  document.querySelectorAll("i[data-i]").forEach((el) => {
+    el.outerHTML = '<svg class="i" viewBox="0 0 24 24">' + (ICONS[el.dataset.i] || "") + "</svg>";
+  });
+</script>
+</body>
+</html>

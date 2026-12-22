@@ -1302,7 +1302,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       <div
         className={`min-h-[100dvh] text-[#1A1A1A] ${
           isIssuesPage
-            ? "bg-gradient-to-br from-white to-[#E3F2FD]"
+            ? "bg-[#FAFAFA]"
             : isImmersivePage
               ? "bg-white"
               : "bg-[#FAFAFA]"
@@ -1501,7 +1501,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           <main
             className={`project-workspace-main min-w-0 ${
               isIssuesPage
-                ? "bg-gradient-to-br from-white to-[#E3F2FD]"
+                ? "bg-[#FAFAFA]"
                 : "bg-white"
             } ${
               isCoachChat

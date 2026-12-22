@@ -2,11 +2,16 @@
 
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, Pin, Play, Plus, StickyNote } from "lucide-react";
-import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, MoreVertical, Pin, Plus, StickyNote } from "lucide-react";
 import { MissionCelebration } from "@/components/projects/workspace/missions/MissionCelebration";
 import { MissionProgressBar } from "@/components/projects/workspace/missions/MissionProgressBar";
 import { MissionQuickAddSheet } from "@/components/projects/workspace/missions/MissionQuickAddSheet";
+import {
+  MISSION_BTN_OUTLINE,
+  MISSION_BTN_PRIMARY,
+  MISSION_CHIP,
+  MISSION_CHIP_OFF,
+} from "@/components/projects/workspace/missions/missionStyles";
 import { useFullscreenCoverStyle } from "@/hooks/useFullscreenCoverStyle";
 import { repairIosLayoutViewport } from "@/lib/ios/repairIosLayoutViewport";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
@@ -49,7 +54,8 @@ type Screen =
   | { kind: "step"; phaseId: PhaseKey }
   | { kind: "genre"; phaseId: PhaseKey; genre: TaskGenre }
   | { kind: "memo"; phaseId: PhaseKey }
-  | { kind: "task"; phaseId: PhaseKey; genre: TaskGenre; issueId: string };
+  /** fromStep: ステップ画面の一覧から開いた（戻るとステップ画面へ。ジャンル画面を下に敷かない） */
+  | { kind: "task"; phaseId: PhaseKey; genre: TaskGenre; issueId: string; fromStep?: boolean };
 
 const SLIDE_OUT_MS = 220;
 
@@ -82,21 +88,20 @@ function stepLabel(
   return phase.title;
 }
 
-/** ステップ切り替えの丸ボタン（DuoButton zinc と同じ下帯） */
+/** ステップ切り替えの小さな丸ボタン */
 const STEP_NAV_BTN =
-  "inline-flex h-11 w-11 shrink-0 select-none items-center justify-center rounded-full bg-[#E5E5E5] text-[#3C3C3C] shadow-[0_4px_0_#AFAFAF] transition-[transform,box-shadow] duration-75 ease-out enabled:active:translate-y-[4px] enabled:active:shadow-none disabled:cursor-not-allowed disabled:opacity-35";
+  "inline-flex h-8 w-8 shrink-0 select-none items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 transition enabled:active:scale-95 disabled:cursor-not-allowed disabled:opacity-35";
 
-/** ジャンル別に見るチップ */
-const GENRE_CHIP =
-  "inline-flex min-h-9 select-none items-center gap-1.5 rounded-xl border-2 border-[#E5E5E5] bg-white px-3 text-[13px] font-extrabold text-zinc-700 shadow-[0_3px_0_#E5E5E5] transition-[transform,box-shadow] duration-75 ease-out active:translate-y-[3px] active:shadow-none";
-
-/** 未クリアのミッション行：白い面＋グレーの下帯 */
-const ISSUE_ROW_OPEN =
-  "inline-flex w-full select-none items-center justify-start gap-3 rounded-2xl border-2 border-[#E5E5E5] bg-white px-4 py-3 text-left text-[15px] font-extrabold leading-snug text-zinc-900 shadow-[0_4px_0_#E5E5E5] transition-[transform,box-shadow] duration-75 ease-out active:translate-y-[4px] active:shadow-none";
-
-/** クリア済みミッション行：DuoButton lime */
-const ISSUE_ROW_DONE =
-  "inline-flex w-full select-none items-center justify-start gap-3 rounded-2xl bg-[#C8E86A] px-4 py-3 text-left text-[15px] font-extrabold leading-snug text-[#3F6212] shadow-[0_4px_0_#9BC23E] transition-[transform,box-shadow] duration-75 ease-out active:translate-y-[4px] active:shadow-none";
+/** 一覧のクリア用の丸（クリア済みはオレンジで塗る） */
+function MissionRing({ done }: { done: boolean }) {
+  return done ? (
+    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FF9600] text-white">
+      <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+    </span>
+  ) : (
+    <span className="h-6 w-6 shrink-0 rounded-full border-2 border-[#D9C8BB] bg-white" />
+  );
+}
 
 function shouldResumeIssueCreate(projectId: string, phaseId: string | null, genre: string): boolean {
   const open = readIssueCreateOpen(projectId);
@@ -139,7 +144,7 @@ function IssuesSlidePanel({
 
   return (
     <div
-      className={`moni-issues-underlay fixed left-0 right-0 top-0 ${zClass} w-full max-w-[100vw] overflow-x-hidden overflow-y-auto overscroll-contain bg-gradient-to-br from-white to-[#E3F2FD] px-4 pb-4 pt-[max(0.75rem,env(safe-area-inset-top))] ${motionClass}`}
+      className={`moni-issues-underlay fixed left-0 right-0 top-0 ${zClass} w-full max-w-[100vw] overflow-x-hidden overflow-y-auto overscroll-contain bg-[#FAFAFA] px-4 pb-4 pt-[max(0.75rem,env(safe-area-inset-top))] ${motionClass}`}
       style={coverStyle}
     >
       <div className="mx-auto w-full min-w-0 max-w-3xl">{children}</div>
@@ -177,6 +182,8 @@ export default function WorkspaceIssues() {
   const [doneOpen, setDoneOpen] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<{ title: string } | null>(null);
+  /** チェックを押したあと「本当にクリアにする？」を確認中のミッション */
+  const [confirmMission, setConfirmMission] = useState<Issue | null>(null);
   const entryHandled = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -242,6 +249,7 @@ export default function WorkspaceIssues() {
       phaseId: remembered.phaseId,
       genre: remembered.genre,
       issueId: remembered.issueId,
+      fromStep: remembered.fromStep,
     };
   }
 
@@ -253,7 +261,13 @@ export default function WorkspaceIssues() {
     if (next.kind === "genre") {
       return { kind: "genre", phaseId: next.phaseId, genre: next.genre };
     }
-    return { kind: "task", phaseId: next.phaseId, genre: next.genre, issueId: next.issueId };
+    return {
+      kind: "task",
+      phaseId: next.phaseId,
+      genre: next.genre,
+      issueId: next.issueId,
+      fromStep: next.fromStep,
+    };
   }
 
   useEffect(() => {
@@ -276,6 +290,7 @@ export default function WorkspaceIssues() {
           phaseId: phaseKeyOf(issue),
           genre: issue.genre,
           issueId: issue.id,
+          fromStep: true,
         });
       }
       return;
@@ -490,13 +505,15 @@ export default function WorkspaceIssues() {
     setScreen({ kind: "step", phaseId: nextId });
   }
 
+  const taskFromStep = screen.kind === "task" && Boolean(screen.fromStep);
   const showGenrePanel =
-    ((screen.kind === "genre" || screen.kind === "task") && Boolean(activeGenre) && !genreExiting) ||
+    ((screen.kind === "genre" || (screen.kind === "task" && !taskFromStep)) && Boolean(activeGenre) && !genreExiting) ||
     genreExiting;
   const showMemoPanel = (screen.kind === "memo" && Boolean(memoIssue) && !memoExiting) || memoExiting;
   const showTaskPanel =
     (screen.kind === "task" && Boolean(activeIssue) && Boolean(activeGenre) && !taskExiting) || taskExiting;
-  const genreUnderlay = screen.kind === "task" || taskExiting;
+  // 退場アニメ中も screen は task のまま
+  const genreUnderlay = screen.kind === "task" && !taskFromStep;
 
   const genreMeta = activeGenre ? resolveGenreMeta(activeGenre, customGenres) : null;
   const GenreIcon = genreMeta?.icon;
@@ -512,7 +529,7 @@ export default function WorkspaceIssues() {
 
   function openMission(issue: Issue) {
     setTaskExiting(false);
-    setScreen({ kind: "task", phaseId: phaseKeyOf(issue), genre: issue.genre, issueId: issue.id });
+    setScreen({ kind: "task", phaseId: phaseKeyOf(issue), genre: issue.genre, issueId: issue.id, fromStep: true });
   }
 
   /** 一覧からクリア。取り組み日前、または必須ファイルが残っていれば中を開く */
@@ -527,6 +544,14 @@ export default function WorkspaceIssues() {
       openMission(issue);
       return;
     }
+    // 押し間違いで提出しないよう、先に確認する
+    setConfirmMission(issue);
+  }
+
+  async function confirmCompleteMission() {
+    const issue = confirmMission;
+    if (!issue || completingId) return;
+    setConfirmMission(null);
     setCompletingId(issue.id);
     setError("");
     try {
@@ -539,80 +564,100 @@ export default function WorkspaceIssues() {
     }
   }
 
-  function missionChips(issue: Issue): string[] {
-    const meta = resolveGenreMeta(issue.genre, customGenres);
-    const chips = [locale === "en" ? meta.en : meta.ja];
-    const due = dueLabel(issue.dueDate, tx);
-    if (due) chips.push(due.text);
-    if (isIssueAssignedTo(issue, uid)) chips.push(tx("あなた", "You"));
-    else {
-      const who = assigneeNames(issue, names);
-      if (who.length > 0) chips.push(who.join("・"));
-    }
-    return chips;
-  }
-
-  function renderMissionRow(issue: Issue) {
+  /** だれ · 期限（期限が近い／すぎたものは赤字） */
+  function renderMissionMeta(issue: Issue, withGenre: boolean) {
     const submitted = isIssueSubmitted(issue);
     const meta = resolveGenreMeta(issue.genre, customGenres);
-    const Icon = meta.icon;
     const due = submitted ? null : dueLabel(issue.dueDate, tx);
     const who = isIssueAssignedTo(issue, uid) ? [tx("あなた", "You")] : assigneeNames(issue, names);
+    const parts: ReactNode[] = [];
+    if (withGenre) parts.push(<span key="g">{locale === "en" ? meta.en : meta.ja}</span>);
+    if (who.length > 0) parts.push(<span key="w" className="truncate">{who.join("・")}</span>);
+    if (submitted) parts.push(<span key="s">{tx("提出済み", "Submitted")}</span>);
+    else if (due) {
+      parts.push(
+        <span key="d" className={due.urgent ? "font-bold text-[#d93025]" : undefined}>
+          {due.text}
+        </span>,
+      );
+    }
+    if (parts.length === 0 && !withGenre) return null;
     return (
-      <div key={issue.id} className="flex items-center gap-2.5">
+      <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] text-[#5f6368]">
+        {withGenre ? <span className={`h-2 w-2 shrink-0 rounded-full ${meta.iconBg}`} aria-hidden /> : null}
+        {parts.map((part, index) => (
+          <span key={index} className="flex min-w-0 items-center gap-1.5">
+            {index > 0 ? <span aria-hidden>·</span> : null}
+            {part}
+          </span>
+        ))}
+      </span>
+    );
+  }
+
+  /** 一覧の行（概要の「期限が近いミッション」と同じ形＋クリア用の丸） */
+  function renderMissionRow(issue: Issue) {
+    const submitted = isIssueSubmitted(issue);
+    return (
+      <li key={issue.id} className="flex items-center gap-1.5 border-b border-[#f1f3f4] last:border-b-0">
         {canEdit && !submitted ? (
           <button
             type="button"
             disabled={completingId === issue.id}
             onClick={() => void completeMission(issue)}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+            className="group -ml-2.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
             aria-label={tx(`「${issue.title}」をクリアにする`, `Mark “${issue.title}” clear`)}
           >
-            <span className="h-7 w-7 rounded-full border-[3px] border-[#D4D4D4] bg-white transition hover:border-[#FF9600] active:scale-90" />
+            <span className="h-6 w-6 rounded-full border-2 border-[#D9C8BB] bg-white transition group-hover:border-[#FF9600] group-active:scale-90" />
           </button>
-        ) : null}
+        ) : (
+          <span className="-ml-2.5 inline-flex h-11 w-11 shrink-0 items-center justify-center" aria-hidden>
+            <MissionRing done={submitted} />
+          </span>
+        )}
         <button
           type="button"
           onClick={() => openMission(issue)}
-          className={`${submitted ? ISSUE_ROW_DONE : ISSUE_ROW_OPEN} min-w-0 flex-1`}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-3 text-left transition active:opacity-70"
         >
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
             <span className="flex min-w-0 items-center gap-1.5">
               {issue.pinnedAt ? (
-                <Pin className="h-4 w-4 shrink-0 fill-[#FF9600] text-[#FF9600]" aria-hidden strokeWidth={2.25} />
+                <Pin className="h-3.5 w-3.5 shrink-0 fill-[#FF9600] text-[#FF9600]" aria-hidden strokeWidth={2.25} />
               ) : null}
-              <span className="line-clamp-2">{issue.title}</span>
-            </span>
-            <span
-              className={`flex min-w-0 items-center gap-1.5 text-[11px] font-bold ${
-                submitted ? "text-[#3F6212]/80" : "text-zinc-500"
-              }`}
-            >
-              <span className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] text-white ${meta.iconBg}`}>
-                <Icon className="h-[10px] w-[10px]" strokeWidth={2.5} aria-hidden />
-              </span>
-              <span className="truncate">
-                {[locale === "en" ? meta.en : meta.ja, who.join("・")].filter(Boolean).join(" · ")}
+              <span
+                className={`line-clamp-2 text-[15px] font-medium leading-snug ${
+                  submitted ? "text-[#5f6368]" : "text-[#202124]"
+                }`}
+              >
+                {issue.title}
               </span>
             </span>
+            {renderMissionMeta(issue, false)}
           </span>
-          {submitted ? (
-            <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden />
-          ) : due ? (
-            <span
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold ${
-                due.urgent ? "bg-[#FFE0A8] text-[#9A5B1F]" : "bg-zinc-100 text-zinc-600"
-              }`}
-            >
-              {due.text}
-            </span>
-          ) : (
-            <ChevronRight className="h-5 w-5 shrink-0 text-zinc-300" aria-hidden strokeWidth={3} />
-          )}
+          <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#b0b5ba]" aria-hidden strokeWidth={2} />
         </button>
-      </div>
+      </li>
     );
   }
+
+  function openGenre(genre: TaskGenre) {
+    setGenreMenuOpen(false);
+    setConfirmDeleteGenre(false);
+    setGenreExiting(false);
+    setScreen({ kind: "genre", phaseId: stepPhaseId, genre });
+  }
+
+  /** のこりのミッションをジャンルごとにまとめる（ジャンルの並びはステップのジャンル順） */
+  const otherOpenGroups = (() => {
+    const order = [...stepGenres];
+    for (const issue of otherOpen) {
+      if (!order.includes(issue.genre)) order.push(issue.genre);
+    }
+    return order
+      .map((genre) => ({ genre, rows: otherOpen.filter((issue) => issue.genre === genre) }))
+      .filter((group) => group.rows.length > 0);
+  })();
 
   return (
     <>
@@ -621,202 +666,216 @@ export default function WorkspaceIssues() {
         Marked so immersive editors can hide it — iOS otherwise flashes it
         through the keyboard gap (fixed layers clip to visualViewport).
       */}
-      <div className="moni-issues-underlay mx-auto flex w-full max-w-3xl flex-col gap-3.5 pb-[calc(var(--bottom-nav-clearance)+5.5rem)]">
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            disabled={prevStepId === undefined}
-            onClick={() => {
-              if (prevStepId === undefined) return;
-              goToNeighbor(prevStepId);
-            }}
-            className={STEP_NAV_BTN}
-            aria-label={tx("前のステップ", "Previous step")}
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden strokeWidth={3} />
-          </button>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="text-[11px] font-extrabold tracking-[0.08em] text-zinc-400">
+      <div className="moni-issues-underlay mx-auto flex w-full max-w-3xl flex-col pb-[calc(var(--bottom-nav-clearance)+1.5rem)]">
+        <header className="-mx-4 -mt-[max(0.75rem,env(safe-area-inset-top))] border-b border-zinc-200 bg-white px-4 pb-[18px] pt-[max(0.75rem,env(safe-area-inset-top))] md:mx-0 md:mt-0 md:rounded-[20px] md:border md:pt-3.5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (genreExiting || taskExiting || memoExiting) return;
+                setMemoExiting(false);
+                setScreen({ kind: "memo", phaseId: stepPhaseId });
+              }}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#FFD49A] bg-white text-[#E07F00] transition active:scale-95"
+              aria-label={tx("メモ", "Memo")}
+            >
+              <StickyNote className="h-[18px] w-[18px]" aria-hidden strokeWidth={2} />
+            </button>
+            {canEdit ? (
+              <button
+                type="button"
+                onClick={() => setQuickAddOpen(true)}
+                className={`${MISSION_BTN_PRIMARY} min-h-10 px-3.5`}
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+                {tx("ミッションを追加", "Add mission")}
+              </button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-[12px] font-bold text-[#E07F00]">
               {stepCaption(stepPhaseId, sortedPhases, tx)}
               {sortedPhases.length > 0 && stepPhaseId ? ` / ${sortedPhases.length}` : ""}
             </p>
-            <h1 className="truncate text-[18px] font-black text-zinc-950">
-              {stepLabel(stepPhaseId, sortedPhases, tx)}
-            </h1>
+            <button
+              type="button"
+              disabled={prevStepId === undefined}
+              onClick={() => {
+                if (prevStepId === undefined) return;
+                goToNeighbor(prevStepId);
+              }}
+              className={STEP_NAV_BTN}
+              aria-label={tx("前のステップ", "Previous step")}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden strokeWidth={2.25} />
+            </button>
+            <button
+              type="button"
+              disabled={nextStepId === undefined}
+              onClick={() => {
+                if (nextStepId === undefined) return;
+                goToNeighbor(nextStepId);
+              }}
+              className={STEP_NAV_BTN}
+              aria-label={tx("次のステップ", "Next step")}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden strokeWidth={2.25} />
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={nextStepId === undefined}
-            onClick={() => {
-              if (nextStepId === undefined) return;
-              goToNeighbor(nextStepId);
-            }}
-            className={STEP_NAV_BTN}
-            aria-label={tx("次のステップ", "Next step")}
-          >
-            <ChevronRight className="h-5 w-5" aria-hidden strokeWidth={3} />
-          </button>
-        </div>
+          <h1 className="mt-0.5 line-clamp-2 text-[26px] font-black leading-[1.2] tracking-[0.01em] text-[#202124]">
+            {stepLabel(stepPhaseId, sortedPhases, tx)}
+          </h1>
+          <MissionProgressBar done={stepDone.length} total={stepMissions.length} className="mt-3" />
+        </header>
 
-        <div className="flex items-center gap-2.5">
-          <MissionProgressBar done={stepDone.length} total={stepMissions.length} className="flex-1" />
-          <button
-            type="button"
-            onClick={() => {
-              if (genreExiting || taskExiting || memoExiting) return;
-              setMemoExiting(false);
-              setScreen({ kind: "memo", phaseId: stepPhaseId });
-            }}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#E5E5E5] bg-white text-[#FF9600] shadow-[0_3px_0_#E5E5E5] transition-[transform,box-shadow] duration-75 active:translate-y-[3px] active:shadow-none"
-            aria-label={tx("メモ", "Memo")}
-          >
-            <StickyNote className="h-5 w-5" aria-hidden strokeWidth={2.25} />
-          </button>
-        </div>
-
-        {nextMission ? (
-          <section className="mb-1.5 rounded-[20px] bg-[#FF9600] px-4 pb-4 pt-3.5 text-white shadow-[0_6px_0_#D97706]">
-            <p className="flex items-center gap-1.5 text-[12px] font-black opacity-95">
-              <Play className="h-3 w-3 fill-current" aria-hidden />
-              {tx("次にやること", "Up next")}
-            </p>
-            <h2 className="mt-1 line-clamp-2 text-[19px] font-black leading-snug">{nextMission.title}</h2>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {missionChips(nextMission).map((chip) => (
-                <span key={chip} className="rounded-full bg-white/25 px-2.5 py-1 text-[11px] font-extrabold">
-                  {chip}
+        <div className="flex flex-col gap-[22px] pt-5">
+          {nextMission ? (
+            <section className="rounded-2xl border border-[#f1f3f4] bg-white p-3.5">
+              <p className="text-[12px] font-bold text-[#E07F00]">{tx("次にやること", "Up next")}</p>
+              <h2 className="mb-1.5 mt-1 line-clamp-2 text-[18px] font-bold leading-[1.35] text-[#202124]">
+                {nextMission.title}
+              </h2>
+              {renderMissionMeta(nextMission, true)}
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => openMission(nextMission)}
+                  className={`${MISSION_BTN_PRIMARY} flex-1`}
+                >
+                  {tx("はじめる", "Start")}
+                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    disabled={completingId === nextMission.id}
+                    onClick={() => void completeMission(nextMission)}
+                    className={MISSION_BTN_OUTLINE}
+                  >
+                    <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+                    {tx("おわった", "Done")}
+                  </button>
+                ) : null}
+              </div>
+            </section>
+          ) : stepMissions.length > 0 ? (
+            <section className="flex items-center gap-3 rounded-2xl border border-[#f1f3f4] bg-white p-3.5">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FF9600] text-white ring-[6px] ring-[#FFF3E0]">
+                <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
+              </span>
+              <span className="min-w-0 pl-1">
+                <span className="block text-[15px] font-bold text-[#202124]">
+                  {tx("このステップは全部クリア！", "All missions in this step are clear!")}
                 </span>
-              ))}
-            </div>
-            <div className="mt-3.5 flex gap-2.5">
+                <span className="block text-[12px] text-[#5f6368]">
+                  {tx("ロードマップで次のステップに進もう", "Move on to the next step on the roadmap")}
+                </span>
+              </span>
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-dashed border-[#FFD49A] bg-white px-4 py-6 text-center">
+              <p className="text-[15px] font-bold text-[#202124]">{tx("まだミッションがありません", "No missions yet")}</p>
+              <p className="mt-1 text-[12px] text-[#5f6368]">
+                {canEdit
+                  ? tx("右上の「＋ ミッションを追加」から、最初のひとつを作ろう", "Create your first one with “+ Add mission” above")
+                  : tx("メンバーがミッションを追加すると、ここに出ます", "Missions appear here once members add them")}
+              </p>
+            </section>
+          )}
+
+          {otherOpenGroups.map(({ genre, rows }) => {
+            const meta = resolveGenreMeta(genre, customGenres);
+            return (
+              <section key={genre}>
+                <button
+                  type="button"
+                  onClick={() => openGenre(genre)}
+                  className="mb-0.5 flex w-full items-center gap-1.5 text-left text-[13px] font-bold text-[#202124]"
+                >
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${meta.iconBg}`} aria-hidden />
+                  <span className="truncate">{locale === "en" ? meta.en : meta.ja}</span>
+                  <span className="ml-auto shrink-0 text-[12px] font-medium text-[#5f6368]">
+                    {tx(`のこり${rows.length}`, `${rows.length} left`)}
+                  </span>
+                </button>
+                <ul>{rows.map((issue) => renderMissionRow(issue))}</ul>
+              </section>
+            );
+          })}
+
+          {stepDone.length > 0 ? (
+            <section>
               <button
                 type="button"
-                onClick={() => openMission(nextMission)}
-                className="inline-flex min-h-[50px] flex-1 select-none items-center justify-center rounded-2xl bg-white text-[16px] font-extrabold text-[#D97706] shadow-[0_4px_0_#D97706] transition-[transform,box-shadow] duration-75 ease-out active:translate-y-[4px] active:shadow-none"
+                onClick={() => setDoneOpen((open) => !open)}
+                aria-expanded={doneOpen}
+                className="flex min-h-11 w-full items-center gap-2 text-left text-[13px] text-[#5f6368]"
               >
-                {tx("はじめる", "Start")}
+                <MissionRing done />
+                {tx(`クリアしたミッション ${stepDone.length}つ`, `${stepDone.length} cleared`)}
+                <ChevronDown
+                  className={`ml-auto h-[18px] w-[18px] text-[#b0b5ba] transition-transform ${doneOpen ? "rotate-180" : ""}`}
+                  strokeWidth={2}
+                  aria-hidden
+                />
               </button>
+              {doneOpen ? <ul>{stepDone.map((issue) => renderMissionRow(issue))}</ul> : null}
+            </section>
+          ) : null}
+
+          <section className="flex flex-col gap-2">
+            <h2 className="text-[12px] font-bold text-[#5f6368]">{tx("ジャンル別に見る", "Browse by genre")}</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {stepGenres.map((genre) => {
+                const meta = resolveGenreMeta(genre, customGenres);
+                const openCount = openCountFor(stepPhaseId, genre);
+                return (
+                  <button
+                    key={genre}
+                    type="button"
+                    onClick={() => openGenre(genre)}
+                    className={`${MISSION_CHIP} ${MISSION_CHIP_OFF}`}
+                  >
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${meta.iconBg}`} aria-hidden />
+                    {locale === "en" ? meta.en : meta.ja}
+                    {openCount > 0 ? <span className="tabular-nums text-[#b0b5ba]">{openCount}</span> : null}
+                  </button>
+                );
+              })}
               {canEdit ? (
                 <button
                   type="button"
-                  disabled={completingId === nextMission.id}
-                  onClick={() => void completeMission(nextMission)}
-                  className="inline-flex min-h-[50px] w-[54px] shrink-0 select-none items-center justify-center rounded-2xl bg-[#FFE0A8] text-[#9A5B1F] shadow-[0_4px_0_#D97706] transition-[transform,box-shadow] duration-75 ease-out active:translate-y-[4px] active:shadow-none disabled:opacity-60"
-                  aria-label={tx("クリアにする", "Mark clear")}
+                  onClick={() => {
+                    setError("");
+                    if (customGenres.length >= MAX_CUSTOM_TASK_GENRES) {
+                      setError(
+                        tx(
+                          `ジャンルは最大${MAX_CUSTOM_TASK_GENRES}個までです`,
+                          `You can add up to ${MAX_CUSTOM_TASK_GENRES} genres`,
+                        ),
+                      );
+                      return;
+                    }
+                    setAddingGenre(true);
+                  }}
+                  className={`${MISSION_CHIP} ${MISSION_CHIP_OFF} border-dashed`}
                 >
-                  <Check className="h-6 w-6" strokeWidth={3.25} aria-hidden />
+                  <Plus className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
+                  {tx("ジャンル", "Genre")}
                 </button>
               ) : null}
             </div>
           </section>
-        ) : stepMissions.length > 0 ? (
-          <section className="mb-1.5 flex items-center gap-3 rounded-[20px] bg-[#C8E86A] px-4 py-4 text-[#3F6212] shadow-[0_6px_0_#9BC23E]">
-            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#3F6212] text-[#C8E86A]">
-              <Check className="h-6 w-6" strokeWidth={3.5} aria-hidden />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[16px] font-black">{tx("このステップは全部クリア！", "All missions in this step are clear!")}</span>
-              <span className="block text-[12px] font-bold opacity-80">
-                {tx("ロードマップで次のステップに進もう", "Move on to the next step on the roadmap")}
-              </span>
-            </span>
-          </section>
-        ) : (
-          <section className="rounded-[20px] border-2 border-dashed border-[#E5E5E5] bg-white/70 px-4 py-6 text-center">
-            <p className="text-[15px] font-black text-zinc-800">{tx("まだミッションがありません", "No missions yet")}</p>
-            <p className="mt-1 text-[12px] font-bold text-zinc-500">
-              {canEdit
-                ? tx("下の「＋ ミッションを追加」から、最初のひとつを作ろう", "Create your first one with “+ Add mission” below")
-                : tx("メンバーがミッションを追加すると、ここに出ます", "Missions appear here once members add them")}
+
+          {sortedPhases.length === 0 && stepPhaseId === null ? (
+            <p className="rounded-2xl border border-dashed border-zinc-200 bg-white px-4 py-6 text-center text-sm text-[#5f6368]">
+              {tx(
+                "ロードマップのステップがまだありません。概要のロードマップからステップを作ると、ここに表示されます。",
+                "No roadmap steps yet. Create steps from the overview roadmap to organize missions here.",
+              )}
             </p>
-          </section>
-        )}
-
-        {otherOpen.length > 0 ? (
-          <section className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between px-0.5">
-              <h2 className="text-[13px] font-extrabold text-zinc-700">{tx("のこりのミッション", "Remaining missions")}</h2>
-              <span className="text-[12px] font-bold text-zinc-400">{tx(`あと${stepOpen.length}つ`, `${stepOpen.length} left`)}</span>
-            </div>
-            {otherOpen.map((issue) => (
-              renderMissionRow(issue)
-            ))}
-          </section>
-        ) : null}
-
-        {stepDone.length > 0 ? (
-          <section className="flex flex-col gap-2.5">
-            <button
-              type="button"
-              onClick={() => setDoneOpen((open) => !open)}
-              aria-expanded={doneOpen}
-              className="flex w-full select-none items-center gap-2.5 rounded-2xl bg-[#C8E86A] px-4 py-3 text-left text-[14px] font-extrabold text-[#3F6212] shadow-[0_4px_0_#9BC23E] transition-[transform,box-shadow] duration-75 active:translate-y-[4px] active:shadow-none"
-            >
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#3F6212] text-[#C8E86A]">
-                <Check className="h-3.5 w-3.5" strokeWidth={3.5} aria-hidden />
-              </span>
-              {tx(`クリアしたミッション ${stepDone.length}つ`, `${stepDone.length} cleared`)}
-              <ChevronDown
-                className={`ml-auto h-5 w-5 transition-transform ${doneOpen ? "rotate-180" : ""}`}
-                strokeWidth={3}
-                aria-hidden
-              />
-            </button>
-            {doneOpen ? stepDone.map((issue) => renderMissionRow(issue)) : null}
-          </section>
-        ) : null}
-
-        <section className="mt-2 flex flex-col gap-2">
-          <h2 className="px-0.5 text-[12px] font-extrabold text-zinc-400">{tx("ジャンル別に見る", "Browse by genre")}</h2>
-          <div className="flex flex-wrap gap-2">
-            {stepGenres.map((genre) => {
-              const meta = resolveGenreMeta(genre, customGenres);
-              const Icon = meta.icon;
-              const openCount = openCountFor(stepPhaseId, genre);
-              return (
-                <button
-                  key={genre}
-                  type="button"
-                  onClick={() => {
-                    setGenreMenuOpen(false);
-                    setConfirmDeleteGenre(false);
-                    setGenreExiting(false);
-                    setScreen({ kind: "genre", phaseId: stepPhaseId, genre });
-                  }}
-                  className={GENRE_CHIP}
-                >
-                  <span className={`inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] text-white ${meta.iconBg}`}>
-                    <Icon className="h-[11px] w-[11px]" strokeWidth={2.5} aria-hidden />
-                  </span>
-                  {locale === "en" ? meta.en : meta.ja}
-                  {openCount > 0 ? <span className="tabular-nums text-zinc-400">{openCount}</span> : null}
-                </button>
-              );
-            })}
-            {canEdit ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setError("");
-                  if (customGenres.length >= MAX_CUSTOM_TASK_GENRES) {
-                    setError(
-                      tx(
-                        `ジャンルは最大${MAX_CUSTOM_TASK_GENRES}個までです`,
-                        `You can add up to ${MAX_CUSTOM_TASK_GENRES} genres`,
-                      ),
-                    );
-                    return;
-                  }
-                  setAddingGenre(true);
-                }}
-                className={`${GENRE_CHIP} border-dashed text-zinc-500`}
-              >
-                <Plus className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
-                {tx("ジャンル", "Genre")}
-              </button>
-            ) : null}
-          </div>
-        </section>
+          ) : null}
+          {error && screen.kind === "step" ? <p className="text-sm font-bold text-[#d93025]">{error}</p> : null}
+        </div>
 
         {addingGenre && canEdit ? (
           <GenreCreateWizard
@@ -833,28 +892,7 @@ export default function WorkspaceIssues() {
             }}
           />
         ) : null}
-
-        {sortedPhases.length === 0 && stepPhaseId === null ? (
-          <p className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-6 text-center text-sm text-zinc-500">
-            {tx(
-              "ロードマップのステップがまだありません。概要のロードマップからステップを作ると、ここに表示されます。",
-              "No roadmap steps yet. Create steps from the overview roadmap to organize missions here.",
-            )}
-          </p>
-        ) : null}
-        {error && screen.kind === "step" ? <p className="text-sm font-bold text-rose-600">{error}</p> : null}
       </div>
-
-      {canEdit && screen.kind === "step" ? (
-        <div className="moni-issues-underlay pointer-events-none fixed inset-x-0 bottom-[calc(var(--bottom-nav-clearance)+0.5rem)] z-40 px-4">
-          <div className="pointer-events-auto mx-auto w-full max-w-3xl">
-            <DuoButton fullWidth onClick={() => setQuickAddOpen(true)}>
-              <Plus className="mr-1.5 h-5 w-5" strokeWidth={3} aria-hidden />
-              {tx("ミッションを追加", "Add mission")}
-            </DuoButton>
-          </div>
-        </div>
-      ) : null}
 
       {quickAddOpen && canEdit ? (
         <MissionQuickAddSheet
@@ -887,6 +925,44 @@ export default function WorkspaceIssues() {
             setCreating(true);
           }}
         />
+      ) : null}
+
+      {confirmMission ? (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-zinc-900/40 p-5">
+          <div
+            role="alertdialog"
+            aria-modal
+            aria-labelledby="mission-confirm-title"
+            className="w-full max-w-sm rounded-[24px] bg-white px-5 pb-5 pt-7 text-center shadow-[0_20px_40px_-12px_rgba(0,0,0,0.3)]"
+          >
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FF9600] text-white ring-8 ring-[#FFF3E0]">
+              <Check className="h-7 w-7" strokeWidth={3} aria-hidden />
+            </span>
+            <h2 id="mission-confirm-title" className="mt-5 text-[18px] font-black text-[#202124]">
+              {tx("このミッションをクリアにする？", "Mark this mission clear?")}
+            </h2>
+            <p className="mt-1 line-clamp-2 text-[14px] font-medium text-[#202124]">「{confirmMission.title}」</p>
+            <p className="mt-2 text-[12px] text-[#5f6368]">
+              {tx("クリアにすると提出済みになり、あとから戻せません。", "It will be submitted and can’t be undone.")}
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => void confirmCompleteMission()}
+                className={`${MISSION_BTN_PRIMARY} min-h-12 w-full text-[15px]`}
+              >
+                {tx("クリアにする", "Mark clear")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmMission(null)}
+                className={`${MISSION_BTN_OUTLINE} min-h-12 w-full text-[14px]`}
+              >
+                {tx("やめる", "Cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {celebration ? (
@@ -945,7 +1021,7 @@ export default function WorkspaceIssues() {
                     setError("");
                     setCreating(true);
                   }}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#FF9600] text-white shadow-sm transition hover:bg-[#F08900] active:bg-[#E07E00]"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#FF9600] text-white transition active:scale-95 active:brightness-90"
                   aria-label={tx("ミッションを追加", "Add mission")}
                 >
                   <Plus className="h-5 w-5" aria-hidden strokeWidth={2.5} />
@@ -1016,64 +1092,64 @@ export default function WorkspaceIssues() {
               />
             ) : null}
 
-            <div className="flex flex-col gap-2.5">
-              {genreRows.map((issue) => {
-                const submitted = isIssueSubmitted(issue);
-                return (
-                  <button
-                    key={issue.id}
-                    type="button"
-                    onClick={() => {
-                      setTaskExiting(false);
-                      setScreen({
-                        kind: "task",
-                        phaseId: screen.phaseId,
-                        genre: activeGenre,
-                        issueId: issue.id,
-                      });
-                    }}
-                    className={submitted ? ISSUE_ROW_DONE : ISSUE_ROW_OPEN}
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        {issue.pinnedAt ? (
-                          <Pin
-                            className={`h-4 w-4 shrink-0 ${
-                              submitted ? "fill-[#3F6212] text-[#3F6212]" : "fill-[#FF9600] text-[#FF9600]"
-                            }`}
-                            aria-hidden
-                            strokeWidth={2.25}
-                          />
-                        ) : null}
-                        <span className="line-clamp-2">{issue.title}</span>
-                      </span>
-                      <span
-                        className={`truncate text-[11px] font-semibold ${
-                          submitted ? "text-[#3F6212]/75" : "text-zinc-500"
-                        }`}
+            {genreRows.length > 0 ? (
+              <ul className="rounded-2xl border border-[#f1f3f4] bg-white px-3.5">
+                {genreRows.map((issue) => {
+                  const submitted = isIssueSubmitted(issue);
+                  return (
+                    <li key={issue.id} className="border-b border-[#f1f3f4] last:border-b-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTaskExiting(false);
+                          setScreen({
+                            kind: "task",
+                            phaseId: screen.phaseId,
+                            genre: activeGenre,
+                            issueId: issue.id,
+                          });
+                        }}
+                        className="flex min-h-11 w-full items-center gap-3 py-3 text-left transition active:opacity-70"
                       >
-                        {[
-                          assigneeNames(issue, names).join("、") || tx("担当未設定", "No assignee"),
-                          issue.dueDate
-                            ? tx(`期限 ${isoToDateInput(issue.dueDate)}`, `Due ${isoToDateInput(issue.dueDate)}`)
-                            : "",
-                          submitted ? tx("提出済み", "Submitted") : tx("未提出", "Not submitted"),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </span>
-                    <ChevronRight
-                      className={`h-5 w-5 shrink-0 ${submitted ? "text-[#3F6212]/60" : "text-zinc-300"}`}
-                      aria-hidden
-                      strokeWidth={2.5}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+                        <MissionRing done={submitted} />
+                        <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {issue.pinnedAt ? (
+                              <Pin
+                                className="h-3.5 w-3.5 shrink-0 fill-[#FF9600] text-[#FF9600]"
+                                aria-hidden
+                                strokeWidth={2.25}
+                              />
+                            ) : null}
+                            <span
+                              className={`line-clamp-2 text-[15px] font-medium leading-snug ${
+                                submitted ? "text-[#5f6368]" : "text-[#202124]"
+                              }`}
+                            >
+                              {issue.title}
+                            </span>
+                          </span>
+                          <span className="truncate text-[12px] text-[#5f6368]">
+                            {[
+                              assigneeNames(issue, names).join("、") || tx("担当未設定", "No assignee"),
+                              issue.dueDate
+                                ? tx(`期限 ${isoToDateInput(issue.dueDate)}`, `Due ${isoToDateInput(issue.dueDate)}`)
+                                : "",
+                              submitted ? tx("提出済み", "Submitted") : tx("未提出", "Not submitted"),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </span>
+                        <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#b0b5ba]" aria-hidden strokeWidth={2} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
             {genreRows.length === 0 ? (
-              <p className="text-center text-sm text-zinc-500">{tx("まだミッションはありません", "No missions yet")}</p>
+              <p className="text-center text-sm text-[#5f6368]">{tx("まだミッションはありません", "No missions yet")}</p>
             ) : null}
             {error && screen.kind === "genre" ? <p className="text-sm text-rose-600">{error}</p> : null}
           </div>
@@ -1186,11 +1262,12 @@ export default function WorkspaceIssues() {
             canEdit={canEdit}
             onBack={() => {
               if (taskExiting) return;
-              scheduleExit("task", {
-                kind: "genre",
-                phaseId: screen.phaseId,
-                genre: activeGenre,
-              });
+              scheduleExit(
+                "task",
+                taskFromStep
+                  ? { kind: "step", phaseId: screen.phaseId }
+                  : { kind: "genre", phaseId: screen.phaseId, genre: activeGenre },
+              );
             }}
             onSaveWork={async (patch) => {
               const wasSubmitted = isIssueSubmitted(activeIssue);
@@ -1199,7 +1276,11 @@ export default function WorkspaceIssues() {
             }}
             onDelete={async () => {
               await deleteIssue(activeIssue.id);
-              setScreen({ kind: "genre", phaseId: screen.phaseId, genre: activeGenre });
+              setScreen(
+                taskFromStep
+                  ? { kind: "step", phaseId: screen.phaseId }
+                  : { kind: "genre", phaseId: screen.phaseId, genre: activeGenre },
+              );
               setTaskExiting(false);
             }}
             registerBackHandler={registerBackHandler}
