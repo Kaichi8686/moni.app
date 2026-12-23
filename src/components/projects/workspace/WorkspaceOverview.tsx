@@ -10,14 +10,14 @@ import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectG
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { OverviewDueSoonTasks } from "@/components/projects/workspace/OverviewDueSoonTasks";
 import { RoadmapTwoLevelTrack } from "@/components/projects/workspace/roadmap/RoadmapTwoLevelTrack";
-import { RoadmapAchieveConfirmDialog } from "@/components/projects/workspace/roadmap/RoadmapAchieveConfirmDialog";
+import { useStepFlow } from "@/components/projects/workspace/missions/useStepFlow";
+import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
+import { roadmapProgressPct } from "@/lib/roadmap/stepJourney";
+import { isIssueSubmitted } from "@/lib/workspace/issueWork";
 import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapStepCreateSheet";
 import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointPeekSheet";
-import { RoadmapNextStepSheet } from "@/components/projects/workspace/roadmap/RoadmapNextStepSheet";
-import { RoadmapWaypointReviewSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointReviewSheet";
 import { RoadmapWaypointCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointCreateSheet";
-import { RoadmapWaypointCheckDialog } from "@/components/projects/workspace/roadmap/RoadmapWaypointCheckDialog";
-import { resolveUserSituation } from "@/lib/projects/coachingContext";
 import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
@@ -27,7 +27,6 @@ import {
   isPhaseCompleted,
   backfillWaypointReached,
   partitionNearHorizon,
-  reachedStepsForWaypoint,
   resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
@@ -51,6 +50,8 @@ export default function WorkspaceOverview() {
     saveCoachingContext,
   } = useProjectWorkspace();
   const roadmap = useRoadmapProject(projectId);
+  /** ステップを決める → ミッション → 「できた？」 → 次のステップ（ミッションタブと同じ流れ） */
+  const flow = useStepFlow({ roadmap });
   const projectBrief = resolveProjectBrief({
     coachingContext,
     description: project?.description,
@@ -59,9 +60,6 @@ export default function WorkspaceOverview() {
   const problemMotivation = projectBrief.problemMotivation.trim();
   const roadmapEditHref = `/projects/${projectId}/roadmap`;
   const [goalDetailOpen, setGoalDetailOpen] = useState(false);
-  const [achievePhaseId, setAchievePhaseId] = useState<string | null>(null);
-  const [achieveBusy, setAchieveBusy] = useState(false);
-  const [achieveError, setAchieveError] = useState("");
   const [createSheetOpen, setCreateSheetOpen] = useState(false);
   const [createSheetMode, setCreateSheetMode] = useState<"default" | "next">("default");
   const [createBusy, setCreateBusy] = useState(false);
@@ -72,19 +70,8 @@ export default function WorkspaceOverview() {
     status: "planned" | "in_progress" | "paused" | "completed";
     index: number;
   } | null>(null);
-  /** 次の一歩シート */
-  const [nextStepOpen, setNextStepOpen] = useState(false);
   /** 中間地点を決めるシート */
   const [waypointCreateOpen, setWaypointCreateOpen] = useState(false);
-  /** 見直し中の中間地点 id */
-  const [reviewWaypointId, setReviewWaypointId] = useState<string | null>(null);
-  /** 達成直後の「中間地点に、まだ向かってる？」 */
-  const [waypointCheck, setWaypointCheck] = useState<{
-    waypointId: string;
-    title: string;
-    completedCount: number;
-    openNextAfter: boolean;
-  } | null>(null);
   const selfMember = project?.members.find((m) => m.id === uid);
   const selfName = selfMember?.name?.trim() || tx("あなた", "You");
   /** 社会に与えたい影響（Why）とゴールの両方が入るまで、ステップは決めない */
@@ -183,8 +170,9 @@ export default function WorkspaceOverview() {
     return {
       id: item.id,
       title: item.title,
-      positionInSegment: at + 1,
-      issueDone: stepIssues.filter((issue) => issue.status === "done").length,
+      goal: item.goal?.trim() ?? "",
+      stepNumber: item.stepNumber,
+      issueDone: stepIssues.filter((issue) => isIssueSubmitted(issue)).length,
       issueTotal: stepIssues.length,
     };
   }, [activeSegment, currentStepId, issues, segmentItems]);
@@ -192,45 +180,6 @@ export default function WorkspaceOverview() {
   const activeWaypointId = useMemo(
     () => firstOpenWaypoint(waypointPhases)?.id ?? null,
     [waypointPhases],
-  );
-
-  const waypointIdSet = useMemo(() => new Set(waypointPhases.map((p) => p.id)), [waypointPhases]);
-
-  /** 中間地点を除く本線の達成数（「2ステップごと」の数え方） */
-  const completedMainStepCount = useMemo(
-    () =>
-      sortedPhases.filter(
-        (p) => !p.sideOf && !waypointIdSet.has(p.id) && isPhaseCompleted(p.status),
-      ).length,
-    [sortedPhases, waypointIdSet],
-  );
-
-  const activeWaypoint = useMemo(() => firstOpenWaypoint(waypointPhases), [waypointPhases]);
-  const reviewWaypoint = reviewWaypointId
-    ? waypointPhases.find((p) => p.id === reviewWaypointId) ?? null
-    : null;
-
-  const nextStepContext = useMemo(
-    () => ({
-      projectName: project?.name ?? "",
-      goal: projectGoal,
-      impact: problemMotivation,
-      doneSteps: sortedPhases
-        .filter((p) => !p.sideOf && !waypointIdSet.has(p.id) && isPhaseCompleted(p.status))
-        .slice(-5)
-        .map((p) => p.title),
-      openSteps: nearPhases.filter((p) => !isPhaseCompleted(p.status)).map((p) => p.title),
-      userSituation: resolveUserSituation(coachingContext),
-    }),
-    [
-      coachingContext,
-      nearPhases,
-      problemMotivation,
-      project?.name,
-      projectGoal,
-      sortedPhases,
-      waypointIdSet,
-    ],
   );
 
   /**
@@ -259,30 +208,15 @@ export default function WorkspaceOverview() {
     saveCoachingContext,
   ]);
 
-  const achievePhase = achievePhaseId
-    ? sortedPhases.find((phase) => phase.id === achievePhaseId) ?? null
-    : null;
-
-  const achieveUnfinishedIssueCount = useMemo(() => {
-    if (!achievePhaseId) return 0;
-    return issues.filter(
-      (issue) =>
-        issue.phaseId === achievePhaseId &&
-        issue.status !== "cancelled" &&
-        issue.status !== "done",
-    ).length;
-  }, [achievePhaseId, issues]);
-
-  if (loading) return <WorkspacePageSkeleton />;
+  // 保存のあとの再読み込みでは画面を消さない（開いているシートが閉じてしまうため）
+  if (loading && project?.id !== projectId) return <WorkspacePageSkeleton />;
   if (!project) return <p className="text-sm text-zinc-500">{tx("プロジェクトがありません。", "No project found.")}</p>;
 
-  const completedSteps = sortedPhases.filter((phase) => phase.status === "completed").length;
-  const progress =
-    sortedPhases.length > 0
-      ? Math.round((completedSteps / sortedPhases.length) * 100)
-      : issues.length > 0
-        ? Math.round((issues.filter((issue) => issue.status === "done").length / issues.length) * 100)
-        : 0;
+  const completedSteps = sortedPhases.filter((phase) => isPhaseCompleted(phase.status)).length;
+  const progress = roadmapProgressPct(sortedPhases, issues);
+  const stepCleared = Boolean(
+    currentStep && currentStep.issueTotal > 0 && currentStep.issueDone >= currentStep.issueTotal,
+  );
 
   return (
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
@@ -382,14 +316,17 @@ export default function WorkspaceOverview() {
           {currentStep ? (
             <div className="mt-6">
               <p className="text-[12px] font-bold text-[#E65100]">
-                {tx(
-                  `いまのステップ ・ この区間の${currentStep.positionInSegment}つ目`,
-                  `Current step · #${currentStep.positionInSegment} in this section`,
-                )}
+                {tx(`めざす状態（ステップ${currentStep.stepNumber}）`, `Where you want to be (step ${currentStep.stepNumber})`)}
               </p>
               <h3 className="mt-0.5 text-[26px] font-black leading-tight tracking-[0.01em] text-[#202124]">
                 {currentStep.title}
               </h3>
+              {currentStep.goal ? (
+                <p className="mt-1.5 text-[12px] leading-relaxed text-[#5F6368]">
+                  <b className="mr-2 text-[#C76F00]">{tx("できたの目印", "How you’ll know")}</b>
+                  {currentStep.goal}
+                </p>
+              ) : null}
               {currentStep.issueTotal > 0 ? (
                 <div className="mt-3 flex items-center gap-2.5">
                   <span
@@ -412,27 +349,45 @@ export default function WorkspaceOverview() {
                   </span>
                 </div>
               ) : null}
-              {roadmap.canEdit ? (
-                <div className="mt-3.5 flex flex-wrap gap-2">
+              {/* 主ボタンは、いまやることを1つだけ */}
+              <div className="mt-4 flex flex-col gap-3.5">
+                {stepCleared && flow.canAdvance ? (
+                  <DuoButton fullWidth onClick={() => flow.openGate(currentStep.id)}>
+                    {tx("「できた？」をたしかめる", "Check the step")}
+                  </DuoButton>
+                ) : currentStep.issueTotal === 0 && canEdit ? (
+                  <DuoButton fullWidth onClick={() => flow.openPlan(currentStep.id)}>
+                    {tx("このステップのミッションを決める", "Plan missions for this step")}
+                  </DuoButton>
+                ) : (
+                  <DuoButton
+                    fullWidth
+                    onClick={() => router.push(`/projects/${projectId}/issues?phase=${encodeURIComponent(currentStep.id)}`)}
+                  >
+                    {tx("ミッションをすすめる", "Go to missions")}
+                  </DuoButton>
+                )}
+                {flow.canAdvance && !stepCleared ? (
                   <button
                     type="button"
-                    onClick={() => {
-                      setAchieveError("");
-                      setAchievePhaseId(currentStep.id);
-                    }}
-                    className="inline-flex min-h-11 items-center rounded-full bg-[#FF9600] px-4 text-[13px] font-bold text-white active:scale-[0.98] active:brightness-[0.85]"
+                    onClick={() => flow.openGate(currentStep.id)}
+                    className={`${MISSION_BTN_WHITE} min-h-[50px] w-full rounded-2xl text-[15px] shadow-[0_4px_0_#e3e5e8] enabled:active:translate-y-[4px]`}
                   >
-                    {tx("このステップを達成する", "Mark step achieved")}
+                    {tx("「できた？」をたしかめる", "Check the step")}
                   </button>
+                ) : null}
+              </div>
+              {roadmap.canEdit && canEdit && briefReady ? (
+                <div className="mt-4 flex flex-wrap gap-2">
                   {canEdit && briefReady ? (
                     <button
                       type="button"
                       disabled={createBusy}
-                      onClick={() => setNextStepOpen(true)}
+                      onClick={flow.openNextStep}
                       className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[#8A3FFC] bg-white px-4 text-[13px] font-bold text-[#6F2BD9] active:scale-[0.98] active:brightness-[0.85] disabled:opacity-50"
                     >
                       <Sparkles className="h-4 w-4" aria-hidden />
-                      {tx("次の一歩を決める", "Decide the next step")}
+                      {tx("その次のステップも決める", "Plan the step after this")}
                     </button>
                   ) : null}
                   {canEdit && briefReady && waypointPhases.length === 0 ? (
@@ -477,8 +432,8 @@ export default function WorkspaceOverview() {
                       ? waypointPhases.length === 0
                         ? tx("まず、中間地点を決めよう", "First, set a waypoint")
                         : activeSegment > 0
-                          ? tx("次の到達状態を追加", "Add the next arrival state")
-                          : tx("最初の到達状態を追加", "Add the first arrival state")
+                          ? tx("次のステップを決めよう", "Decide the next step")
+                          : tx("最初のステップを決めよう", "Decide your first step")
                       : tx("まず、影響とゴールを決めよう", "First, set your impact and goal")}
                   </span>
                   <span className="max-w-xs text-[13px] text-zinc-500">
@@ -546,18 +501,7 @@ export default function WorkspaceOverview() {
           onSubmit={async (values) => {
             setCreateBusy(true);
             try {
-              const start = new Date();
-              const hasOpenNear = nearPhases.some((phase) => phase.status !== "completed");
-              await roadmap.createPhase({
-                title: values.title,
-                goal: values.goal,
-                description: values.description,
-                icon: values.icon,
-                startDate: start.toISOString(),
-                endDate: addDays(start, 14).toISOString(),
-                status: hasOpenNear ? "planned" : "in_progress",
-              });
-              await wsReload();
+              await flow.createStep(values);
             } finally {
               setCreateBusy(false);
             }
@@ -606,8 +550,7 @@ export default function WorkspaceOverview() {
               ? () => {
                   const id = peekWaypoint.id;
                   setPeekWaypoint(null);
-                  setAchieveError("");
-                  setAchievePhaseId(id);
+                  flow.openGate(id);
                 }
               : undefined
           }
@@ -616,189 +559,13 @@ export default function WorkspaceOverview() {
               ? () => {
                   const id = peekWaypoint.id;
                   setPeekWaypoint(null);
-                  setReviewWaypointId(id);
+                  flow.openReview(id);
                 }
               : undefined
           }
         />
 
-        <RoadmapNextStepSheet
-          open={nextStepOpen}
-          waypointTitle={activeWaypoint?.title}
-          context={nextStepContext}
-          onClose={() => setNextStepOpen(false)}
-          onReviewWaypoint={
-            activeWaypoint && canEdit && roadmap.canEdit
-              ? () => {
-                  setNextStepOpen(false);
-                  setReviewWaypointId(activeWaypoint.id);
-                }
-              : undefined
-          }
-          onSubmit={async (title) => {
-            setCreateBusy(true);
-            try {
-              const start = new Date();
-              const hasOpenNear = nearPhases.some((phase) => phase.status !== "completed");
-              await roadmap.createPhase({
-                title,
-                icon: resolveRoadmapMarkId(undefined, nearPhases.length),
-                startDate: start.toISOString(),
-                endDate: addDays(start, 14).toISOString(),
-                status: hasOpenNear ? "planned" : "in_progress",
-              });
-              await wsReload();
-            } finally {
-              setCreateBusy(false);
-            }
-          }}
-        />
-
-        <RoadmapWaypointReviewSheet
-          open={Boolean(reviewWaypoint)}
-          waypointTitle={reviewWaypoint?.title ?? ""}
-          goal={projectGoal}
-          onClose={() => setReviewWaypointId(null)}
-          onEditSteps={() => {
-            setReviewWaypointId(null);
-            router.push(roadmapEditHref);
-          }}
-          onRewrite={async (title) => {
-            if (!reviewWaypoint) return;
-            const previous = reviewWaypoint.title.trim();
-            await roadmap.updatePhase(reviewWaypoint.id, { title });
-            if (previous) {
-              await saveCoachingContext({
-                waypointHistory: [
-                  { waypointId: reviewWaypoint.id, title: previous, replacedAt: new Date().toISOString() },
-                  ...(coachingContext.waypointHistory ?? []),
-                ],
-              });
-            }
-            await wsReload();
-          }}
-          onInsertBefore={async (title) => {
-            if (!reviewWaypoint) return;
-            const currentIds = resolveWaypointIdsForPersist(
-              sortedPhases,
-              coachingContext.roadmapWaypointIds,
-            );
-            const start = new Date();
-            const newId = await roadmap.createPhase({
-              title,
-              startDate: start.toISOString(),
-              endDate: addDays(start, 28).toISOString(),
-              status: "planned",
-            });
-            if (!newId) throw new Error(tx("目印を追加できませんでした", "Could not add the waypoint"));
-            const at = currentIds.indexOf(reviewWaypoint.id);
-            const nextIds =
-              at >= 0
-                ? [...currentIds.slice(0, at), newId, ...currentIds.slice(at)]
-                : [newId, ...currentIds];
-            await saveCoachingContext({ roadmapWaypointIds: nextIds });
-            await wsReload();
-          }}
-        />
-
-        <RoadmapWaypointCheckDialog
-          open={Boolean(waypointCheck)}
-          waypointTitle={waypointCheck?.title ?? ""}
-          onKeep={() => {
-            const check = waypointCheck;
-            setWaypointCheck(null);
-            if (!check) return;
-            void saveCoachingContext({ waypointCheckAtCompleted: check.completedCount }).catch(() => undefined);
-            if (check.openNextAfter) setNextStepOpen(true);
-          }}
-          onReview={() => {
-            const check = waypointCheck;
-            setWaypointCheck(null);
-            if (!check) return;
-            void saveCoachingContext({ waypointCheckAtCompleted: check.completedCount }).catch(() => undefined);
-            setReviewWaypointId(check.waypointId);
-          }}
-        />
-
-        <RoadmapAchieveConfirmDialog
-          open={Boolean(achievePhase)}
-          goal={achievePhase?.goal}
-          stepTitle={achievePhase?.title}
-          unfinishedIssueCount={achieveUnfinishedIssueCount}
-          busy={achieveBusy}
-          error={achieveError}
-          onCancel={() => {
-            if (achieveBusy) return;
-            setAchievePhaseId(null);
-            setAchieveError("");
-          }}
-          onConfirm={async () => {
-            if (!achievePhase) return;
-            if (!roadmap.canEdit) {
-              setAchieveError(tx("編集権限がありません", "You don’t have permission to edit"));
-              return;
-            }
-            setAchieveBusy(true);
-            setAchieveError("");
-            const achievedWasNear = nearPhases.some((phase) => phase.id === achievePhase.id);
-            const achievedWaypoint = waypointIdSet.has(achievePhase.id);
-            try {
-              /** 中間地点に着いたら、ここまでに終えたステップを記録。次のステップは次の区間に並ぶ */
-              if (achievedWaypoint && canEdit) {
-                await saveCoachingContext({
-                  waypointReachedSteps: reachedStepsForWaypoint(
-                    sortedPhases,
-                    coachingContext.roadmapWaypointIds,
-                    coachingContext.waypointReachedSteps,
-                    achievePhase.id,
-                  ),
-                });
-              }
-              await roadmap.updatePhase(achievePhase.id, { status: "completed" });
-              if (!achievePhase.sideOf && achievedWasNear) {
-                const idx = nearPhases.findIndex((item) => item.id === achievePhase.id);
-                const next =
-                  idx >= 0
-                    ? nearPhases.slice(idx + 1).find((item) => item.status !== "completed")
-                    : undefined;
-                if (next) {
-                  await roadmap.updatePhase(next.id, { status: "in_progress" });
-                }
-              }
-              await wsReload();
-              setAchievePhaseId(null);
-
-              /** 近視野を達成したら、枠が空くので次の一歩を決められる */
-              if (achievedWasNear && canEdit) {
-                const remainingOpen = nearPhases.filter(
-                  (phase) => phase.id !== achievePhase.id && phase.status !== "completed",
-                ).length;
-                const openNextAfter = remainingOpen < 2;
-                const completedCount = completedMainStepCount + 1;
-                const lastCheck = coachingContext.waypointCheckAtCompleted ?? 0;
-                /** 2ステップごとに「中間地点に、まだ向かってる？」を1問だけ */
-                if (activeWaypoint && completedCount - lastCheck >= 2) {
-                  setWaypointCheck({
-                    waypointId: activeWaypoint.id,
-                    title: activeWaypoint.title,
-                    completedCount,
-                    openNextAfter,
-                  });
-                } else if (openNextAfter) {
-                  setNextStepOpen(true);
-                }
-              }
-            } catch (e) {
-              setAchieveError(
-                e instanceof Error
-                  ? e.message
-                  : tx("達成の反映に失敗しました", "Could not mark this step achieved"),
-              );
-            } finally {
-              setAchieveBusy(false);
-            }
-          }}
-        />
+        {flow.element}
       </div>
 
     </div>

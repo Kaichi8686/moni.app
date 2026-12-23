@@ -42,7 +42,7 @@ export function TemplateCard({ template, onClick }: Props) {
       <h3 className="mb-1 line-clamp-2 text-sm font-semibold text-gray-900">{template.title}</h3>
       <p className="mb-3 line-clamp-2 text-xs text-gray-500">{template.description}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-gray-400">{phaseCount}フェーズ</span>
+        <span className="text-xs text-gray-400">{phaseCount}ステップ</span>
         {template.tags.slice(0, 2).map((tag) => (
           <span key={tag} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
             {tag}

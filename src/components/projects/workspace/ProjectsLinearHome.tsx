@@ -322,7 +322,7 @@ export function ProjectsLinearHome() {
               <option value="">あとで決める</option>
               {createTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}（{t.phaseCount}フェーズ）
+                  {t.name}（{t.phaseCount}ステップ）
                 </option>
               ))}
             </select>

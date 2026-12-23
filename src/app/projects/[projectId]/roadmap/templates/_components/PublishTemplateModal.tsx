@@ -54,7 +54,7 @@ export function PublishTemplateModal({ open, publishing, onClose, onPublish }: P
         }}
       >
         <h2 className="text-lg font-bold text-gray-900">ロードマップをテンプレート公開</h2>
-        <p className="mt-1 text-xs text-gray-500">フェーズ構成だけが共有されます（個人のタスク詳細は含みません）。</p>
+        <p className="mt-1 text-xs text-gray-500">ステップ構成だけが共有されます（個人のタスク詳細は含みません）。</p>
 
         <label className="mt-4 block text-xs font-medium text-gray-700">
           タイトル

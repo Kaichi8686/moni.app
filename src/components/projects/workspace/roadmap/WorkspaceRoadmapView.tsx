@@ -119,7 +119,7 @@ export default function WorkspaceRoadmapView() {
         <div>
           <h1 className="text-lg font-semibold text-[#1A1A1A]">{tx("ロードマップ", "Roadmap")}</h1>
           <p className="mt-0.5 text-[13px] text-[#6B7280]">
-            {tx("段階ごとの計画と、ミッションのつながりです。", "Phase-by-phase plan and how issues connect.")}
+            {tx("ステップごとの計画と、ミッションのつながりです。", "Phase-by-phase plan and how issues connect.")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -136,7 +136,7 @@ export default function WorkspaceRoadmapView() {
               onClick={() => setAddOpen(true)}
               className="rounded-md bg-[#5E6AD2] px-3.5 py-2 text-[13px] font-semibold text-white hover:bg-[#4F5BBD]"
             >
-              {tx("+ フェーズを追加", "+ Add phase")}
+              {tx("+ ステップを追加", "+ Add phase")}
             </button>
           ) : null}
         </div>
@@ -171,7 +171,7 @@ export default function WorkspaceRoadmapView() {
       {showSyncIssuesBanner ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#E5E7EB] bg-white px-3 py-2.5">
           <div>
-            <p className="text-[13px] font-semibold text-[#1A1A1A]">{tx("段階のやることをミッションにできます", "Turn phase tasks into issues")}</p>
+            <p className="text-[13px] font-semibold text-[#1A1A1A]">{tx("ステップのやることをミッションにできます", "Turn phase tasks into issues")}</p>
             <p className="text-[11px] text-[#6B7280]">
               {tx(
                 `未連携のやること ${taskCount - linkedIssueCount}件をミッションとして追加します。`,
