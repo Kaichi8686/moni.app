@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { ChevronLeft, X } from "lucide-react";
+import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export const FIELD_CLASS =
@@ -70,19 +72,15 @@ export function FormSheet({ title, submitLabel, canSubmit, busy, error, secondar
               {error}
             </p>
           ) : null}
-          <button
-            type="submit"
-            disabled={!canSubmit || busy}
-            className="h-12 w-full rounded-xl bg-[#FF9600] text-base font-semibold text-zinc-950 active:bg-[#E88800] disabled:bg-zinc-200 disabled:text-zinc-400"
-          >
+          <DuoButton type="submit" fullWidth className="mb-1" disabled={!canSubmit || busy}>
             {busy ? tx("送信中…", "Sending…") : submitLabel}
-          </button>
+          </DuoButton>
           {secondary ? (
             <button
               type="button"
               disabled={secondary.disabled || busy}
               onClick={secondary.onClick}
-              className="mt-1 h-11 w-full rounded-xl text-[15px] font-semibold text-zinc-700 active:bg-zinc-100 disabled:text-zinc-400"
+              className="mt-1 h-11 w-full rounded-xl text-[15px] font-semibold text-[#C76F00] active:bg-zinc-100 disabled:text-zinc-400"
             >
               {secondary.label}
             </button>
@@ -102,8 +100,9 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
+/** 色はミッションタブの選択チップとそろえる */
 type ChipsProps = {
-  options: ReadonlyArray<{ value: string; label: string }>;
+  options: ReadonlyArray<{ value: string; label: string; icon?: ReactNode }>;
   selected: readonly string[];
   onToggle: (value: string) => void;
 };
@@ -119,11 +118,12 @@ export function Chips({ options, selected, onToggle }: ChipsProps) {
             type="button"
             aria-pressed={on}
             onClick={() => onToggle(o.value)}
-            className={`h-10 max-w-full truncate rounded-full px-4 text-sm font-medium ${
-              on ? "bg-[#FF9600] text-zinc-950" : "bg-zinc-100 text-zinc-700"
+            className={`inline-flex h-10 max-w-full select-none items-center gap-1.5 rounded-[11px] px-3.5 text-sm transition active:scale-[0.98] ${
+              on ? MISSION_CHIP_ON : MISSION_CHIP_OFF
             }`}
           >
-            {o.label}
+            {o.icon}
+            <span className="truncate">{o.label}</span>
           </button>
         );
       })}
