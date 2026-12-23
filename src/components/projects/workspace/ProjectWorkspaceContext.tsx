@@ -190,6 +190,8 @@ type Ctx = {
     /** 続けていくつも作るとき、最後にまとめて reload するために使う */
     skipReload?: boolean;
   }) => Promise<string | null>;
+  /** ほかのメンバーが変えたミッションだけを取り直す。画面は読み込み中にしない */
+  refreshIssues: () => Promise<void>;
   saveIssueWork: (issueId: string, patch: Partial<IssueWork>) => Promise<void>;
   deleteIssue: (issueId: string) => Promise<void>;
   saveCoachingContext: (patch: Partial<CoachingContext>) => Promise<void>;
@@ -432,6 +434,35 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  const issuesRef = useRef(issues);
+  useEffect(() => {
+    issuesRef.current = issues;
+  }, [issues]);
+
+  const refreshIssues = useCallback(async () => {
+    if (!supabase || !isValidProjectUuid(projectId)) return;
+    const before = issuesRef.current;
+    const { data } = await supabase.from("project_issues").select("id,updated_at").eq("project_id", projectId);
+    const heads = (data ?? []) as Pick<IssueRowDb, "id" | "updated_at">[];
+    // ログインが切れたときなどは空で返る。消えたとは考えない
+    if (heads.length === 0) return;
+    const known = new Map(before.map((issue) => [issue.id, Date.parse(issue.updatedAt)]));
+    const changed = heads.filter((head) => known.get(head.id) !== Date.parse(head.updated_at)).map((head) => head.id);
+    const alive = new Set(heads.map((head) => head.id));
+    if (changed.length === 0 && before.every((issue) => alive.has(issue.id))) return;
+    const fresh = new Map<string, Issue>();
+    if (changed.length > 0) {
+      const { data: rows, error: err } = await supabase.from("project_issues").select("*").in("id", changed);
+      if (err) return;
+      for (const row of (rows ?? []) as IssueRowDb[]) fresh.set(row.id, mapIssueRow(row));
+    }
+    // 取っているあいだに自分の操作で変わっていたら、古い内容で上書きしない
+    if (issuesRef.current !== before) return;
+    const kept = before.filter((issue) => alive.has(issue.id)).map((issue) => fresh.get(issue.id) ?? issue);
+    const added = [...fresh.values()].filter((issue) => !known.has(issue.id));
+    setIssues([...kept, ...added]);
+  }, [projectId]);
 
   useEffect(() => {
     if (!isModerator || !uid) {
@@ -1145,6 +1176,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         resizePhase,
         updateIssueStatus,
         createIssue,
+        refreshIssues,
         saveIssueWork,
         deleteIssue,
         saveCoachingContext,
@@ -1185,6 +1217,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       resizePhase,
       updateIssueStatus,
       createIssue,
+      refreshIssues,
       saveIssueWork,
       deleteIssue,
       saveCoachingContext,

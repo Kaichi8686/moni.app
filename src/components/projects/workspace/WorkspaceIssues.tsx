@@ -1,18 +1,19 @@
 "use client";
 
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, MoreVertical, Pin, Plus, StickyNote } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { DoingCarousel } from "@/components/projects/workspace/missions/DoingCarousel";
 import { MissionCelebration } from "@/components/projects/workspace/missions/MissionCelebration";
 import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
 import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { MissionQuickAddSheet } from "@/components/projects/workspace/missions/MissionQuickAddSheet";
-import { MissionCard, MissionRow, MissionSmallCard } from "@/components/projects/workspace/missions/MissionRows";
+import { MissionCard, MissionRow } from "@/components/projects/workspace/missions/MissionRows";
 import {
   OthersMissionsEntry,
   OthersMissionsSheet,
-  type OthersMissionGroup,
+  type OthersMission,
 } from "@/components/projects/workspace/missions/OthersMissions";
 import { MissionStepPath } from "@/components/projects/workspace/missions/MissionStepPath";
 import { StepSwitcher } from "@/components/projects/workspace/missions/StepSwitcher";
@@ -36,6 +37,12 @@ import {
   sortTodoMissions,
   ymd,
 } from "@/lib/workspace/missionHelpers";
+import {
+  readMissionOpenTimes,
+  saveMissionOpenTimes,
+  sortByLastOpened,
+  withMissionOpened,
+} from "@/lib/workspace/missionOpenMemory";
 import { isPhaseCompleted } from "@/lib/roadmap/nearHorizon";
 import { diffCalendarDaysFromTodayJapan } from "@/lib/projects/teamActivityStreak";
 import { buildStepJourney, defaultJourneyPhaseId, journeyStops } from "@/lib/roadmap/stepJourney";
@@ -78,12 +85,12 @@ type Screen =
   | { kind: "memo"; phaseId: PhaseKey }
   /**
    * fromStep: ステップ画面の一覧から開いた（戻るとステップ画面へ。ジャンル画面を下に敷かない）
-   * backTo: 「ぜんぶ」から別のステップのミッションを開いたとき、戻る先のステップ
+   * backTo: 「ほかのステップのミッションも見る」から別のステップのミッションを開いたとき、戻る先のステップ
    */
   | { kind: "task"; phaseId: PhaseKey; genre: TaskGenre; issueId: string; fromStep?: boolean; backTo?: PhaseKey };
 
-/** 大きいカードで出す「いまやってる」の数。これより多い分は小さいカードにする */
-const BIG_DOING_CARDS = 2;
+/** ほかのメンバーの変更（始めた・クリアしたなど）を取りにいく間隔 */
+const REFRESH_MS = 20000;
 
 /** 「はじめた！」を出しておく時間 */
 const STARTED_NOTE_MS = 6000;
@@ -178,6 +185,7 @@ export default function WorkspaceIssues() {
     uid,
     canEdit,
     createIssue,
+    refreshIssues,
     saveIssueWork,
     updateIssue,
     deleteIssue,
@@ -198,10 +206,12 @@ export default function WorkspaceIssues() {
   const [doneOpen, setDoneOpen] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<{ title: string; phaseId: PhaseKey } | null>(null);
-  /** このステップだけ / 全部のステップ */
-  const [scope, setScope] = useState<"step" | "all">("step");
+  /** 「ほかのステップのミッションも見る」の画面 */
+  const [allStepsOpen, setAllStepsOpen] = useState(false);
+  const [allStepsExiting, setAllStepsExiting] = useState(false);
+  /** ミッションを最後に開いた時刻。大きいカードを最近開いた順にする */
+  const [openTimes, setOpenTimes] = useState(() => readMissionOpenTimes(projectId));
   const [othersOpen, setOthersOpen] = useState(false);
-  const listTopRef = useRef<HTMLDivElement | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
   /** 「はじめた！」を出しているミッション */
   const [startedId, setStartedId] = useState<string | null>(null);
@@ -228,14 +238,32 @@ export default function WorkspaceIssues() {
   // ジャンル一覧・メモ・課題詳細では下タブを隠す
   const issuesDrillActive = useRef(false);
   useEffect(() => {
-    const drill = screen?.kind === "genre" || screen?.kind === "memo" || screen?.kind === "task";
+    const drill =
+      screen?.kind === "genre" ||
+      screen?.kind === "memo" ||
+      screen?.kind === "task" ||
+      (allStepsOpen && !allStepsExiting);
     document.documentElement.classList.toggle("moni-issues-drill", Boolean(drill));
     const wasDrill = issuesDrillActive.current;
     issuesDrillActive.current = drill;
     // Only repair when leaving the fixed slide stack entirely (not genre→task).
     if (wasDrill && !drill) repairIosLayoutViewport();
     return () => document.documentElement.classList.remove("moni-issues-drill");
-  }, [screen?.kind]);
+  }, [allStepsExiting, allStepsOpen, screen?.kind]);
+
+  // だれかが「やる」を押したら、いっしょに担当している人の画面でも「いまやってる」に入るようにする
+  useEffect(() => {
+    if (screen?.kind !== "step") return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refreshIssues().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(timer);
+    };
+  }, [refreshIssues, screen?.kind]);
 
   useEffect(() => {
     return () => {
@@ -280,7 +308,7 @@ export default function WorkspaceIssues() {
     setCreating(false);
     setMemoExiting(false);
     setDoneOpen(false);
-    setScope("step");
+    setAllStepsOpen(false);
     setOthersOpen(false);
     setError("");
     setScreen({ kind: "step", phaseId: nextId });
@@ -450,6 +478,21 @@ export default function WorkspaceIssues() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- screen 全体を覚える
   }, [loading, projectId, screen, sortedPhases]);
 
+  const rememberOpened = useCallback(
+    (issueId: string) => {
+      const next = withMissionOpened(readMissionOpenTimes(projectId), issueId);
+      saveMissionOpenTimes(projectId, next);
+      setOpenTimes(next);
+    },
+    [projectId],
+  );
+
+  // どこから開いても（一覧・ジャンル・通知のリンク）、開いた順に入れる
+  const openedIssueId = screen?.kind === "task" ? screen.issueId : null;
+  useEffect(() => {
+    if (openedIssueId) rememberOpened(openedIssueId);
+  }, [openedIssueId, rememberOpened]);
+
   const names = useMemo(() => {
     const map: Record<string, string> = {};
     for (const member of project?.members ?? []) map[member.id] = member.name;
@@ -540,6 +583,16 @@ export default function WorkspaceIssues() {
     });
   }
 
+  function closeAllSteps() {
+    if (allStepsExiting) return;
+    setAllStepsExiting(true);
+    setError("");
+    window.setTimeout(() => {
+      setAllStepsOpen(false);
+      setAllStepsExiting(false);
+    }, SLIDE_OUT_MS);
+  }
+
   function scheduleExit(kind: "genre" | "memo" | "task", next: Screen) {
     if (exitTimer.current) clearTimeout(exitTimer.current);
     if (kind === "task") setTaskExiting(true);
@@ -593,32 +646,33 @@ export default function WorkspaceIssues() {
   const stepOpen = stepMissions.filter((issue) => !isIssueSubmitted(issue));
   const stepDone = stepMissions.filter((issue) => isIssueSubmitted(issue));
   const allOpen = openIssues.filter((issue) => !isIssueSubmitted(issue));
-  const scopeOpen = scope === "all" ? allOpen : stepOpen;
   const memberIds = new Set((project?.members ?? []).map((member) => member.id));
   const ownerOf = (issue: Issue) => otherOwnerId(issue, uid, memberIds);
   /** 自分の担当と、まだだれの担当でもないもの。ほかの人の分は1つの項目にまとめる */
-  const available = scopeOpen.filter((issue) => !ownerOf(issue));
-  const doing = sortDoingMissions(available.filter(isMissionDoing), uid);
+  const available = stepOpen.filter((issue) => !ownerOf(issue));
+  /** 最近開いた順。まだ開いていないものは期限が近い順で後ろに並べる */
+  const doing = sortByLastOpened(sortDoingMissions(available.filter(isMissionDoing), uid), openTimes);
   const waiting = sortTodoMissions(available.filter((issue) => !isMissionDoing(issue)));
   /** 何も始めていないときに、大きいカードで1つだけすすめる */
   const upNext =
-    canEdit && scope === "step" && !stepAchieved && doing.length === 0
+    canEdit && !stepAchieved && doing.length === 0
       ? waiting.find((issue) => hasMissionStartArrived(issue.beginAt)) ?? waiting[0] ?? null
       : null;
   const todo = waiting.filter((issue) => issue !== upNext);
-  const othersOpenIssues = scopeOpen.filter((issue) => ownerOf(issue));
-  const othersGroups: OthersMissionGroup[] = (project?.members ?? [])
-    .map((person) => {
-      const theirs = othersOpenIssues.filter((issue) => ownerOf(issue) === person.id);
-      return {
-        person,
-        issues: [
-          ...sortDoingMissions(theirs.filter(isMissionDoing), person.id),
-          ...sortTodoMissions(theirs.filter((issue) => !isMissionDoing(issue))),
-        ],
-      };
-    })
-    .filter((group) => group.issues.length > 0);
+  /** ほかの人だけが担当のもの。始めているものを先に、期限が近い順 */
+  const othersIn = (pool: Issue[]): OthersMission[] => {
+    const theirs = pool.filter((issue) => ownerOf(issue));
+    return [
+      ...sortDoingMissions(theirs.filter(isMissionDoing), uid),
+      ...sortTodoMissions(theirs.filter((issue) => !isMissionDoing(issue))),
+    ].map((issue) => ({
+      issue,
+      people: issueAssigneeIds(issue).flatMap((id) => project?.members.find((member) => member.id === id) ?? []),
+    }));
+  };
+  const stepOthers = othersIn(stepOpen);
+  const allOthers = othersIn(allOpen);
+  const hasTeammates = (project?.members.length ?? 0) > 1;
   /** このステップの外で自分が進めているもの。見落とさないように数だけ出す */
   const doingElsewhere = allOpen.filter(
     (issue) => isMissionDoing(issue) && !ownerOf(issue) && phaseKeyOf(issue) !== stepPhaseId,
@@ -663,22 +717,24 @@ export default function WorkspaceIssues() {
     return `${nodeName(stepNode)} ・ ${state}`;
   }
 
-  /** 「ぜんぶ」では、道の順にステップごとに分けて並べる */
-  const todoGroups: { key: string; label: string; rows: Issue[] }[] =
-    scope === "step"
-      ? [{ key: "step", label: "", rows: todo }]
-      : [
-          ...journey.nodes.map((node) => ({
-            key: node.phase.id,
-            label: `${nodeName(node)} ・ ${node.phase.title}`,
-            rows: todo.filter((issue) => issue.phaseId === node.phase.id),
-          })),
-          {
-            key: "none",
-            label: tx("ステップ未設定", "No step"),
-            rows: todo.filter((issue) => !nodeOf(phaseKeyOf(issue))),
-          },
-        ].filter((group) => group.rows.length > 0);
+  /** 全部のステップのミッションを、道の順にステップごとに分ける。始めているものを先に出す */
+  const allAvailable = allOpen.filter((issue) => !ownerOf(issue));
+  const allStepRows = [
+    ...sortDoingMissions(allAvailable.filter(isMissionDoing), uid),
+    ...sortTodoMissions(allAvailable.filter((issue) => !isMissionDoing(issue))),
+  ];
+  const allStepGroups = [
+    ...journey.nodes.map((node) => ({
+      key: node.phase.id,
+      label: `${nodeName(node)} ・ ${node.phase.title}`,
+      rows: allStepRows.filter((issue) => issue.phaseId === node.phase.id),
+    })),
+    {
+      key: "none",
+      label: tx("ステップ未設定", "No step"),
+      rows: allStepRows.filter((issue) => !nodeOf(phaseKeyOf(issue))),
+    },
+  ].filter((group) => group.rows.length > 0);
 
   const celebrationNode = celebration ? nodeOf(celebration.phaseId) : null;
   const celebrationMissions = celebration ? issuesFor(celebration.phaseId) : [];
@@ -721,6 +777,7 @@ export default function WorkspaceIssues() {
       });
       if (joins) assigneesBeforeStart.current.set(issue.id, assigneeIds);
       setStartedId(issue.id);
+      rememberOpened(issue.id);
       setOthersOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : tx("はじめられませんでした", "Couldn’t start it"));
@@ -785,26 +842,26 @@ export default function WorkspaceIssues() {
 
   const genreOf = (issue: Issue) => resolveGenreMeta(issue.genre, customGenres);
 
-  /** 「つくる」「ゆいと」「ステップ3」など、期限の前に出すひとこと */
-  function notesOf(issue: Issue, show: { genre?: boolean; you?: boolean; step?: boolean }): string[] {
+  /** 「つくる」「ゆいと」など、期限の前に出すひとこと */
+  function notesOf(issue: Issue, show: { genre?: boolean; you?: boolean }): string[] {
     const meta = genreOf(issue);
     const others = othersOf(issue);
     const mine = isIssueAssignedTo(issue, uid);
     return [
       show.genre ? (locale === "en" ? meta.en : meta.ja) : "",
       mine && others ? tx(`${others}と`, `With ${others}`) : mine && show.you ? tx("あなた", "You") : "",
-      show.step && phaseKeyOf(issue) !== stepPhaseId ? nodeName(nodeOf(phaseKeyOf(issue))) : "",
     ].filter(Boolean);
   }
 
-  function renderCard(issue: Issue, small: boolean) {
-    const Card = small ? MissionSmallCard : MissionCard;
+  function renderCard(issue: Issue, index = 0, count = 1) {
     return (
-      <Card
+      <MissionCard
         key={issue.id}
+        className={count > 1 ? "w-[calc(100%-1.75rem)] max-w-[380px] shrink-0 snap-start" : "w-full"}
+        position={count > 1 ? `${index + 1}/${count}` : ""}
         issue={issue}
         genre={genreOf(issue)}
-        notes={notesOf(issue, { genre: !small, you: !small, step: true })}
+        notes={notesOf(issue, { genre: true, you: true })}
         doing={isMissionDoing(issue)}
         isNew={issue.id === startedId}
         busy={completingId === issue.id || startingId !== null}
@@ -816,10 +873,24 @@ export default function WorkspaceIssues() {
     );
   }
 
-  /** 見る範囲を変えたら、一覧の先頭を見せる */
-  function changeScope(next: "step" | "all") {
-    setScope(next);
-    requestAnimationFrame(() => listTopRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  function renderRow(issue: Issue) {
+    return (
+      <MissionRow
+        key={issue.id}
+        issue={issue}
+        genre={genreOf(issue)}
+        notes={notesOf(issue, { genre: !isMissionDoing(issue) })}
+        busy={startingId !== null || completingId === issue.id}
+        onOpen={() => openMission(issue)}
+        onStart={canEdit ? () => void startMission(issue) : undefined}
+        onComplete={canEdit ? () => void completeMission(issue) : undefined}
+      />
+    );
+  }
+
+  function openOthers() {
+    setError("");
+    setOthersOpen(true);
   }
 
   function openGenre(genre: TaskGenre) {
@@ -900,15 +971,16 @@ export default function WorkspaceIssues() {
               </button>
             </div>
 
-            <div ref={listTopRef} className="flex scroll-mt-4 flex-col gap-5">
-              {doing.length > 0 || upNext ? (
-                <ul className="flex flex-col gap-2.5">
-                  {upNext ? renderCard(upNext, false) : null}
-                  {doing.map((issue, index) => renderCard(issue, index >= BIG_DOING_CARDS))}
-                </ul>
+            <div className="flex flex-col gap-5">
+              {doing.length > 0 ? (
+                <DoingCarousel ids={doing.map((issue) => issue.id)}>
+                  {doing.map((issue, index) => renderCard(issue, index, doing.length))}
+                </DoingCarousel>
+              ) : upNext ? (
+                <ul>{renderCard(upNext)}</ul>
               ) : null}
 
-              {scope === "step" && stepMissions.length === 0 && !stepAchieved ? (
+              {stepMissions.length === 0 && !stepAchieved ? (
                 <div className="rounded-[20px] border border-[#e8eaed] bg-white px-4 pb-5 pt-5 text-center">
                   <p className="text-[16px] font-extrabold text-[#202124]">
                     {stepNode
@@ -943,7 +1015,7 @@ export default function WorkspaceIssues() {
                 </div>
               ) : null}
 
-              {scope === "step" && allCleared && canGate && stepNode ? (
+              {allCleared && canGate && stepNode ? (
                 <div className="rounded-[20px] border border-[#e8eaed] bg-white px-4 pb-5 pt-4">
                   <p className="text-[12px] font-bold text-[#C76F00]">
                     {tx("ミッションは全部クリア！", "All missions clear!")}
@@ -957,7 +1029,7 @@ export default function WorkspaceIssues() {
                 </div>
               ) : null}
 
-              {scope === "all" || todo.length > 0 || (stepMissions.length > 0 && !stepAchieved) ? (
+              {todo.length > 0 || (stepMissions.length > 0 && !stepAchieved) ? (
                 <div>
                   <div className="flex min-h-11 items-center justify-between gap-2">
                     <h2 className="whitespace-nowrap text-[15px] font-extrabold text-[#202124]">
@@ -968,15 +1040,7 @@ export default function WorkspaceIssues() {
                         </span>
                       ) : null}
                     </h2>
-                    {scope === "all" ? (
-                      <button
-                        type="button"
-                        onClick={() => changeScope("step")}
-                        className="-mr-2 min-h-11 shrink-0 px-2 text-[13px] font-bold text-[#C76F00] active:opacity-60"
-                      >
-                        {tx("このステップだけ見る", "Only this step")}
-                      </button>
-                    ) : canEdit && !stepAchieved ? (
+                    {canEdit && !stepAchieved ? (
                       <button
                         type="button"
                         onClick={() => setQuickAddOpen(true)}
@@ -988,52 +1052,22 @@ export default function WorkspaceIssues() {
                       </button>
                     ) : null}
                   </div>
-                  {todoGroups.map((group) =>
-                    group.rows.length > 0 ? (
-                      <div key={group.key}>
-                        {group.label ? (
-                          <h3 className="mt-3 truncate text-[12px] font-bold text-[#C76F00]">{group.label}</h3>
-                        ) : null}
-                        <ul>
-                          {group.rows.map((issue) => (
-                            <MissionRow
-                              key={issue.id}
-                              issue={issue}
-                              genre={genreOf(issue)}
-                              notes={notesOf(issue, { genre: true })}
-                              busy={startingId !== null || completingId === issue.id}
-                              onOpen={() => openMission(issue)}
-                              onStart={canEdit ? () => void startMission(issue) : undefined}
-                              onComplete={canEdit ? () => void completeMission(issue) : undefined}
-                            />
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null,
-                  )}
-                  {scope === "all" && todo.length === 0 ? (
-                    <p className="py-3 text-[13px] text-[#5f6368]">
-                      {tx("まだ始めていないミッションはないよ", "Nothing waiting to be started")}
-                    </p>
-                  ) : null}
+                  {todo.length > 0 ? <ul>{todo.map(renderRow)}</ul> : null}
                 </div>
               ) : null}
             </div>
 
             <div className="-mt-1.5 flex flex-col">
-              {othersGroups.length > 0 ? (
-                <OthersMissionsEntry
-                  groups={othersGroups}
-                  onOpen={() => {
-                    setError("");
-                    setOthersOpen(true);
-                  }}
-                />
+              {hasTeammates || stepOthers.length > 0 ? (
+                <OthersMissionsEntry missions={stepOthers} onOpen={openOthers} />
               ) : null}
-              {scope === "step" && allOpen.length > stepOpen.length ? (
+              {allOpen.length > stepOpen.length ? (
                 <button
                   type="button"
-                  onClick={() => changeScope("all")}
+                  onClick={() => {
+                    setError("");
+                    setAllStepsOpen(true);
+                  }}
                   className="flex min-h-12 w-full items-center gap-2 text-left text-[13px] font-semibold text-[#5f6368] active:opacity-60"
                 >
                   <span className="min-w-0 flex-1">
@@ -1047,7 +1081,7 @@ export default function WorkspaceIssues() {
                   <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#80868b]" strokeWidth={2} aria-hidden />
                 </button>
               ) : null}
-              {scope === "step" && stepMissions.length > 0 && !allCleared && canGate && stepNode ? (
+              {stepMissions.length > 0 && !allCleared && canGate && stepNode ? (
                 <button
                   type="button"
                   onClick={() => flow.openGate(stepNode.phase.id)}
@@ -1059,7 +1093,7 @@ export default function WorkspaceIssues() {
               ) : null}
             </div>
 
-            {scope === "step" && stepDone.length > 0 ? (
+            {stepDone.length > 0 ? (
               <div className={stepOpen.length > 0 || !stepAchieved ? "-mt-5 border-t border-[#eceef0]" : ""}>
                 {stepAchieved ? (
                   <h2 className="text-[15px] font-extrabold text-[#202124]">
@@ -1293,18 +1327,11 @@ export default function WorkspaceIssues() {
         />
       ) : null}
 
-      {othersOpen && screen.kind === "step" && othersGroups.length > 0 ? (
+      {othersOpen && screen.kind === "step" ? (
         <OthersMissionsSheet
-          groups={othersGroups}
-          scopeLabel={scope === "all" ? tx("ぜんぶのステップ", "All steps") : nodeName(stepNode)}
-          genreOf={genreOf}
-          notesOf={(issue, person) => {
-            const together = othersOf(issue, person.id);
-            return [
-              together ? tx(`${together}と`, `With ${together}`) : "",
-              scope === "all" ? nodeName(nodeOf(phaseKeyOf(issue))) : "",
-            ].filter(Boolean);
-          }}
+          missions={allStepsOpen ? allOthers : stepOthers}
+          scopeLabel={allStepsOpen ? tx("ぜんぶのステップ", "All steps") : nodeName(stepNode)}
+          stepOf={(issue) => (allStepsOpen ? nodeName(nodeOf(phaseKeyOf(issue))) : "")}
           busy={startingId !== null}
           error={error}
           onOpen={openMission}
@@ -1313,10 +1340,48 @@ export default function WorkspaceIssues() {
         />
       ) : null}
 
+      {allStepsOpen ? (
+        <IssuesSlidePanel exiting={allStepsExiting} zClass="z-[190]">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={closeAllSteps}
+              className="-ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-zinc-100"
+              aria-label={tx("戻る", "Back")}
+            >
+              <ArrowLeft className="h-5 w-5" aria-hidden />
+            </button>
+            <div className="min-w-0">
+              <h2 className="text-[19px] font-black leading-snug text-[#202124]">
+                {tx("のこりのミッション", "Missions left")}
+              </h2>
+              <p className="text-[12px] text-[#5f6368]">{tx("ぜんぶのステップ", "All steps")}</p>
+            </div>
+          </div>
+          {allStepGroups.map((group) => (
+            <section key={group.key} className="mt-4">
+              <h3 className="truncate text-[12px] font-bold text-[#C76F00]">{group.label}</h3>
+              <ul>{group.rows.map(renderRow)}</ul>
+            </section>
+          ))}
+          {allStepGroups.length === 0 ? (
+            <p className="py-6 text-[13px] text-[#5f6368]">
+              {tx("自分ができるミッションは、もうないよ", "No missions left for you")}
+            </p>
+          ) : null}
+          {hasTeammates || allOthers.length > 0 ? (
+            <div className="mt-4">
+              <OthersMissionsEntry missions={allOthers} onOpen={openOthers} />
+            </div>
+          ) : null}
+          {error ? <p className="pt-3 text-sm font-bold text-[#d93025]">{error}</p> : null}
+        </IssuesSlidePanel>
+      ) : null}
+
       {startedIssue && screen.kind === "step" && !dueEditIssue ? (
         <div
           role="status"
-          className="fixed inset-x-4 bottom-[calc(var(--bottom-nav-clearance)+0.75rem)] z-[150] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-[#202124] py-1 pl-4 pr-2 text-[13.5px] font-semibold text-white shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)]"
+          className="fixed inset-x-4 bottom-[calc(var(--bottom-nav-clearance)+0.75rem)] z-[195] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-[#202124] py-1 pl-4 pr-2 text-[13.5px] font-semibold text-white shadow-[0_8px_24px_-8px_rgba(0,0,0,0.4)]"
         >
           <span>
             {startedIssue.dueDate

@@ -189,7 +189,7 @@ export function MissionPlanSheet({ context, justDecided, splitTitle, onClose, on
                   }`}
                 />
                 {row.on ? (
-                  <div className="flex gap-1.5 pb-2" role="group" aria-label={tx("かかる日数", "How long it takes")}>
+                  <div className="flex gap-1.5 pb-2" role="group" aria-label={tx("期限", "Due")}>
                     <MissionSizeChips value={row.days} onChange={(days) => patch(row.key, { days })} />
                   </div>
                 ) : null}
