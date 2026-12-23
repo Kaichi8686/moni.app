@@ -19,7 +19,7 @@ import { isLongerThanMission, isMissionSize, type MissionSize } from "@/lib/work
 import { resolveGenreMeta } from "@/lib/workspace/taskGenres";
 import type { CustomTaskGenreDef, Member, TaskGenre } from "@/lib/workspace/types";
 
-/** 大きさ（2日・3日・1週間）で決める。日付指定・決めないも選べる */
+/** 2日後・3日後・1週間後から選ぶ。日付指定・決めないも選べる */
 type DueChoice = MissionSize | "date" | "none";
 
 type Props = {
@@ -99,7 +99,7 @@ export function MissionQuickAddSheet({
   }, [members, uid]);
 
   const size = isMissionSize(due) ? due : null;
-  // 大きさで決めたときの期限は、「やる」を押した日から数える
+  // 「2日後」などで決めたときの期限は、「やる」を押した日から数える
   const resolvedDue = due === "date" ? dateInputToIso(dueDate) : null;
   const tooLong = due === "date" && isLongerThanMission(dueDate);
   const canSave = title.trim().length > 0 && !saving && (due !== "date" || Boolean(resolvedDue));
@@ -249,7 +249,7 @@ export function MissionQuickAddSheet({
         ) : null}
 
         <div className="flex gap-2.5 border-b border-[#eceef0] py-3">
-          <p className="w-14 shrink-0 text-[12px] leading-[34px] text-[#5f6368]">{tx("大きさ", "Size")}</p>
+          <p className="w-14 shrink-0 text-[12px] leading-[34px] text-[#5f6368]">{tx("期限", "Due")}</p>
           <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
             <MissionSizeChips value={size} onChange={setDue} />
             <label className={`${CHIP} ${due === "date" ? CHIP_ON : CHIP_OFF} relative cursor-pointer`}>
@@ -275,6 +275,11 @@ export function MissionQuickAddSheet({
             >
               {tx("決めない", "No date")}
             </button>
+            {size ? (
+              <p className="w-full text-[11.5px] text-[#5f6368]">
+                {tx("「やる」を押した日から数えるよ", "Counted from the day you press Start")}
+              </p>
+            ) : null}
           </div>
         </div>
 

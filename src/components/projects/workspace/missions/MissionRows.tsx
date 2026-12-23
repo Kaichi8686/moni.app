@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarDays, Check, Pin } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Pin } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { dueLabel } from "@/lib/workspace/missionHelpers";
+import { dueLabel, isMissionDoing } from "@/lib/workspace/missionHelpers";
 import { missionSizeFromLabels, missionSizeLabel } from "@/lib/workspace/missionSize";
 import type { GenreDisplayMeta } from "@/lib/workspace/taskGenres";
 import type { Issue } from "@/lib/workspace/types";
@@ -81,6 +81,9 @@ function ClearButton({
 }
 
 type CardProps = {
+  className?: string;
+  /** 何枚目か（「1/3」）。1枚だけのときは空 */
+  position?: string;
   issue: Issue;
   genre: GenreDisplayMeta;
   /** ジャンル・担当・ステップなど、期限の前に出すひとこと */
@@ -96,11 +99,10 @@ type CardProps = {
   onComplete?: () => void;
 };
 
-const cardTone = (isNew: boolean) =>
-  isNew ? "border-[#FF9600] bg-[#FFFBF4] shadow-[inset_0_0_0_1px_#FF9600]" : "border-[#e8eaed] bg-white";
-
 /** 大きいミッションカード */
 export function MissionCard({
+  className = "",
+  position = "",
   issue,
   genre,
   notes,
@@ -115,12 +117,15 @@ export function MissionCard({
   const { tx } = useI18n();
   return (
     <li
-      className={`relative rounded-[20px] border px-4 pb-[18px] pt-3.5 transition-colors duration-500 ${cardTone(isNew)}`}
+      className={`relative flex flex-col rounded-[20px] border px-4 pb-[18px] pt-3.5 transition-colors duration-500 ${
+        isNew ? "border-[#FF9600] bg-[#FFFBF4] shadow-[inset_0_0_0_1px_#FF9600]" : "border-[#e8eaed] bg-white"
+      } ${className}`}
     >
       <p className="text-[12px] font-bold text-[#C76F00]">
         {doing ? tx("いまやってる", "Doing now") : tx("次にやること", "Up next")}
+        {position ? <span className="ml-1.5 font-semibold tabular-nums text-[#5f6368]">{position}</span> : null}
       </p>
-      <div className="mt-2 flex items-center gap-3">
+      <div className="mb-3.5 mt-2 flex items-center gap-3">
         <MissionGenreTile meta={genre} size="lg" />
         <div className="min-w-0 flex-1">
           <button type="button" onClick={onOpen} className={`block w-full ${MISSION_COVER}`}>
@@ -129,7 +134,7 @@ export function MissionCard({
           <MissionMeta issue={issue} notes={notes} doing={doing} onEditDue={onEditDue} />
         </div>
       </div>
-      <div className="mt-3.5 flex items-stretch gap-2.5">
+      <div className="mt-auto flex items-stretch gap-2.5">
         {doing ? (
           <DuoButton
             onClick={onOpen}
@@ -156,28 +161,7 @@ export function MissionCard({
   );
 }
 
-/** 小さいミッションカード（同時に3つ以上やっているときの、3つ目から） */
-export function MissionSmallCard({ issue, genre, notes, doing, isNew, busy, onOpen, onEditDue, onComplete }: CardProps) {
-  const { tx } = useI18n();
-  return (
-    <li
-      className={`relative flex items-center gap-3 rounded-[18px] border py-3 pl-4 pr-3.5 transition-colors duration-500 ${cardTone(isNew)}`}
-    >
-      <MissionGenreTile meta={genre} size="row" />
-      <div className="min-w-0 flex-1">
-        <button type="button" onClick={onOpen} className={`block w-full ${MISSION_COVER}`}>
-          <span className="line-clamp-2 text-[15px] font-bold leading-snug text-[#202124]">{issue.title}</span>
-        </button>
-        <MissionMeta issue={issue} notes={[tx("いまやってる", "Doing now"), ...notes]} doing={doing} onEditDue={onEditDue} />
-      </div>
-      {onComplete ? (
-        <ClearButton issue={issue} busy={busy} onComplete={onComplete} className="h-11 w-12 rounded-[14px]" />
-      ) : null}
-    </li>
-  );
-}
-
-/** のこりのミッションの1行。どれでも「やる」で始められる */
+/** のこりのミッションの1行。どれでも「やる」で始められる。もう始めているものは「いまやってる」と出す */
 export function MissionRow({
   issue,
   genre,
@@ -196,6 +180,7 @@ export function MissionRow({
   onComplete?: () => void;
 }) {
   const { tx } = useI18n();
+  const doing = isMissionDoing(issue);
   return (
     <li className="relative flex min-h-[64px] items-center gap-3 border-b border-[#eceef0] py-2.5">
       {onComplete ? (
@@ -216,10 +201,19 @@ export function MissionRow({
         </button>
         <div className="mt-0.5 flex items-center gap-1.5">
           <MissionGenreTile meta={genre} size="sm" />
-          <MissionMeta issue={issue} notes={notes} doing={false} />
+          {doing ? (
+            <span className="-mr-1 shrink-0 text-[12.5px] font-bold text-[#C76F00]">
+              {tx("いまやってる", "Doing now")}・
+            </span>
+          ) : null}
+          <MissionMeta issue={issue} notes={notes} doing={doing} />
         </div>
       </div>
-      {onStart ? <StartButton issue={issue} busy={busy} onStart={onStart} /> : null}
+      {doing ? (
+        <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#80868b]" strokeWidth={2} aria-hidden />
+      ) : onStart ? (
+        <StartButton issue={issue} busy={busy} onStart={onStart} />
+      ) : null}
     </li>
   );
 }
