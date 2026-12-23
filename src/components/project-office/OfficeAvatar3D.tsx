@@ -161,11 +161,12 @@ const POSES: Record<WorkerPose, PoseTarget> = {
   operate: { ...STAND, armR: -1.3, spreadR: -0.1, nod: 0.18 },
 };
 
+/** 正面（+z）を0とした体の回転。left は -x（画面の左）、right は +x */
 const FACING_YAW: Record<NonNullable<Props["facing"]>, number> = {
   down: 0,
   up: Math.PI,
-  left: Math.PI / 2,
-  right: -Math.PI / 2,
+  left: -Math.PI / 2,
+  right: Math.PI / 2,
 };
 
 /** 頭の大きさ（体に対して） */

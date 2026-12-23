@@ -93,7 +93,7 @@ export function ProjectOfficeCanvas({
             depth={stage.height}
             ceiling={ceilingHeightForStage(stage)}
             // 狭い倉庫では人が小さくなりすぎないよう、少し寄る
-            hFovDeg={stage.level <= 0 ? 74 : 82}
+            hFovDeg={stage.level <= 0 ? 78 : 84}
           />
         ) : (
           <RoomInteriorCamera
