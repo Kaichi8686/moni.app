@@ -13,7 +13,7 @@ import {
   dueKeyForSize,
   isMissionSize,
   MISSION_SIZES,
-  missionSizeLabel,
+  missionDueLabel,
   type MissionSize,
 } from "@/lib/workspace/missionSize";
 import { listStepTaskGenres, resolveGenreMeta } from "@/lib/workspace/taskGenres";
@@ -285,7 +285,7 @@ export function MissionModal({ conversationId, userId, defaultProjectId, scopePr
       <Field label={tx("いつまで", "Due")}>
         <Chips
           options={[
-            ...MISSION_SIZES.map((s) => ({ value: String(s), label: missionSizeLabel(s, tx) })),
+            ...MISSION_SIZES.map((s) => ({ value: String(s), label: missionDueLabel(s, tx) })),
             { value: "date", label: tx("日付", "Date") },
             { value: "none", label: tx("決めない", "No date") },
           ]}

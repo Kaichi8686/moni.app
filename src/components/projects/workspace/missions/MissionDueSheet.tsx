@@ -47,6 +47,7 @@ export function MissionDueSheet({ title, dueKey, onClose, onSave, onPutBack }: P
       <p className="mt-4 text-[12px] text-[#5f6368]">{tx("今日から", "From today")}</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         <MissionSizeChips
+          asDue
           value={MISSION_SIZES.find((size) => dueKeyForSize(size) === value) ?? null}
           onChange={(size) => setValue(dueKeyForSize(size))}
         />

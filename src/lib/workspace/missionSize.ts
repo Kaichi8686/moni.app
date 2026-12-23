@@ -29,6 +29,11 @@ export function missionSizeLabel(size: MissionSize, tx: (ja: string, en: string)
   return size === 7 ? tx("1週間", "1 week") : tx(`${size}日`, `${size} days`);
 }
 
+/** 「いつまで」を選ぶときの名前。今日から数えた日を指す */
+export function missionDueLabel(size: MissionSize, tx: (ja: string, en: string) => string): string {
+  return size === 7 ? tx("1週間後", "In 1 week") : tx(`${size}日後`, `In ${size} days`);
+}
+
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
