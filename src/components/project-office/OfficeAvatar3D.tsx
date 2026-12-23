@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { Vector2, type Group } from "three";
 import { clothesHex, hairHex, pantsHex, skinHex } from "@/lib/project-office/avatarLooks";
 import type { AvatarLook } from "@/lib/project-office/types";
+import type { WorkerMotion, WorkerPose } from "@/lib/project-office/workerSim";
 import { HairMesh, type HeadShape } from "@/components/project-office/HairMesh";
 
 /**
@@ -126,6 +127,38 @@ type Props = {
   facing?: "down" | "up" | "left" | "right";
   walking?: boolean;
   scale?: number;
+  /**
+   * 毎フレームの位置・向き・姿勢を返す関数。渡すと position / facing / walking より優先し、
+   * 座る・打つ・書くなどの姿勢をなめらかにつなぐ。
+   */
+  getMotion?: () => WorkerMotion | undefined;
+};
+
+type PoseTarget = {
+  /** 腰を落とす量 */
+  drop: number;
+  /** もも・ひざ・腕の前後の曲げ（ラジアン。もも・腕は負で前へ） */
+  hip: number;
+  knee: number;
+  armL: number;
+  armR: number;
+  /** 腕の開き（正で外、負で内） */
+  spreadL: number;
+  spreadR: number;
+  /** うつむき */
+  nod: number;
+};
+
+const STAND: PoseTarget = { drop: 0, hip: 0, knee: 0, armL: 0.04, armR: 0.04, spreadL: 0.09, spreadR: 0.09, nod: 0 };
+const POSES: Record<WorkerPose, PoseTarget> = {
+  stand: STAND,
+  walk: STAND,
+  type: { ...STAND, drop: 0.13, hip: -1.25, knee: 1.15, armL: -1.2, armR: -1.2, spreadL: -0.14, spreadR: -0.14, nod: 0.2 },
+  floor: { ...STAND, drop: 0.62, hip: -1.62, knee: 0.1, armL: -0.85, armR: -0.85, spreadL: -0.16, spreadR: -0.16, nod: 0.34 },
+  sofa: { ...STAND, drop: 0.13, hip: -1.4, knee: 1.25, armL: -0.85, armR: -0.85, spreadL: -0.16, spreadR: -0.16, nod: 0.32 },
+  notes: { ...STAND, armL: -1.1, armR: -1.2, spreadL: -0.3, spreadR: -0.34, nod: 0.32 },
+  reach: { ...STAND, armR: -1.75, nod: 0 },
+  operate: { ...STAND, armR: -1.3, spreadR: -0.1, nod: 0.18 },
 };
 
 const FACING_YAW: Record<NonNullable<Props["facing"]>, number> = {
@@ -154,12 +187,17 @@ const TORSO_PROFILE: [number, number][] = [
   [0.001, 1.15],
 ];
 
-export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", walking = false, scale = 1 }: Props) {
+export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", walking = false, scale = 1, getMotion }: Props) {
   const group = useRef<Group>(null);
   const leftLeg = useRef<Group>(null);
   const rightLeg = useRef<Group>(null);
   const leftArm = useRef<Group>(null);
   const rightArm = useRef<Group>(null);
+  const leftKnee = useRef<Group>(null);
+  const rightKnee = useRef<Group>(null);
+  const headPivot = useRef<Group>(null);
+  const tablet = useRef<Group>(null);
+  const drop = useRef<number | null>(null);
 
   const colors = useMemo(() => {
     const clothes = clothesHex(look);
@@ -187,9 +225,71 @@ export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", wa
         ? "shirt"
         : "tee";
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     if (!group.current) return;
     const t = state.clock.elapsedTime;
+    const motion = getMotion?.();
+    if (motion) {
+      const { pose } = motion;
+      const to = POSES[pose];
+      let { hip, armL, armR, spreadR, nod } = to;
+      let hipR = hip;
+      let kneeL = to.knee;
+      let kneeR = to.knee;
+      let bob = Math.sin(t * 1.8) * 0.006;
+      let headTurn = Math.sin(t * 0.7) * 0.12;
+      if (pose === "walk") {
+        const s = Math.sin(t * 8);
+        hip = s * 0.5;
+        hipR = -s * 0.5;
+        kneeL = Math.max(0, -Math.cos(t * 8)) * 0.6;
+        kneeR = Math.max(0, Math.cos(t * 8)) * 0.6;
+        armL = -s * 0.4;
+        armR = s * 0.4;
+        bob = Math.abs(s) * 0.03;
+        headTurn = 0;
+      } else if (pose === "type" || pose === "floor" || pose === "sofa") {
+        // 打っては少し止まり、ときどき顔を上げる
+        const typing = Math.sin(t * 0.9) > -0.55 ? 1 : 0;
+        armL += Math.sin(t * 17) * 0.05 * typing;
+        armR += Math.sin(t * 17 + 2.1) * 0.05 * typing;
+        if (!typing) nod -= 0.2;
+      } else if (pose === "notes") {
+        const writing = Math.sin(t * 0.8) > -0.4 ? 1 : 0;
+        armR += Math.sin(t * 9) * 0.05 * writing;
+        spreadR += Math.sin(t * 6) * 0.05 * writing;
+        if (!writing) nod -= 0.3;
+      } else if (pose === "reach") {
+        armR += Math.sin(t * 1.3) * 0.22;
+        spreadR += Math.sin(t * 4.2) * 0.16;
+      } else if (pose === "operate") {
+        armR += Math.sin(t * 2.4) * 0.1;
+      }
+      const speed = pose === "walk" ? 16 : 8;
+      const damp = (from: number, target: number) => THREE.MathUtils.damp(from, target, speed, delta);
+      const bend = (g: Group | null, x: number) => {
+        if (g) g.rotation.x = damp(g.rotation.x, x);
+      };
+      bend(leftLeg.current, hip);
+      bend(rightLeg.current, hipR);
+      bend(leftKnee.current, kneeL);
+      bend(rightKnee.current, kneeR);
+      bend(leftArm.current, armL);
+      bend(rightArm.current, armR);
+      bend(headPivot.current, nod);
+      if (headPivot.current) headPivot.current.rotation.y = damp(headPivot.current.rotation.y, headTurn);
+      if (leftArm.current) leftArm.current.rotation.z = damp(leftArm.current.rotation.z, -to.spreadL);
+      if (rightArm.current) rightArm.current.rotation.z = damp(rightArm.current.rotation.z, spreadR);
+      if (tablet.current) {
+        const s = damp(tablet.current.scale.x, pose === "notes" ? 1 : 0);
+        tablet.current.visible = s > 0.02;
+        tablet.current.scale.setScalar(Math.max(0.001, s));
+      }
+      drop.current = drop.current === null ? to.drop : damp(drop.current, to.drop);
+      group.current.position.set(motion.x, bob - drop.current, motion.z);
+      group.current.rotation.y = motion.yaw;
+      return;
+    }
     if (walking) {
       const swing = Math.sin(t * 10) * 0.6;
       if (leftLeg.current) leftLeg.current.rotation.x = swing;
@@ -213,20 +313,28 @@ export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", wa
     <group ref={group} position={position} rotation={[0, FACING_YAW[facing], 0]} scale={scale}>
       {/* 足 */}
       {([
-        [leftLeg, -0.07],
-        [rightLeg, 0.07],
-      ] as const).map(([ref, x]) => (
-        <group key={x} ref={ref} position={[x, 0.66, 0]}>
-          <mesh position={[0, -0.29, 0]} castShadow>
-            <capsuleGeometry args={[0.05, 0.46, 8, 16]} />
+        [leftLeg, leftKnee, -0.07],
+        [rightLeg, rightKnee, 0.07],
+      ] as const).map(([hipRef, kneeRef, x]) => (
+        <group key={x} ref={hipRef} position={[x, 0.66, 0]}>
+          {/* もも */}
+          <mesh position={[0, -0.16, 0]} castShadow>
+            <capsuleGeometry args={[0.05, 0.22, 8, 16]} />
             <meshStandardMaterial color={colors.pants} roughness={0.88} />
           </mesh>
-          <mesh position={[0, -0.555, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.049, 0.011, 8, 20]} />
-            <meshStandardMaterial color={colors.pantsDark} roughness={0.88} />
-          </mesh>
-          <group position={[0, -0.62, 0]}>
-            <Sneaker accent={colors.clothes} />
+          {/* ひざから下 */}
+          <group ref={kneeRef} position={[0, -0.3, 0]}>
+            <mesh position={[0, -0.135, 0]} castShadow>
+              <capsuleGeometry args={[0.05, 0.17, 8, 16]} />
+              <meshStandardMaterial color={colors.pants} roughness={0.88} />
+            </mesh>
+            <mesh position={[0, -0.255, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <torusGeometry args={[0.049, 0.011, 8, 20]} />
+              <meshStandardMaterial color={colors.pantsDark} roughness={0.88} />
+            </mesh>
+            <group position={[0, -0.32, 0]}>
+              <Sneaker accent={colors.clothes} />
+            </group>
           </group>
         </group>
       ))}
@@ -284,14 +392,29 @@ export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", wa
             <sphereGeometry args={[0.013, 10, 10]} />
             <meshStandardMaterial color={colors.skin} roughness={0.78} />
           </mesh>
+          {/* メモを取るときのタブレット（左手に持つ） */}
+          {getMotion && side === -1 ? (
+            <group ref={tablet} position={[0.07, -0.43, 0.03]} rotation={[0.35, 0, 0]} scale={0.001}>
+              <mesh castShadow>
+                <boxGeometry args={[0.2, 0.27, 0.014]} />
+                <meshStandardMaterial color="#3c4148" roughness={0.6} />
+              </mesh>
+              <mesh position={[0, 0, 0.009]}>
+                <planeGeometry args={[0.17, 0.235]} />
+                <meshStandardMaterial color="#f7fbff" emissive="#cfe6ff" emissiveIntensity={0.35} />
+              </mesh>
+            </group>
+          ) : null}
         </group>
       ))}
 
       {/* 頭（髪・顔ごと縮めて、あごを首の上にのせる） */}
-      <group position={[0, headLift, 0]} scale={HEAD_SCALE}>
-      <HeadMesh shape={look.faceShape} skin={colors.skin} head={head} />
-      <HairMesh look={look} color={colors.hair} head={head} />
-      <Face look={look} skin={colors.skin} hair={colors.hair} />
+      <group ref={headPivot} position={[0, NECK_TOP, 0]}>
+        <group position={[0, headLift - NECK_TOP, 0]} scale={HEAD_SCALE}>
+          <HeadMesh shape={look.faceShape} skin={colors.skin} head={head} />
+          <HairMesh look={look} color={colors.hair} head={head} />
+          <Face look={look} skin={colors.skin} hair={colors.hair} />
+        </group>
       </group>
     </group>
   );
