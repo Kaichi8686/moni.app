@@ -12,8 +12,6 @@ import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { HOME_PROJECTS_HREF, resolveAppEntryHref } from "@/lib/navigation/homeProjects";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
-import { AxisResumeCard } from "@/components/axis-onboarding/AxisResumeCard";
-import { ShapeResumeCard } from "@/components/shape/ShapeResumeCard";
 import { WhyResumeCard } from "@/components/why/WhyResumeCard";
 
 const MoniLanding = dynamic(
@@ -5029,9 +5027,7 @@ export function MoniHomeApp() {
           }
         >
           <div className="flex min-h-0 flex-1 flex-col">
-            <AxisResumeCard showStartFallback />
             <WhyResumeCard showStartFallback />
-            <ShapeResumeCard variant="card" />
             <div
               className="flex shrink-0 gap-1 border-b border-zinc-100"
               role="tablist"

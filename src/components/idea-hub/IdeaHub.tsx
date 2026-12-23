@@ -5,10 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { IdeaGardenApp } from "@/components/idea-garden/IdeaGardenApp";
-import { AxisOnboardingApp } from "@/components/axis-onboarding/AxisOnboardingApp";
-import { AxisResumeCard } from "@/components/axis-onboarding/AxisResumeCard";
 import { ShapeApp } from "@/components/shape/ShapeApp";
-import { ShapeResumeCard } from "@/components/shape/ShapeResumeCard";
 import { WhyApp } from "@/components/why/WhyApp";
 import { WhyResumeCard } from "@/components/why/WhyResumeCard";
 import { IdeaInterviewApp } from "@/components/idea-interview/IdeaInterviewApp";
@@ -24,7 +21,7 @@ import type { WhyPersistedState } from "@/lib/why/types";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type HubView = "mine" | "chat" | "board" | "interviews";
-type SparkMode = "grow" | "why" | "shape" | "ai" | "axis";
+type SparkMode = "grow" | "why" | "shape" | "ai";
 
 function viewFromTab(tab: IdeaHubTab, board: boolean): HubView {
   if (board) return "board";
@@ -35,16 +32,7 @@ function viewFromTab(tab: IdeaHubTab, board: boolean): HubView {
 
 function parseSparkMode(raw: string | null, tab: IdeaHubTab): SparkMode {
   if (tab === "excavate" || tab === "qna") return "ai";
-  // 必須導線は根っこをつくる。旧 why / office 等も寄せる
-  if (
-    raw === "axis" ||
-    raw === "why" ||
-    raw === "office" ||
-    raw === "league" ||
-    raw === "contest"
-  ) {
-    return "axis";
-  }
+  if (raw === "why") return "why";
   if (raw === "shape") return "shape";
   return "grow";
 }
@@ -158,7 +146,7 @@ function IdeaHubInner() {
       replaceParams((params) => {
         params.delete("tab");
         params.delete("view");
-        if (mode === "axis" || mode === "why") params.set("spark", "axis");
+        if (mode === "why") params.set("spark", "why");
         else if (mode === "shape") params.set("spark", "shape");
         else params.delete("spark");
       });
@@ -191,16 +179,15 @@ function IdeaHubInner() {
   );
 
   const inAiChat = view === "chat";
-  const inAxis = view === "mine" && sparkMode === "axis";
   const inWhy = view === "mine" && sparkMode === "why";
   const inShape = view === "mine" && sparkMode === "shape";
   const hideBottomNav =
-    inAiChat || inAxis || inWhy || inShape || (view === "mine" && gardenImmersive);
+    inAiChat || inWhy || inShape || (view === "mine" && gardenImmersive);
   const showSparkToggle =
-    (view === "mine" && !gardenImmersive && !inAxis && !inWhy && !inShape) || inAiChat;
+    (view === "mine" && !gardenImmersive && !inWhy && !inShape) || inAiChat;
 
   const sparkToggle = showSparkToggle ? (
-    <div className="grid grid-cols-3 gap-1 rounded-2xl bg-zinc-100/95 p-1 shadow-sm ring-1 ring-zinc-200/80 backdrop-blur">
+    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-zinc-100/95 p-1 shadow-sm ring-1 ring-zinc-200/80 backdrop-blur">
       <button
         type="button"
         onClick={() => setSparkMode("grow")}
@@ -209,15 +196,6 @@ function IdeaHubInner() {
         }`}
       >
         {tx("花", "Grow")}
-      </button>
-      <button
-        type="button"
-        onClick={() => setSparkMode("axis")}
-        className={`min-h-11 rounded-xl px-1 text-[12px] font-extrabold tracking-tight transition sm:text-sm ${
-          sparkMode === "axis" ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700"
-        }`}
-      >
-        軸
       </button>
       <button
         type="button"
@@ -234,7 +212,7 @@ function IdeaHubInner() {
   return (
     <div
       className={`relative bg-white ${
-        inAiChat || inAxis || inWhy || inShape
+        inAiChat || inWhy || inShape
           ? "flex h-[100dvh] flex-col overflow-hidden"
           : `min-h-[100dvh] ${hideBottomNav ? "" : "pb-bottom-nav"}`
       }`}
@@ -264,15 +242,11 @@ function IdeaHubInner() {
       {view === "mine" && sparkMode === "grow" ? (
         <div className={showSparkToggle ? "pt-14" : undefined}>
           <div className="mx-auto max-w-lg px-4 pt-2">
-            <AxisResumeCard variant="banner" />
             <WhyResumeCard variant="banner" />
-            <ShapeResumeCard variant="banner" />
           </div>
           <IdeaGardenApp key={gardenKey} onImmersiveChange={setGardenImmersive} />
         </div>
       ) : null}
-
-      {inAxis ? <AxisOnboardingApp onExit={goHome} /> : null}
 
       {inWhy ? <WhyApp onExit={goHome} onContinueToShape={goShape} /> : null}
 
@@ -285,13 +259,6 @@ function IdeaHubInner() {
           <p className="text-center text-sm text-zinc-600">
             先にWhyを確定してから、かたちを考えます。
           </p>
-          <button
-            type="button"
-            onClick={() => setSparkMode("axis")}
-            className="min-h-12 rounded-full bg-[var(--startup-accent)] px-6 text-sm font-semibold text-white"
-          >
-            軸づくりへ
-          </button>
           <button type="button" onClick={goHome} className="min-h-12 text-sm text-zinc-500">
             閉じる
           </button>

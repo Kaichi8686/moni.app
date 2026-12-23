@@ -357,6 +357,32 @@ export function axisLineOf(state: AxisOnboardingState): string {
   return statementLine(state.why);
 }
 
+/** 軸の一文が確定し、封まで終わっている。アプリ利用の前提。 */
+export function isAxisReady(state: AxisOnboardingState): boolean {
+  const settled = settleRootOnly(state);
+  return (
+    settled.why?.status === "confirmed" &&
+    settled.masu[1].status === "cleared" &&
+    Boolean(statementLine(settled.why))
+  );
+}
+
+export function decidedAxisLine(ownerId?: string | null): string {
+  const state = loadBestAxisState(ownerId);
+  if (state.why?.status !== "confirmed") return "";
+  return statementLine(state.why);
+}
+
+/** 別端末などでプロフィールに残った一文から、確定済みの軸を復元する */
+export function restoreDecidedAxis(line: string, ownerId?: string | null): AxisOnboardingState {
+  const text = line.trim();
+  let state = emptyAxisState();
+  state = confirmRoot(state, { text, nickname: "" });
+  state = finishRoot(state, text.slice(0, 10));
+  saveAxisState(state, ownerId);
+  return state;
+}
+
 export function emptyWhyDraft(): AxisWhyStatement {
   return {
     contribution: "",

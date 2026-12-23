@@ -10,6 +10,7 @@ import type { FollowListUser, ProfileProjectHighlight, ProfileView } from "@/lib
 import { profileUsername } from "@/lib/profile/username";
 
 const PROFILE_SELECTS = [
+  "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,social_issues,interest_fields,birthday,age,gender,country,axis_line",
   "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,social_issues,interest_fields,birthday,age,gender,country",
   "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,social_issues,birthday,age,gender,country",
   "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,birthday,age,gender,country",
@@ -111,6 +112,7 @@ export async function loadProfileView(
     avatarUrl,
     backgroundUrl: backgroundRaw,
     bio: resolveProfileBio(row as { bio?: string | null; goal?: string | null }),
+    axisLine: typeof row.axis_line === "string" ? row.axis_line.trim() : "",
     website: (row.website as string | null)?.trim() || null,
     ...(school ? { school } : {}),
     ...(location ? { location } : {}),
@@ -244,4 +246,25 @@ export async function hasPendingFollowRequest(
     .eq("status", "pending")
     .maybeSingle();
   return Boolean(data);
+}
+
+export async function loadProfileAxisLine(
+  client: SupabaseClient,
+  userId: string,
+): Promise<string> {
+  const { data, error } = await client.from("profiles").select("axis_line").eq("id", userId).maybeSingle();
+  if (error) return "";
+  const line = (data as { axis_line?: string | null } | null)?.axis_line;
+  return typeof line === "string" ? line.trim() : "";
+}
+
+export async function saveProfileAxisLine(
+  client: SupabaseClient,
+  userId: string,
+  line: string,
+): Promise<boolean> {
+  const axisLine = line.trim();
+  if (!axisLine) return false;
+  const { error } = await client.from("profiles").update({ axis_line: axisLine }).eq("id", userId);
+  return !error;
 }

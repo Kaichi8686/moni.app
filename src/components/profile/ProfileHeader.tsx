@@ -246,6 +246,17 @@ export function ProfileHeader({
             <p className="text-[13px] font-medium text-zinc-500">@{profile.username}</p>
           </div>
 
+          {profile.axisLine ? (
+            <div className="rounded-xl border border-[#EE7430]/25 bg-[#FFF7F2] px-3.5 py-3">
+              <p className="text-[11px] font-semibold tracking-wide text-[#EE7430]">
+                {tx("軸", "Axis")}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-[14px] leading-[1.65] text-zinc-800">
+                {profile.axisLine}
+              </p>
+            </div>
+          ) : null}
+
           {profile.bio ? (
             <p className="whitespace-pre-wrap text-[14px] leading-[1.65] text-zinc-700">{profile.bio}</p>
           ) : null}

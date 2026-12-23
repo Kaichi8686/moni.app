@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** 旧コンテスト入口 → Why 設定モードへ */
+/** 旧コンテスト入口 → アイデアへ */
 export default function ContestPage() {
-  redirect("/idea?spark=axis");
+  redirect("/idea");
 }
