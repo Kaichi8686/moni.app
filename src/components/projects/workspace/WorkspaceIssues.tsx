@@ -44,11 +44,11 @@ import { dueKeyForSize, missionSizeFromLabels } from "@/lib/workspace/missionSiz
 import { shouldResumeGenreCreate } from "@/lib/workspace/genreCreateDraft";
 import { readIssueCreateDraft, readIssueCreateOpen } from "@/lib/workspace/issueCreateDraft";
 import {
-  getStepMemoFiles,
+  getProjectMemoFiles,
   mergeMissionFilesIntoMemo,
-  stepMemoKey,
+  PROJECT_MEMO_FILE_LIMIT,
   storedWorkFileRefInUse,
-  upsertStepMemoFiles,
+  upsertProjectMemoFiles,
 } from "@/lib/workspace/genreMemos";
 import type { IssueWorkFile } from "@/lib/workspace/issueWorkFiles";
 import { dateInputToIso, isoToDateInput, isIssueSubmitted, isTaskGenre, type TaskGenre } from "@/lib/workspace/issueWork";
@@ -465,13 +465,13 @@ export default function WorkspaceIssues() {
   const memoIssue = useMemo((): Issue | null => {
     if (!screen || screen.kind !== "memo") return null;
     const now = new Date().toISOString();
-    const workFiles = getStepMemoFiles(coachingContext.genreMemos, screen.phaseId).map((file) => ({
+    const workFiles = getProjectMemoFiles(coachingContext.genreMemos).map((file) => ({
       ...file,
       required: undefined,
       completedAt: undefined,
     }));
     return {
-      id: `step-memo:${screen.phaseId ?? "none"}`,
+      id: "project-memo",
       title: tx("メモ", "Memo"),
       status: "todo",
       priority: "no_priority",
@@ -514,24 +514,29 @@ export default function WorkspaceIssues() {
     return issuesFor(phaseId, genre).filter((issue) => !isIssueSubmitted(issue)).length;
   }
 
-  async function saveMissionFilesToMemo(phaseId: PhaseKey, files: IssueWorkFile[]) {
-    const merged = mergeMissionFilesIntoMemo(getStepMemoFiles(coachingContext.genreMemos, phaseId), files);
+  async function saveMissionFilesToMemo(files: IssueWorkFile[]) {
+    const merged = mergeMissionFilesIntoMemo(getProjectMemoFiles(coachingContext.genreMemos), files);
     if (!merged.ok) {
-      throw new Error(tx("メモに置けるファイルは40件までです", "A memo can hold up to 40 files"));
+      throw new Error(
+        tx(
+          `メモに置けるファイルは${PROJECT_MEMO_FILE_LIMIT}件までです`,
+          `A memo can hold up to ${PROJECT_MEMO_FILE_LIMIT} files`,
+        ),
+      );
     }
-    const nextMemos = upsertStepMemoFiles(coachingContext.genreMemos, phaseId, merged.files);
+    const nextMemos = upsertProjectMemoFiles(coachingContext.genreMemos, merged.files);
     await saveCoachingContext({ genreMemos: nextMemos });
   }
 
   function storedFileStillUsed(
     file: IssueWorkFile,
-    except: { issueId?: string; memoPhaseId?: PhaseKey },
+    except: { issueId?: string; memoFileId?: string },
   ): boolean {
     return storedWorkFileRefInUse(file, {
       issues,
       memos: coachingContext.genreMemos,
       exceptIssueId: except.issueId,
-      exceptMemoKey: except.memoPhaseId !== undefined ? stepMemoKey(except.memoPhaseId) : undefined,
+      exceptMemoFileId: except.memoFileId,
     });
   }
 
@@ -1561,7 +1566,7 @@ export default function WorkspaceIssues() {
 
       {showMemoPanel && memoIssue ? (
         <IssuesSlidePanel
-          key={`memo-${screen.phaseId ?? "none"}`}
+          key="memo-project"
           exiting={memoExiting}
           animateEnter
           zClass="z-[210]"
@@ -1570,7 +1575,7 @@ export default function WorkspaceIssues() {
             variant="memo"
             issue={memoIssue}
             members={project?.members ?? []}
-            stepLabel={stepLabel(screen.phaseId, sortedPhases, tx)}
+            stepLabel={project?.name ?? ""}
             genreLabel=""
             uid={uid}
             canEdit={canEdit}
@@ -1584,15 +1589,11 @@ export default function WorkspaceIssues() {
                 required: undefined,
                 completedAt: undefined,
               }));
-              const nextMemos = upsertStepMemoFiles(
-                coachingContext.genreMemos,
-                screen.phaseId,
-                nextFiles,
-              );
+              const nextMemos = upsertProjectMemoFiles(coachingContext.genreMemos, nextFiles);
               await saveCoachingContext({ genreMemos: nextMemos });
             }}
             shouldDeleteStoredFile={(file) =>
-              !storedFileStillUsed(file, { memoPhaseId: screen.phaseId })
+              !storedFileStillUsed(file, { memoFileId: file.id })
             }
             registerBackHandler={registerBackHandler}
           />
@@ -1648,7 +1649,7 @@ export default function WorkspaceIssues() {
             }}
             onSaveFilesToMemo={
               canEdit
-                ? (files) => saveMissionFilesToMemo(activeIssue.phaseId ?? screen.phaseId, files)
+                ? (files) => saveMissionFilesToMemo(files)
                 : undefined
             }
             shouldDeleteStoredFile={(file) =>
