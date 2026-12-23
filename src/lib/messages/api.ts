@@ -703,7 +703,7 @@ export async function fetchConversationMessages(
     reactionsByMessage.set(mid, list);
   }
 
-  // プロジェクト側で完了・再開されたタスクを、カードにも反映する
+  // プロジェクト側で完了・再開されたミッションを、カードにも反映する
   const taskIds = rows
     .filter((row) => row.content_type === "task_card")
     .map((row) => (row.metadata as { task_id?: unknown } | null)?.task_id)

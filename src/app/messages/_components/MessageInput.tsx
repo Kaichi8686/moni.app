@@ -6,17 +6,16 @@ import {
   CheckCircle,
   Clock,
   ImageIcon,
-  Paperclip,
   Plus,
   SendHorizontal,
   UserPlus,
 } from "lucide-react";
 import { CollabRequestModal } from "@/app/messages/_components/CollabRequestModal";
 import { ScheduleSendModal } from "@/app/messages/_components/ScheduleSendModal";
-import { TaskCreateModal } from "@/app/messages/_components/TaskCreateModal";
+import { MissionModal } from "@/app/messages/_components/MissionModal";
 import { VoiceRecordButton } from "@/app/messages/_components/VoiceRecorder";
 import { sendMessage } from "@/lib/messages/api";
-import { createProjectTask, deleteProjectTask } from "@/lib/messages/projectTask";
+import { addMissionToProject, removeProjectMission } from "@/lib/messages/chatMission";
 import {
   cancelScheduled,
   fetchScheduledMessages,
@@ -31,7 +30,7 @@ import {
   clearTyping,
   unbindTypingChannel,
 } from "@/lib/messages/typing";
-import { uploadMessageFile, uploadMessageImage, uploadMessageVoice } from "@/lib/messages/upload";
+import { uploadMessageImage, uploadMessageVoice } from "@/lib/messages/upload";
 import { formatDeadline } from "@/lib/messages/formatTime";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
@@ -67,7 +66,6 @@ export function MessageInput({
   const [showTask, setShowTask] = useState(false);
   const [showSchedule, setShowSchedule] = useState(false);
   const [scheduled, setScheduled] = useState<ScheduledMessage[]>([]);
-  const fileRef = useRef<HTMLInputElement>(null);
   const imageRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
@@ -135,13 +133,13 @@ export function MessageInput({
     }
   };
 
-  const sendTask = async (metadata: TaskCardMetadata): Promise<string | null> => {
+  const sendMission = async (metadata: TaskCardMetadata): Promise<string | null> => {
     if (!supabase) return tx("送信に失敗しました", "Failed to send");
     let taskId: string | undefined;
     if (metadata.project_id) {
-      const created = await createProjectTask(supabase, metadata.project_id, metadata);
-      if (!created.ok) return tx("プロジェクトに登録できませんでした", "Could not add to the project");
-      taskId = created.id;
+      const created = await addMissionToProject(supabase, metadata);
+      if (!created) return tx("ミッションタブに追加できませんでした", "Could not add to Missions");
+      taskId = created;
     }
     const sent = await insert({
       conversationId,
@@ -155,7 +153,7 @@ export function MessageInput({
       return null;
     }
     // カードが送れなかったのに、プロジェクトにだけ残るのを防ぐ
-    if (taskId) await deleteProjectTask(supabase, taskId);
+    if (taskId) await removeProjectMission(supabase, taskId);
     return tx("送信に失敗しました", "Failed to send");
   };
 
@@ -202,50 +200,25 @@ export function MessageInput({
     }
   };
 
-  const onFilePicked = async (file: File | undefined) => {
+  const onImagePicked = async (file: File | undefined) => {
     if (!file || !supabase) return;
     try {
-      if (file.type.startsWith("image/")) {
-        const { url, width, height } = await uploadMessageImage(
-          supabase,
-          senderId,
-          conversationId,
-          file,
-        );
-        await insert({
-          conversationId,
-          senderId,
-          contentType: "image",
-          metadata: { url, width, height },
-          replyToId: replyTo?.id,
-        });
-        return;
-      }
-      const meta = await uploadMessageFile(supabase, senderId, conversationId, file);
-      await insert({
-        conversationId,
-        senderId,
-        content: meta.filename,
-        contentType: "file",
-        metadata: meta,
-        replyToId: replyTo?.id,
-      });
+      const metadata = await uploadMessageImage(supabase, senderId, conversationId, file);
+      await insert({ conversationId, senderId, contentType: "image", metadata, replyToId: replyTo?.id });
     } catch (e) {
-      alert(e instanceof Error ? e.message : tx("ファイル送信に失敗", "Failed to send file"));
+      alert(e instanceof Error ? e.message : tx("写真を送れませんでした", "Failed to send photo"));
     }
   };
 
   const extras = [
-    { id: "file", icon: Paperclip, label: tx("ファイル", "File") },
     { id: "collab", icon: UserPlus, label: tx("コラボ依頼", "Collab request") },
-    { id: "task", icon: CheckCircle, label: tx("タスク", "Task") },
+    { id: "task", icon: CheckCircle, label: tx("ミッション", "Mission") },
     { id: "schedule", icon: Calendar, label: tx("予定送信", "Schedule send") },
   ] as const;
 
   const runExtra = (id: (typeof extras)[number]["id"]) => {
     setShowExtras(false);
-    if (id === "file") fileRef.current?.click();
-    else if (id === "collab") setShowCollab(true);
+    if (id === "collab") setShowCollab(true);
     else if (id === "task") setShowTask(true);
     else setShowSchedule(true);
   };
@@ -253,7 +226,7 @@ export function MessageInput({
   const onPick = (e: ChangeEvent<HTMLInputElement>) => {
     const picked = e.target.files?.[0];
     e.target.value = "";
-    void onFilePicked(picked);
+    void onImagePicked(picked);
   };
 
   const iconButton =
@@ -261,7 +234,6 @@ export function MessageInput({
 
   return (
     <div className="shrink-0 border-t border-zinc-100 bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
-      <input ref={fileRef} type="file" accept="image/*,*/*" className="hidden" onChange={onPick} />
       <input ref={imageRef} type="file" accept="image/*" className="hidden" onChange={onPick} />
 
       {scheduled.length > 0 ? (
@@ -339,7 +311,7 @@ export function MessageInput({
       </div>
 
       {showExtras ? (
-        <div className="grid grid-cols-4 gap-y-4 px-1 pb-3 pt-5">
+        <div className="grid grid-cols-3 gap-y-4 px-1 pb-3 pt-5">
           {extras.map((item) => (
             <button
               key={item.id}
@@ -373,12 +345,12 @@ export function MessageInput({
         />
       ) : null}
       {showTask ? (
-        <TaskCreateModal
+        <MissionModal
           conversationId={conversationId}
           userId={senderId}
           defaultProjectId={projectId}
           onClose={() => setShowTask(false)}
-          onSubmit={sendTask}
+          onSubmit={sendMission}
         />
       ) : null}
       {showSchedule ? (

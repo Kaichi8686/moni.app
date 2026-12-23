@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export const FIELD_CLASS =
@@ -13,13 +13,15 @@ type SheetProps = {
   canSubmit: boolean;
   busy?: boolean;
   error?: string;
+  /** 前の画面があるときだけ、戻るボタンを出す */
+  onBack?: () => void;
   onClose: () => void;
   onSubmit: () => void;
   children: ReactNode;
 };
 
 /** 下から出る入力シート。送信ボタンは常に見える位置に固定する */
-export function FormSheet({ title, submitLabel, canSubmit, busy, error, onClose, onSubmit, children }: SheetProps) {
+export function FormSheet({ title, submitLabel, canSubmit, busy, error, onBack, onClose, onSubmit, children }: SheetProps) {
   const { tx } = useI18n();
   return (
     <div
@@ -39,7 +41,17 @@ export function FormSheet({ title, submitLabel, canSubmit, busy, error, onClose,
         className="flex max-h-[90%] w-full max-w-lg flex-col rounded-t-2xl bg-white sm:rounded-2xl"
       >
         <div className="flex shrink-0 items-center justify-between py-2 pl-4 pr-2">
-          <h2 className="text-lg font-bold text-zinc-900">{title}</h2>
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-900 active:bg-zinc-100"
+              aria-label={tx("戻る", "Back")}
+            >
+              <ChevronLeft className="h-6 w-6" strokeWidth={1.75} />
+            </button>
+          ) : null}
+          <h2 className="min-w-0 flex-1 truncate text-lg font-bold text-zinc-900">{title}</h2>
           <button
             type="button"
             onClick={onClose}

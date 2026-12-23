@@ -4,7 +4,11 @@ import { getAuthedUserId } from "@/lib/auth/getAuthedUserId";
 import { applyCardAction, type CardAction } from "@/lib/messages/cardActions";
 import { joinProject } from "@/lib/projects/joinProject";
 import { describeSupabaseAdminConfig, getSupabaseAdmin } from "@/lib/supabaseAdmin";
-import { assigneeWriteFields, withAssigneeLabels } from "@/lib/workspace/issueAssignees";
+import { parseCoachingContext } from "@/lib/projects/coachingContext";
+import { assigneeWriteFields, issueAssigneeIds, withAssigneeLabels } from "@/lib/workspace/issueAssignees";
+import { mapIssueRow, type IssueRowDb } from "@/lib/workspace/mapRows";
+import { missionSizeFromLabels } from "@/lib/workspace/missionSize";
+import { resolveGenreMeta } from "@/lib/workspace/taskGenres";
 
 export const runtime = "nodejs";
 
@@ -20,6 +24,8 @@ function parseAction(raw: unknown): CardAction | null {
       return a.status === "accepted" || a.status === "declined" ? { type: a.type, status: a.status } : null;
     case "task_check":
       return typeof a.itemId === "string" ? { type: a.type, itemId: a.itemId } : null;
+    case "task_link":
+      return typeof a.taskId === "string" && UUID_RE.test(a.taskId) ? { type: a.type, taskId: a.taskId } : null;
     case "collab_withdraw":
     case "task_toggle":
     case "task_claim":
@@ -27,6 +33,40 @@ function parseAction(raw: unknown): CardAction | null {
     default:
       return null;
   }
+}
+
+const tokyoDay = (iso: unknown) =>
+  typeof iso === "string" ? new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" }) : undefined;
+
+/** ミッションタブに登録された内容を、カードに出す形で読む。本人が参加していないプロジェクトなら null */
+async function readLinkedMission(
+  admin: SupabaseClient,
+  taskId: string,
+  userId: string,
+): Promise<Record<string, unknown> | null> {
+  const { data: row } = await admin.from("project_issues").select("*").eq("id", taskId).maybeSingle();
+  if (!row || !(await belongsToProject(admin, row.project_id as string, userId))) return null;
+  const issue = mapIssueRow(row as IssueRowDb);
+  const assigneeIds = issueAssigneeIds(issue);
+  const [{ data: project }, { data: profiles }] = await Promise.all([
+    admin.from("projects").select("name, coaching_context").eq("id", issue.projectId).maybeSingle(),
+    admin.from("profiles").select("id, display_name").in("id", assigneeIds),
+  ]);
+  const names = new Map((profiles ?? []).map((p) => [p.id as string, p.display_name as string | null]));
+  return {
+    title: issue.title,
+    description: issue.workspaceText || undefined,
+    genre: issue.genre,
+    genre_name: resolveGenreMeta(issue.genre, parseCoachingContext(project?.coaching_context).customTaskGenres).ja,
+    size: missionSizeFromLabels(issue.labels) ?? undefined,
+    begin_at: tokyoDay(issue.beginAt),
+    due_date: tokyoDay(issue.dueDate),
+    assignees: assigneeIds.map((id) => ({ id, name: names.get(id)?.trim() || "メンバー" })),
+    project_id: issue.projectId,
+    project_name: (project?.name as string | undefined) ?? undefined,
+    phase_id: issue.phaseId,
+    status: issue.status === "done" ? "done" : "created",
+  };
 }
 
 async function belongsToProject(admin: SupabaseClient, projectId: string, userId: string): Promise<boolean> {
@@ -38,7 +78,7 @@ async function belongsToProject(admin: SupabaseClient, projectId: string, userId
 }
 
 /**
- * コラボ依頼の返事やタスクの完了など、カードの操作を保存する。
+ * コラボ依頼の返事やミッションの完了など、カードの操作を保存する。
  * messages の RLS は送信者しか更新を許さないため、受け取った人の操作はここで検証して書く。
  */
 export async function POST(req: NextRequest) {
@@ -51,6 +91,12 @@ export async function POST(req: NextRequest) {
   const messageId = typeof body?.messageId === "string" ? body.messageId : "";
   const action = parseAction(body?.action);
   if (!UUID_RE.test(messageId) || !action) return reply("不正なリクエストです", 400);
+
+  if (action.type === "task_link") {
+    const mission = await readLinkedMission(admin, action.taskId, auth.userId);
+    if (!mission) return reply("プロジェクトのメンバーだけが追加できます", 403);
+    action.mission = mission;
+  }
 
   const { data: profile } = await admin
     .from("profiles")
@@ -92,7 +138,8 @@ export async function POST(req: NextRequest) {
       if (!(await belongsToProject(admin, issue.project_id as string, auth.userId))) {
         return reply("プロジェクトのメンバーだけが操作できます", 403);
       }
-      metadata.status = issue.status === "done" ? "done" : "created";
+      // 完了の切り替えは、押した人に見えていたカードの状態から決める
+      if (action.type !== "task_toggle") metadata.status = issue.status === "done" ? "done" : "created";
     }
 
     const senderId = message.sender_id as string;
@@ -134,16 +181,24 @@ export async function POST(req: NextRequest) {
         const assignees = assigneeWriteFields([auth.userId]);
         const patch =
           action.type === "task_toggle"
-            ? { status: result.metadata.status === "done" ? "done" : "todo" }
+            ? result.metadata.status === "done"
+              ? { status: "done", submitted_at: new Date().toISOString() }
+              : { status: "todo", submitted_at: null }
             : {
                 assignee_id: assignees.assignee_id,
                 labels: withAssigneeLabels(issue.labels as string[] | null, assignees.assignee_ids),
               };
-        const { error: issueError } = await admin
-          .from("project_issues")
-          .update({ ...patch, updated_at: new Date().toISOString() })
-          .eq("id", issue.id);
-        if (issueError) return reply("プロジェクトのタスクを更新できませんでした", 500);
+        const updateIssue = (fields: Record<string, unknown>) =>
+          admin
+            .from("project_issues")
+            .update({ ...fields, updated_at: new Date().toISOString() })
+            .eq("id", issue.id);
+        let { error: issueError } = await updateIssue(patch);
+        // submitted_at 列がまだ無い環境では、状態だけ更新する
+        if (issueError && "status" in patch && /submitted_at|schema cache|42703/i.test(issueError.message)) {
+          ({ error: issueError } = await updateIssue({ status: patch.status }));
+        }
+        if (issueError) return reply("ミッションタブを更新できませんでした", 500);
       }
       return NextResponse.json({ metadata: result.metadata });
     }

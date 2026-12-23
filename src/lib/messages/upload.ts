@@ -1,8 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { validateProjectImageFile } from "@/lib/projects/uploadProjectImage";
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
-
 export async function uploadMessageImage(
   client: SupabaseClient,
   userId: string,
@@ -39,29 +37,6 @@ export async function uploadMessageVoice(
   });
   if (error) throw new Error(error.message);
   return client.storage.from("post-images").getPublicUrl(path).data.publicUrl;
-}
-
-export async function uploadMessageFile(
-  client: SupabaseClient,
-  userId: string,
-  conversationId: string,
-  file: File,
-): Promise<{ url: string; filename: string; size_bytes: number; mime_type: string }> {
-  if (file.size > MAX_FILE_BYTES) throw new Error("ファイルは10MB以下にしてください。");
-  const safeName = file.name.replace(/[^\w.\-()]/g, "_").slice(0, 120);
-  const path = `${userId}/messages/${conversationId}/files/${Date.now()}-${safeName}`;
-  const { error } = await client.storage.from("post-images").upload(path, file, {
-    contentType: file.type || "application/octet-stream",
-    cacheControl: "3600",
-  });
-  if (error) throw new Error(error.message);
-  const { data } = client.storage.from("post-images").getPublicUrl(path);
-  return {
-    url: data.publicUrl,
-    filename: file.name,
-    size_bytes: file.size,
-    mime_type: file.type || "application/octet-stream",
-  };
 }
 
 function imageDimensions(file: File): Promise<{ width: number; height: number }> {

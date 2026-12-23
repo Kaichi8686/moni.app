@@ -1,6 +1,7 @@
 "use client";
 
-import { withMissionSizeLabel, type MissionSize } from "@/lib/workspace/missionSize";
+import type { MissionSize } from "@/lib/workspace/missionSize";
+import { insertMission } from "@/lib/workspace/insertMission";
 import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Trash2, UserPlus, Users, Radio } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -52,7 +53,6 @@ import {
   type IssueWork,
   type TaskGenre,
 } from "@/lib/workspace/issueWork";
-import { serializeIssueWorkFiles } from "@/lib/workspace/issueWorkFiles";
 import { assigneeWriteFields, withAssigneeLabels } from "@/lib/workspace/issueAssignees";
 import { simplifyIssueText } from "@/lib/workspace/issuePlainLanguage";
 import {
@@ -569,9 +569,6 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
     }): Promise<string | null> => {
       if (!supabase || !canEdit || !uid) return null;
       const phase = input.phaseId ? phases.find((p) => p.id === input.phaseId) : undefined;
-      const title = simplifyIssueText(input.title.trim());
-      const genre = input.genre ?? "think";
-      const workFiles = serializeIssueWorkFiles(input.workFiles ?? []);
 
       let dueDate = input.dueDate ?? null;
       if (
@@ -597,85 +594,22 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         });
       }
 
-      const assignees =
-        input.assigneeIds !== undefined
-          ? assigneeWriteFields(input.assigneeIds)
-          : assigneeWriteFields(input.assigneeId ? [input.assigneeId] : []);
-
-      const baseLabels = withMissionSizeLabel(
-        withBeginLabel(withGenreLabel(input.phaseId ? ["roadmap"] : [], genre), input.beginAt ?? null),
-        input.size,
-      );
-      const workspaceText = (input.description ?? "").trim();
-      const workForPack: IssueWork = {
-        genre,
-        workspaceText,
-        workspaceBoard: null,
-        workFiles,
-        attachments: [],
-        submittedAt: null,
-        pinnedAt: null,
-      };
-      // 列が無い環境でも復元できるよう、作成時ファイルは description にも二重保存する
-      const packedDescription =
-        workFiles.length > 0 ? packWorkDescription(workForPack) : workspaceText;
-
-      const row: Record<string, unknown> = {
-        project_id: projectId,
-        phase_id: input.phaseId ?? null,
-        title,
-        description: packedDescription,
+      const id = await insertMission(supabase, {
+        projectId,
+        phaseId: input.phaseId,
+        title: input.title,
+        description: input.description,
         status: input.status,
         priority: input.priority,
-        assignee_id: assignees.assignee_id,
-        assignee_ids: assignees.assignee_ids,
-        due_date: dueDate,
-        begin_at: input.beginAt ?? null,
-        labels: withAssigneeLabels(baseLabels, assignees.assignee_ids),
-        genre,
-        workspace_text: workspaceText,
-        work_files_json: workFiles,
-        attachment_urls: [],
-      };
-
-      async function insertReturningId(payload: Record<string, unknown>): Promise<{ id: string | null; error: Error | null }> {
-        const { data, error: err } = await supabase!.from("project_issues").insert(payload).select("id").maybeSingle();
-        if (err) return { id: null, error: new Error(err.message) };
-        const id = data && typeof (data as { id?: unknown }).id === "string" ? (data as { id: string }).id : null;
-        return { id, error: null };
-      }
-
-      let payload: Record<string, unknown> = { ...row };
-      let result = await insertReturningId(payload);
-      if (result.error && /assignee_ids|schema cache|42703/i.test(result.error.message)) {
-        payload = { ...payload };
-        delete payload.assignee_ids;
-        result = await insertReturningId(payload);
-      }
-      if (result.error && /work_files_json|schema cache|42703/i.test(result.error.message)) {
-        payload = { ...payload, description: packedDescription };
-        delete payload.work_files_json;
-        result = await insertReturningId(payload);
-      }
-      if (
-        result.error &&
-        /genre|workspace_text|attachment_urls|begin_at|schema cache|42703/i.test(result.error.message)
-      ) {
-        // 任意列だけ外す。作成時ファイルは work_files_json か packed description で残す
-        payload = { ...payload };
-        delete payload.genre;
-        delete payload.workspace_text;
-        delete payload.attachment_urls;
-        delete payload.begin_at;
-        delete payload.assignee_ids;
-        if (!payload.work_files_json) {
-          payload.description = packedDescription;
-        }
-        result = await insertReturningId(payload);
-      }
-      if (result.error) throw result.error;
+        assigneeIds: input.assigneeIds !== undefined ? input.assigneeIds : input.assigneeId ? [input.assigneeId] : [],
+        genre: input.genre,
+        size: input.size,
+        beginAt: input.beginAt,
+        dueDate,
+        workFiles: input.workFiles,
+      });
       if (!input.skipReload) await reload();
-      return result.id;
+      return id;
     },
     [canEdit, issues, phases, project, projectId, reload, schedules, uid],
   );

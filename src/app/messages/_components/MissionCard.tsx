@@ -11,6 +11,8 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 type Props = {
   metadata: TaskCardMetadata;
   onAction: (action: CardAction) => Promise<void>;
+  /** まだミッションタブに入っていないとき、入れる画面を開く */
+  onAddToProject: () => void;
 };
 
 function CheckMark({ on, round }: { on: boolean; round?: boolean }) {
@@ -26,7 +28,7 @@ function CheckMark({ on, round }: { on: boolean; round?: boolean }) {
   );
 }
 
-export function TaskCreateCard({ metadata, onAction }: Props) {
+export function MissionCard({ metadata, onAction, onAddToProject }: Props) {
   const { locale, tx } = useI18n();
   const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
@@ -62,10 +64,17 @@ export function TaskCreateCard({ metadata, onAction }: Props) {
           {metadata.title}
         </span>
       </button>
-      <div className="space-y-2 pb-3 pl-[3.25rem] pr-4 text-[13px]">
+      <div className="space-y-1.5 pb-3 pl-[3.25rem] pr-4 text-[13px]">
         {metadata.description ? (
           <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-600 [overflow-wrap:anywhere]">
             {metadata.description}
+          </p>
+        ) : null}
+        {metadata.genre_name ? <p className="text-zinc-600">{metadata.genre_name}</p> : null}
+        {metadata.begin_at && !done ? (
+          <p className="text-zinc-600">
+            {formatDeadline(metadata.begin_at, locale)}
+            {tx("から", " start")}
           </p>
         ) : null}
         {metadata.due_date ? (
@@ -124,13 +133,22 @@ export function TaskCreateCard({ metadata, onAction }: Props) {
       ) : null}
       {metadata.task_id && metadata.project_id ? (
         <Link
-          href={`/projects/${metadata.project_id}/issues`}
+          href={`/projects/${metadata.project_id}/issues?task=${metadata.task_id}`}
           className="flex h-11 items-center justify-center border-t border-zinc-100 px-4 text-sm font-medium text-zinc-600 active:bg-zinc-50"
         >
           <span className="truncate">{metadata.project_name || tx("プロジェクト", "Project")}</span>
-          <span className="shrink-0">{tx("で見る", ": view")}</span>
+          <span className="shrink-0">{tx("のミッションを開く", ": open mission")}</span>
         </Link>
-      ) : null}
+      ) : done ? null : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onAddToProject}
+          className="h-11 w-full border-t border-zinc-100 text-sm font-semibold text-[#B85C00] active:bg-zinc-50 disabled:opacity-50"
+        >
+          {tx("ミッションタブに追加", "Add to Missions")}
+        </button>
+      )}
     </div>
   );
 }
