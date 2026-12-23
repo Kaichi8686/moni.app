@@ -1,5 +1,5 @@
 import { isIssueAssignedTo } from "@/lib/workspace/issueAssignees";
-import { daysUntilDue, isIssueSubmitted } from "@/lib/workspace/issueWork";
+import { daysUntilDue, isIssueSubmitted, isoToDateInput } from "@/lib/workspace/issueWork";
 import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
 import type { BuiltinTaskGenre, Issue, TaskGenre, Project } from "@/lib/workspace/types";
 import { hasMeaningfulTargetDate } from "@/lib/workspace/issueDueSchedule";
@@ -83,19 +83,6 @@ export function hasMissionStartArrived(
   return tokyoDateKey(now) >= startKey;
 }
 
-export type DuePreset = "today" | "thisWeek" | "nextWeek";
-
-/** 期限プリセット → YYYY-MM-DD（週末は日曜日） */
-export function duePresetToYmd(preset: DuePreset, now = new Date()): string {
-  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (preset === "today") return ymd(base);
-  const toSunday = (7 - base.getDay()) % 7;
-  const sunday = new Date(base);
-  sunday.setDate(base.getDate() + toSunday);
-  if (preset === "nextWeek") sunday.setDate(sunday.getDate() + 7);
-  return ymd(sunday);
-}
-
 /** 「あと2日」「今日まで」「3日すぎてる」 */
 export function dueLabel(
   dueDate: string | undefined | null,
@@ -111,19 +98,29 @@ export function dueLabel(
   return { text: tx(`${date.getMonth() + 1}/${date.getDate()}まで`, `Due ${date.getMonth() + 1}/${date.getDate()}`), urgent: false };
 }
 
-/**
- * 次にやるミッション：ピン留め → 自分が担当 → 期限が近い順。
- * 未提出がなければ null。
- */
-export function pickNextMission(open: Issue[], uid: string | null): Issue | null {
-  if (open.length === 0) return null;
-  const pinned = open
-    .filter((issue) => Boolean(issue.pinnedAt))
-    .sort((a, b) => (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? ""));
-  if (pinned.length > 0) return pinned[0]!;
-  const mine = uid ? open.filter((issue) => isIssueAssignedTo(issue, uid)) : [];
-  const pool = mine.length > 0 ? mine : open;
-  return sortIssuesByDueDate(pool)[0] ?? null;
+/** 「やる」を押して取り組んでいる途中か。いくつでも同時に進められる */
+export function isMissionDoing(issue: Pick<Issue, "status" | "submittedAt">): boolean {
+  return !isIssueSubmitted(issue) && (issue.status === "in_progress" || issue.status === "in_review");
+}
+
+/** いまやってる：自分のものを先に、期限が近い順 */
+export function sortDoingMissions(issues: Issue[], uid: string | null): Issue[] {
+  const sorted = sortIssuesByDueDate(issues);
+  return [
+    ...sorted.filter((issue) => isIssueAssignedTo(issue, uid)),
+    ...sorted.filter((issue) => !isIssueAssignedTo(issue, uid)),
+  ];
+}
+
+/** やることリスト：ピン留め → 期限が近い順 → 足した順（期限なし） */
+export function sortTodoMissions(issues: Issue[]): Issue[] {
+  const due = (issue: Issue) => isoToDateInput(issue.dueDate) || "9999";
+  return [...issues].sort(
+    (a, b) =>
+      (b.pinnedAt ?? "").localeCompare(a.pinnedAt ?? "") ||
+      due(a).localeCompare(due(b)) ||
+      a.createdAt.localeCompare(b.createdAt),
+  );
 }
 
 /**

@@ -15,7 +15,7 @@ type Props = {
   done: number;
   total: number;
   streakDays: number;
-  /** 次のミッションがあるとき「次のミッションへ」 */
+  /** まだ残っているとき「つぎをえらぶ」（どれからやるかは自分で決める） */
   hasNext: boolean;
   /** 全部クリアして「できた？」へ進めるとき */
   onCheckStep?: () => void;
@@ -41,7 +41,7 @@ export function MissionCelebration({
   const primary = onCheckStep
     ? { label: tx("「できた？」をたしかめる", "Check the step"), run: onCheckStep }
     : hasNext
-      ? { label: tx("次のミッションへ", "Next mission"), run: onNext }
+      ? { label: tx("つぎをえらぶ", "Pick the next one"), run: onNext }
       : { label: tx("とじる", "Close"), run: onClose };
 
   useEffect(() => {

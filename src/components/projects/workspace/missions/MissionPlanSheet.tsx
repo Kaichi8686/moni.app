@@ -240,7 +240,7 @@ export function MissionPlanSheet({ context, justDecided, splitTitle, onClose, on
         {saving
           ? tx("追加中…", "Adding…")
           : picked.length > 0
-            ? tx(`この${picked.length}つではじめる`, `Start with ${picked.length === 1 ? "this one" : `these ${picked.length}`}`)
+            ? tx(`この${picked.length}つをリストに入れる`, `Add ${picked.length === 1 ? "this one" : `these ${picked.length}`} to the list`)
             : tx("ミッションを選ぼう", "Pick a mission")}
       </DuoButton>
       <button

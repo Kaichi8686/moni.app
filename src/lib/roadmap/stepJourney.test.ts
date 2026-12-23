@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildStepJourney, defaultJourneyPhaseId, roadmapProgressPct } from "@/lib/roadmap/stepJourney";
+import { buildStepJourney, defaultJourneyPhaseId, journeyStops, roadmapProgressPct } from "@/lib/roadmap/stepJourney";
 
 const phase = (id: string, order: number, status = "planned", sideOf?: string) => ({ id, title: id, order, status, sideOf });
 
@@ -22,6 +22,20 @@ describe("buildStepJourney", () => {
       ["step:a1", "step:b2", "side:b-side", "step:c3", "waypoint:wp1", "waypoint:wp2"],
     );
     assert.equal(currentStepId, "b");
+  });
+
+  it("moves between steps with the arrows, stopping at flags only when they hold missions", () => {
+    const journey = buildStepJourney(phases, ["wp1", "wp2"], undefined);
+    const base = { hasMissions: () => false, activeId: "b", hasUnassigned: false };
+    assert.deepEqual(journeyStops(journey, base), ["a", "b", "c"]);
+    assert.deepEqual(journeyStops(journey, { ...base, hasMissions: (id) => id === "wp1", hasUnassigned: true }), [
+      "a",
+      "b",
+      "c",
+      "wp1",
+      null,
+    ]);
+    assert.deepEqual(journeyStops(journey, { ...base, activeId: "b-side" }), ["a", "b", "b-side", "c"]);
   });
 
   it("never treats a flag as the current step", () => {
