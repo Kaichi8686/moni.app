@@ -24,6 +24,8 @@ import {
   toggleReaction,
 } from "@/lib/messages/api";
 import { applyCardAction, type CardAction } from "@/lib/messages/cardActions";
+import { addMissionToProject, removeProjectMission } from "@/lib/messages/chatMission";
+import { MissionModal } from "@/app/messages/_components/MissionModal";
 import { runCardAction } from "@/lib/messages/runCardAction";
 import { formatDayDivider } from "@/lib/messages/formatTime";
 import { profileToSender } from "@/lib/messages/mappers";
@@ -34,7 +36,7 @@ import { closeProjectCluster, openProjectCluster } from "@/lib/navigation/projec
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { ConversationSkeleton } from "@/components/ui/Skeleton";
-import type { Message, MessageSender } from "@/lib/types/messages";
+import type { Message, MessageSender, TaskCardMetadata } from "@/lib/types/messages";
 
 type Props = { conversationId: string };
 
@@ -75,7 +77,10 @@ export function ConversationView({ conversationId }: Props) {
   >(new Map());
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [showDmSpace, setShowDmSpace] = useState(false);
+  /** ミッションタブに入れようとしているカード */
+  const [missionTarget, setMissionTarget] = useState<Message | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
     requestAnimationFrame(() => {
@@ -84,7 +89,7 @@ export function ConversationView({ conversationId }: Props) {
     });
   }, []);
 
-  // 入力欄やメニューで表示域が縮んでも、最下部を見ていたなら最新を見せ続ける
+  // 入力欄やメニューで表示域が縮んでも、リンクの写真があとから出て伸びても、最下部を見ていたなら最新を見せ続ける
   const atBottomRef = useRef(true);
   const threadReady = Boolean(header && userId);
   useEffect(() => {
@@ -94,6 +99,7 @@ export function ConversationView({ conversationId }: Props) {
       if (atBottomRef.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
+    if (threadRef.current) observer.observe(threadRef.current);
     return () => observer.disconnect();
   }, [threadReady]);
 
@@ -358,6 +364,21 @@ export function ConversationView({ conversationId }: Props) {
     if (!saved.ok) alert(saved.error);
   };
 
+  const addMission = async (message: Message, metadata: TaskCardMetadata): Promise<string | null> => {
+    const failed = tx("ミッションタブに追加できませんでした", "Could not add to Missions");
+    const taskId = supabase ? await addMissionToProject(supabase, metadata) : null;
+    if (!supabase || !taskId) return failed;
+    const saved = await runCardAction(message.id, { type: "task_link", taskId });
+    if (!saved.ok) {
+      // カードと結びつかなかったら、ミッションタブにだけ残さない
+      await removeProjectMission(supabase, taskId);
+      return saved.error;
+    }
+    setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, metadata: saved.metadata } : m)));
+    setMissionTarget(null);
+    return null;
+  };
+
   if (!header) {
     return <ConversationSkeleton className="!bg-white" />;
   }
@@ -418,7 +439,9 @@ export function ConversationView({ conversationId }: Props) {
           const el = e.currentTarget;
           atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
         }}
-        className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-3 pt-2">
+        className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-3 pt-2"
+      >
+        <div ref={threadRef} className="flex flex-[1_0_auto] flex-col">
         {messages.length === 0 ? (
           <div className="m-auto flex flex-col items-center px-6 py-10 text-center">
             <ConversationAvatar
@@ -459,13 +482,27 @@ export function ConversationView({ conversationId }: Props) {
               onDelete={() => void handleDelete(message.id)}
               onTranslate={() => void handleTranslate(message)}
               onCardAction={(action) => handleCardAction(message, action)}
+              onAddMission={() => setMissionTarget(message)}
             />
           </div>
           </Fragment>
           );
         })}
         <TypingIndicator conversationId={conversationId} currentUserId={userId} />
+        </div>
       </div>
+
+      {missionTarget ? (
+        <MissionModal
+          key={missionTarget.id}
+          conversationId={conversationId}
+          userId={userId}
+          defaultProjectId={header.projectId}
+          existing={missionTarget.metadata as unknown as TaskCardMetadata}
+          onClose={() => setMissionTarget(null)}
+          onSubmit={(metadata) => addMission(missionTarget, metadata)}
+        />
+      ) : null}
 
       {replyTo ? <ReplyPreview message={replyTo} onCancel={() => setReplyTo(null)} /> : null}
 

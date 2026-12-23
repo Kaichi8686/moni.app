@@ -10,9 +10,11 @@ import { useSwipeReply } from "@/hooks/useSwipeReply";
 import { MessageActionSheet } from "@/app/messages/_components/MessageActionSheet";
 import { ReactionPicker } from "@/app/messages/_components/ReactionPicker";
 import { CollabRequestCard } from "@/app/messages/_components/CollabRequestCard";
-import { TaskCreateCard } from "@/app/messages/_components/TaskCreateCard";
+import { MissionCard } from "@/app/messages/_components/MissionCard";
+import { LinkPreviewCard } from "@/app/messages/_components/LinkPreviewCard";
 import { VoiceMessagePlayer } from "@/app/messages/_components/VoiceMessagePlayer";
 import type { CardAction } from "@/lib/messages/cardActions";
+import { firstUrl, splitLinks } from "@/lib/messages/links";
 import { messageSummary } from "@/lib/messages/messageSummary";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { CollabRequestMetadata, Message, TaskCardMetadata, VoiceMetadata } from "@/lib/types/messages";
@@ -34,6 +36,7 @@ type Props = {
   onDelete: () => void;
   onTranslate?: () => void;
   onCardAction: (action: CardAction) => Promise<void>;
+  onAddMission: () => void;
 };
 
 /** 同じ人が5分以内に続けて送ったものは、ひとかたまりに見せる */
@@ -89,6 +92,7 @@ export function MessageBubble({
   onDelete,
   onTranslate,
   onCardAction,
+  onAddMission,
 }: Props) {
   const { locale, tx } = useI18n();
   const isMine = message.senderId === currentUserId;
@@ -120,6 +124,7 @@ export function MessageBubble({
     : isMine
       ? "bg-[#FFE3BF] text-zinc-900"
       : "bg-zinc-100 text-zinc-900";
+  const previewUrl = message.contentType === "text" && !message.isDeleted ? firstUrl(message.content ?? "") : null;
   const pressHandlers = message.isDeleted ? {} : longPress;
   const swipeHandlers = message.isDeleted ? {} : swipe;
 
@@ -170,7 +175,23 @@ export function MessageBubble({
             ) : (
               <>
                 {message.contentType === "text" ? (
-                  <p className="whitespace-pre-wrap text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{message.content}</p>
+                  <p className="whitespace-pre-wrap text-[15px] leading-[1.45] [overflow-wrap:anywhere]">
+                    {splitLinks(message.content ?? "").map((part, i) =>
+                      part.href ? (
+                        <a
+                          key={i}
+                          href={part.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline underline-offset-2"
+                        >
+                          {part.text}
+                        </a>
+                      ) : (
+                        part.text
+                      ),
+                    )}
+                  </p>
                 ) : null}
                 {message.contentType === "image" && typeof message.metadata.url === "string" ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -208,7 +229,11 @@ export function MessageBubble({
                   />
                 ) : null}
                 {message.contentType === "task_card" ? (
-                  <TaskCreateCard metadata={message.metadata as unknown as TaskCardMetadata} onAction={onCardAction} />
+                  <MissionCard
+                    metadata={message.metadata as unknown as TaskCardMetadata}
+                    onAction={onCardAction}
+                    onAddToProject={onAddMission}
+                  />
                 ) : null}
                 {message.contentType === "milestone_share" ? (
                   <p className="flex items-center gap-2 text-[15px]">
@@ -236,6 +261,8 @@ export function MessageBubble({
             </div>
           ) : null}
         </div>
+
+        {previewUrl ? <LinkPreviewCard key={previewUrl} url={previewUrl} pressHandlers={pressHandlers} /> : null}
 
         {message.reactions.length > 0 && !message.isDeleted ? (
           <ReactionDisplay reactions={message.reactions} onToggle={onReact} />

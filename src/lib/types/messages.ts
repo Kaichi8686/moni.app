@@ -1,3 +1,5 @@
+import type { TaskGenre } from "@/lib/workspace/types";
+
 export type MessageContentType =
   | "text"
   | "image"
@@ -48,15 +50,24 @@ export interface CollabRequestMetadata {
   responses?: Record<string, "accepted" | "declined">;
 }
 
+/** チャットで送るミッション（content_type は互換のため task_card のまま） */
 export interface TaskCardMetadata {
-  /** プロジェクトに登録したときの project_issues.id */
+  /** ミッションタブに登録したときの project_issues.id */
   task_id?: string;
   project_id?: string;
   project_name?: string;
+  phase_id?: string;
   title: string;
   description?: string;
+  genre?: TaskGenre;
+  /** 自分で追加したジャンルは id だけでは名前がわからないので、送ったときの名前を残す */
+  genre_name?: string;
+  /** 大きさ（日数） */
+  size?: number;
+  /** YYYY-MM-DD */
+  begin_at?: string;
   assignees?: Array<{ id: string; name: string }>;
-  /** YYYY-MM-DD、または時刻つきの ISO */
+  /** YYYY-MM-DD（前の版は時刻つきの ISO もある） */
   due_date?: string;
   priority?: "high" | "medium" | "low";
   checklist?: Array<{ id: string; text: string; done: boolean }>;

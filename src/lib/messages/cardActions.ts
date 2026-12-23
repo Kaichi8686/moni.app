@@ -1,11 +1,15 @@
 import type { CollabRequestMetadata, TaskCardMetadata } from "@/lib/types/messages";
 
+type Meta = Record<string, unknown>;
+
 export type CardAction =
   | { type: "collab_respond"; status: "accepted" | "declined" }
   | { type: "collab_withdraw" }
   | { type: "task_toggle" }
   | { type: "task_check"; itemId: string }
-  | { type: "task_claim" };
+  | { type: "task_claim" }
+  /** ミッションタブに登録した project_issues と結びつける。中身はサーバーが登録先から読む */
+  | { type: "task_link"; taskId: string; mission?: Meta };
 
 export type CardContext = {
   userId: string;
@@ -16,7 +20,6 @@ export type CardContext = {
   now?: Date;
 };
 
-type Meta = Record<string, unknown>;
 export type CardResult = { ok: true; metadata: Meta } | { ok: false; error: string };
 
 /** "2026-12-24"（日付のみ）は、その日の終わり（日本時間）までを期限とみなす */
@@ -64,8 +67,15 @@ export function applyCardAction(
     };
   }
 
-  if (contentType !== "task_card") return fail("タスクではありません");
+  if (contentType !== "task_card") return fail("ミッションではありません");
   const meta = metadata as unknown as TaskCardMetadata;
+  if (action.type === "task_link") {
+    if (meta.task_id) return fail("すでにミッションタブに追加されています");
+    return {
+      ok: true,
+      metadata: { ...metadata, checklist: undefined, ...action.mission, task_id: action.taskId },
+    };
+  }
   if (action.type === "task_toggle") {
     const done = meta.status !== "done";
     return {

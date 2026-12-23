@@ -14,7 +14,7 @@ export function messageSummary(m: Summarizable, locale: "ja" | "en"): string {
     case "collab_request":
       return en ? "Collab request" : "コラボ依頼";
     case "task_card":
-      return en ? "Task" : "タスク";
+      return en ? "Mission" : "ミッション";
     case "milestone_share":
       return en ? "Shared a milestone" : "実績をシェアしました";
     case "file":
