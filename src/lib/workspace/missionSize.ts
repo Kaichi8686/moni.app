@@ -1,4 +1,3 @@
-import { isoToDateInput } from "@/lib/workspace/issueWork";
 import { ymd } from "@/lib/workspace/missionHelpers";
 
 /** ミッションの大きさ（日数）。2日〜1週間でできる軽さにそろえる */
@@ -38,33 +37,9 @@ function addDaysTo(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
-/** 今日からこの大きさで終える日（YYYY-MM-DD） */
+/** 今日始めたら、この大きさで終える日（YYYY-MM-DD）。期限は「やる」を押した日から数える */
 export function dueKeyForSize(size: MissionSize, now = new Date()): string {
   return ymd(addDaysTo(startOfDay(now), size));
-}
-
-/**
- * 上から順にこなす前提で、期限を積み上げる。
- * すでに残っているミッションがあれば、その最後の期限の続きから始める
- * （ずっと先の期限のものに引っぱられて、新しいミッションまで先にならないようにする）。
- */
-export function chainDueKeys(
-  sizes: MissionSize[],
-  openDueDates: (string | null | undefined)[],
-  now = new Date(),
-): string[] {
-  let cursor = startOfDay(now);
-  const horizon = addDaysTo(cursor, MISSION_MAX_DAYS * 2);
-  for (const due of openDueDates) {
-    const key = isoToDateInput(due ?? undefined);
-    if (!key) continue;
-    const day = new Date(+key.slice(0, 4), +key.slice(5, 7) - 1, +key.slice(8, 10));
-    if (day > cursor && day <= horizon) cursor = day;
-  }
-  return sizes.map((size) => {
-    cursor = addDaysTo(cursor, size);
-    return ymd(cursor);
-  });
 }
 
 /** 期限（YYYY-MM-DD）が今日から1週間より先か */

@@ -23,10 +23,9 @@ import {
 } from "@/lib/roadmap/nearHorizon";
 import { buildStepJourney, roadmapProgressPct } from "@/lib/roadmap/stepJourney";
 import type { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
-import { dateInputToIso, isIssueSubmitted } from "@/lib/workspace/issueWork";
+import { isIssueSubmitted } from "@/lib/workspace/issueWork";
 import { missionStreakDays, projectGoalDateKey, suggestGenreFromTitle } from "@/lib/workspace/missionHelpers";
 import type { MissionIdea, MissionIdeaContext } from "@/lib/workspace/missionIdeas";
-import { chainDueKeys } from "@/lib/workspace/missionSize";
 import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
 import { listStepTaskGenres } from "@/lib/workspace/taskGenres";
 
@@ -141,11 +140,6 @@ export function useStepFlow({
     missions: MissionIdea[],
     onCreated: (index: number) => void,
   ) {
-    const open = missionsOf(phaseId).filter((issue) => !isIssueSubmitted(issue));
-    const dueKeys = chainDueKeys(
-      missions.map((mission) => mission.days),
-      open.map((issue) => issue.dueDate),
-    );
     const genres = listStepTaskGenres(phaseId, coachingContext.customTaskGenres ?? [], issues);
     try {
       for (const [index, mission] of missions.entries()) {
@@ -156,7 +150,6 @@ export function useStepFlow({
           assigneeIds: uid ? [uid] : [],
           genre: suggestGenreFromTitle(mission.title, genres) ?? undefined,
           phaseId,
-          dueDate: dateInputToIso(dueKeys[index]!),
           size: mission.days,
           skipReload: true,
         });

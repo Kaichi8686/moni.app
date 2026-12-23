@@ -61,6 +61,21 @@ export function buildStepJourney<T extends NearHorizonPhase>(
   return { nodes, waypoints, nearSteps, activeSegment, currentStepId: current?.id ?? null };
 }
 
+/**
+ * 矢印で行き来できる順。中間地点と横置きは、中にミッションがあるときだけ止まる。
+ * null = ステップ未設定のミッション
+ */
+export function journeyStops<T extends NearHorizonPhase>(
+  journey: StepJourney<T>,
+  options: { hasMissions: (phaseId: string) => boolean; activeId: string | null; hasUnassigned: boolean },
+): (string | null)[] {
+  const stops: (string | null)[] = journey.nodes
+    .filter((node) => node.kind === "step" || node.phase.id === options.activeId || options.hasMissions(node.phase.id))
+    .map((node) => node.phase.id);
+  if (options.hasUnassigned || options.activeId === null) stops.push(null);
+  return stops;
+}
+
 /** ミッションタブで最初に開くステップ：いまのステップ → なければ最後のステップ → 道の先頭 */
 export function defaultJourneyPhaseId<T extends NearHorizonPhase>(journey: StepJourney<T>): string | null {
   if (journey.currentStepId) return journey.currentStepId;
