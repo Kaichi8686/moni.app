@@ -414,8 +414,10 @@ function applyForeColorToSelectionOrCaret(color: string) {
  * 選択範囲だけフォントサイズを変える。
  * （未選択＝ボックス全体は呼び出し側で onChange する）
  */
-function applyFontSizeToSelection(px: number) {
-  const size = Math.min(96, Math.max(8, Math.round(px)));
+function applyFontSizeToSelection(px: number, fontScale = 1) {
+  const logical = Math.min(96, Math.max(8, Math.round(px)));
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  const size = Math.round(logical * scale * 10) / 10;
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return;
   const range = sel.getRangeAt(0);
@@ -427,7 +429,11 @@ function applyFontSizeToSelection(px: number) {
 
 export type InlineFormatCommand = "bold" | "italic" | "underline" | "foreColor" | "fontSize";
 
-export function applyInlineFormat(command: InlineFormatCommand, value?: string) {
+export function applyInlineFormat(
+  command: InlineFormatCommand,
+  value?: string,
+  options?: { fontScale?: number },
+) {
   try {
     if (command === "foreColor") {
       applyForeColorToSelectionOrCaret(value || DEFAULT_TEXT_COLOR);
@@ -436,7 +442,7 @@ export function applyInlineFormat(command: InlineFormatCommand, value?: string) 
     if (command === "fontSize") {
       const px = Math.round(Number(value));
       if (!Number.isFinite(px)) return;
-      applyFontSizeToSelection(px);
+      applyFontSizeToSelection(px, options?.fontScale ?? 1);
       return;
     }
     // 太字・斜体・下線は <b>/<i>/<u> でネスト可能にし、同時適用できるようにする
@@ -447,8 +453,52 @@ export function applyInlineFormat(command: InlineFormatCommand, value?: string) 
   }
 }
 
-/** 作業スペース上のシートプレビューで、カード編集時と同じ相対サイズに近づける基準幅 */
+/**
+ * カード上の文字サイズの基準幅。
+ * 保存する fontSize は「カード幅がこの値のときの px」。
+ * 表示幅が違うときは sheetTextScale で掛け、編集画面とキャンバスで折り返しを揃える。
+ */
 export const SHEET_TEXT_REF_WIDTH = 360;
+
+/** 表示中のカード幅に対する文字倍率。幅が未計測なら 1 */
+export function sheetTextScale(displayWidth: number): number {
+  if (!Number.isFinite(displayWidth) || displayWidth <= 0) return 1;
+  return displayWidth / SHEET_TEXT_REF_WIDTH;
+}
+
+/**
+ * リッチテキスト内の font-size を倍率変換する。
+ * 保存値は基準 px のままにし、画面表示のときだけ拡大・縮小する。
+ */
+export function scaleRichHtmlFontSizes(html: string, scale: number): string {
+  if (!html || typeof document === "undefined") return html;
+  if (!Number.isFinite(scale) || Math.abs(scale - 1) < 0.001) return html;
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const walk = (node: Node) => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = child as HTMLElement;
+      const raw = el.style.fontSize;
+      if (raw) {
+        const px = Number.parseFloat(raw);
+        if (Number.isFinite(px) && px > 0) {
+          const next = Math.round(px * scale * 10) / 10;
+          el.style.fontSize = `${next}px`;
+        }
+      }
+      walk(el);
+    }
+  };
+  walk(template.content);
+  return template.innerHTML;
+}
+
+/** 編集中 DOM（表示 px）を、保存用の基準 px HTML に戻す */
+export function logicalRichHtmlFromEditor(displayHtml: string, scale: number): string {
+  const logical = scaleRichHtmlFontSizes(displayHtml, scale > 0 ? 1 / scale : 1);
+  return sanitizeRichHtml(logical);
+}
 
 export type BoardShape = {
   id: string;
