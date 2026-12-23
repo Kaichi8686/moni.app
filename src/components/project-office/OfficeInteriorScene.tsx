@@ -256,36 +256,6 @@ export function OfficeInteriorScene({
   );
 }
 
-/** 高い壁の上のほうに並ぶ、光の入る窓。ガラスは不透明で、外の景色は見えない */
-function HighWindow({ position, rotationY = 0, width, height, frameColor }: {
-  position: [number, number, number];
-  rotationY?: number;
-  width: number;
-  height: number;
-  frameColor: string;
-}) {
-  return (
-    <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh>
-        <boxGeometry args={[width + 0.14, height + 0.14, 0.1]} />
-        <meshStandardMaterial color={frameColor} roughness={0.8} />
-      </mesh>
-      <mesh position={[0, 0, 0.052]}>
-        <planeGeometry args={[width, height]} />
-        <meshStandardMaterial color="#dff1ff" emissive="#cfe9ff" emissiveIntensity={0.8} />
-      </mesh>
-      <mesh position={[0, 0, 0.06]}>
-        <boxGeometry args={[0.05, height, 0.03]} />
-        <meshStandardMaterial color={frameColor} roughness={0.8} />
-      </mesh>
-      <mesh position={[0, 0, 0.06]}>
-        <boxGeometry args={[width, 0.05, 0.03]} />
-        <meshStandardMaterial color={frameColor} roughness={0.8} />
-      </mesh>
-    </group>
-  );
-}
-
 /** 手前の壁と天井。内側だけを描き、部屋を箱としてふさぐ */
 function RoomEnclosure({
   width,
@@ -301,14 +271,6 @@ function RoomEnclosure({
   beamColor: string;
 }) {
   const beams = Math.max(2, Math.round(depth / 2.5));
-  // 家具や人の頭より上、天井より下に窓を並べる
-  const windowBottom = 2.45;
-  const windowH = height - 0.6 - windowBottom;
-  const windowY = windowBottom + windowH / 2;
-  const spread = (length: number) => {
-    const count = Math.max(2, Math.round(length / 3));
-    return Array.from({ length: count }, (_, i) => -length / 2 + ((i + 0.5) * length) / count);
-  };
   return (
     <group>
       <mesh position={[0, height / 2, depth / 2]} rotation={[0, Math.PI, 0]}>
@@ -319,25 +281,6 @@ function RoomEnclosure({
         <planeGeometry args={[width + 0.4, depth + 0.4]} />
         <meshStandardMaterial color="#f6efe2" roughness={1} />
       </mesh>
-      {spread(width).map((x) => (
-        <HighWindow
-          key={`back-${x}`}
-          position={[x, windowY, -depth / 2 + 0.1]}
-          width={1.5}
-          height={windowH}
-          frameColor="#f3e6d4"
-        />
-      ))}
-      {spread(depth).map((z) => (
-        <HighWindow
-          key={`left-${z}`}
-          position={[-width / 2 + 0.1, windowY, z]}
-          rotationY={Math.PI / 2}
-          width={1.5}
-          height={windowH}
-          frameColor="#f3e6d4"
-        />
-      ))}
       {Array.from({ length: beams }, (_, i) => (
         <mesh key={i} position={[0, height - 0.06, -depth / 2 + ((i + 0.5) * depth) / beams]}>
           <boxGeometry args={[width, 0.12, 0.16]} />
