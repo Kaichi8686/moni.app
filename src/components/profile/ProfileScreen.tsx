@@ -11,6 +11,7 @@ import { ProfileHeader } from "@/components/profile/ProfileHeader";
 import { ProfileSkeleton } from "@/components/ui/Skeleton";
 import { loadLeagueProfile } from "@/lib/idea-league/api";
 import type { LeagueTier } from "@/lib/idea-league/types";
+import { decidedAxisLine } from "@/lib/axis-onboarding/storage";
 import { loadProfileGamification } from "@/lib/gamification/profileGamification";
 import { syncUserBadges } from "@/lib/gamification/syncBadges";
 import type { ProfileGamification } from "@/lib/gamification/profileGamification";
@@ -21,6 +22,7 @@ import {
   isFollowingUser,
   loadFollowList,
   loadProfileView,
+  saveProfileAxisLine,
 } from "@/lib/profile/profileData";
 import type { ProfileView } from "@/lib/profile/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -68,6 +70,13 @@ export function ProfileScreen({ userId: propUserId }: Props) {
         if (!view) {
           setError(tx("プロフィールが見つかりません", "Profile not found"));
           return;
+        }
+        if (!view.axisLine && uid === targetId) {
+          const localLine = decidedAxisLine(uid);
+          if (localLine) {
+            view.axisLine = localLine;
+            void saveProfileAxisLine(supabase, targetId, localLine);
+          }
         }
         const gam = await loadProfileGamification(supabase, targetId);
         setProfile(view);

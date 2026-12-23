@@ -6,6 +6,8 @@ export type ProfileView = {
   /** プロフィール背景（カバー）画像 */
   backgroundUrl: string | null;
   bio: string;
+  /** 確定した軸の一文。未設定なら空 */
+  axisLine?: string;
   website: string | null;
   school?: string | null;
   location?: string | null;

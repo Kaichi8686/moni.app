@@ -5,18 +5,37 @@ import { useCallback, useEffect, useState } from "react";
 import { RootCanvasFlow } from "@/components/axis-onboarding/RootCanvasFlow";
 import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
 import {
+  decidedAxisLine,
   emptyAxisState,
   loadBestAxisState,
   saveAxisState,
 } from "@/lib/axis-onboarding/storage";
 import type { AxisOnboardingState } from "@/lib/axis-onboarding/types";
+import { saveProfileAxisLine } from "@/lib/profile/profileData";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type Props = {
   onExit: () => void;
+  /** アプリ開始時の必須軸決め。閉じる・中断で飛ばせない */
+  required?: boolean;
 };
 
-export function AxisOnboardingApp({ onExit }: Props) {
+function resumeState(s: AxisOnboardingState): AxisOnboardingState {
+  return {
+    ...s,
+    phase: s.why?.status === "confirmed" && s.masu[1].status === "cleared" ? "complete" : "in_progress",
+    currentMasu: 1,
+    masu: {
+      ...s.masu,
+      1: {
+        ...s.masu[1],
+        stepId: s.resumeStepId ?? s.masu[1].stepId,
+      },
+    },
+  };
+}
+
+export function AxisOnboardingApp({ onExit, required = false }: Props) {
   const reduceMotion = useReducedMotion();
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -24,10 +43,11 @@ export function AxisOnboardingApp({ onExit }: Props) {
 
   useEffect(() => {
     queueMicrotask(() => {
-      setState(loadBestAxisState(null));
+      const loaded = loadBestAxisState(null);
+      setState(required && loaded.phase === "paused" ? resumeState(loaded) : loaded);
       setHydrated(true);
     });
-  }, []);
+  }, [required]);
 
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
@@ -37,12 +57,13 @@ export function AxisOnboardingApp({ onExit }: Props) {
       const uid = data.session?.user?.id ?? null;
       setOwnerId(uid);
       if (!uid) return;
-      setState(loadBestAxisState(uid));
+      const loaded = loadBestAxisState(uid);
+      setState(required && loaded.phase === "paused" ? resumeState(loaded) : loaded);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [required]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -50,28 +71,26 @@ export function AxisOnboardingApp({ onExit }: Props) {
   }, [state, ownerId, hydrated]);
 
   const pause = useCallback(() => {
+    if (required) return;
     setState((s) => ({
       ...s,
       phase: "paused",
       resumeMasu: 1,
       resumeStepId: s.masu[1].stepId,
     }));
-  }, []);
+  }, [required]);
 
   const resume = useCallback(() => {
-    setState((s) => ({
-      ...s,
-      phase: s.why?.status === "confirmed" && s.masu[1].status === "cleared" ? "complete" : "in_progress",
-      currentMasu: 1,
-      masu: {
-        ...s.masu,
-        1: {
-          ...s.masu[1],
-          stepId: s.resumeStepId ?? s.masu[1].stepId,
-        },
-      },
-    }));
+    setState((s) => resumeState(s));
   }, []);
+
+  const finish = useCallback(() => {
+    const line = decidedAxisLine(ownerId);
+    if (supabase && ownerId && line) {
+      void saveProfileAxisLine(supabase, ownerId, line);
+    }
+    onExit();
+  }, [onExit, ownerId]);
 
   if (!hydrated) {
     return (
@@ -81,7 +100,7 @@ export function AxisOnboardingApp({ onExit }: Props) {
     );
   }
 
-  if (state.phase === "paused") {
+  if (state.phase === "paused" && !required) {
     return (
       <WhyShell
         progress={0}
@@ -105,9 +124,10 @@ export function AxisOnboardingApp({ onExit }: Props) {
       setState={setState}
       ownerId={ownerId}
       reduceMotion={Boolean(reduceMotion)}
+      required={required}
       onPause={pause}
-      onBackFromStart={onExit}
-      onExit={onExit}
+      onBackFromStart={required ? () => undefined : onExit}
+      onExit={finish}
     />
   );
 }

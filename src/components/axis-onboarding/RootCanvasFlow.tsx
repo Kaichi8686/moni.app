@@ -26,6 +26,7 @@ type Props = {
   onBackFromStart: () => void;
   onPause: () => void;
   onExit: () => void;
+  required?: boolean;
 };
 
 const ORDER: RootScreen[] = ["future", "who", "problem", "reason", "write", "speak", "sign"];
@@ -50,7 +51,16 @@ function stepLabel(screen: RootScreen): string | null {
   return null;
 }
 
-export function RootCanvasFlow({ state, setState, ownerId, reduceMotion, onBackFromStart, onPause, onExit }: Props) {
+export function RootCanvasFlow({
+  state,
+  setState,
+  ownerId,
+  reduceMotion,
+  onBackFromStart,
+  onPause,
+  onExit,
+  required = false,
+}: Props) {
   const screen = state.why?.status === "confirmed" ? "sealed" : rootScreenOf(state);
   const label = stepLabel(screen);
 
@@ -72,11 +82,13 @@ export function RootCanvasFlow({ state, setState, ownerId, reduceMotion, onBackF
     go(ORDER[Math.max(0, index - 1)] ?? "future");
   };
 
+  const canLeaveStart = !required || screen !== "future";
+
   return (
     <WhyShell
       progress={progressOf(screen)}
-      onBack={back}
-      onPause={screen === "sealed" ? undefined : onPause}
+      onBack={canLeaveStart ? back : undefined}
+      onPause={required || screen === "sealed" ? undefined : onPause}
       footer={
         screen === "future" || screen === "who" || screen === "problem" || screen === "reason" ? (
           <WhyPrimaryButton
@@ -101,7 +113,15 @@ export function RootCanvasFlow({ state, setState, ownerId, reduceMotion, onBackF
       {screen === "sign" ? (
         <SignScreen state={state} setState={setState} ownerId={ownerId} reduceMotion={reduceMotion} />
       ) : null}
-      {screen === "sealed" ? <SealedScreen state={state} setState={setState} ownerId={ownerId} onExit={onExit} /> : null}
+      {screen === "sealed" ? (
+        <SealedScreen
+          state={state}
+          setState={setState}
+          ownerId={ownerId}
+          onExit={onExit}
+          required={required}
+        />
+      ) : null}
     </WhyShell>
   );
 }
@@ -384,11 +404,13 @@ function SealedScreen({
   setState,
   ownerId,
   onExit,
+  required = false,
 }: {
   state: AxisOnboardingState;
   setState: Dispatch<SetStateAction<AxisOnboardingState>>;
   ownerId: string | null;
   onExit: () => void;
+  required?: boolean;
 }) {
   const line = statementLine(state.why);
   const nickname = state.why?.nickname || state.root.nickname;
@@ -406,7 +428,7 @@ function SealedScreen({
       <p className="mt-4 text-[13px] text-[var(--why-muted)]">確定済み。変更できません。</p>
       <div className="mt-6 w-full">
         <WhyPrimaryButton
-          label="閉じる"
+          label={required ? "はじめる" : "閉じる"}
           onClick={() => {
             const next = finishRoot(state, mark);
             saveAxisState(next, ownerId);

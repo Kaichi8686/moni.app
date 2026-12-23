@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { emptyAxisState, archiveAndResetWhy, axisLineOf, confirmRoot, confirmWhy, finishRoot, hasIncompleteAxis, saveWhyDraft, settleRootOnly, tryUpdateConfirmedWhy } from "@/lib/axis-onboarding/storage";
+import { emptyAxisState, archiveAndResetWhy, axisLineOf, confirmRoot, confirmWhy, finishRoot, hasIncompleteAxis, isAxisReady, saveWhyDraft, settleRootOnly, tryUpdateConfirmedWhy } from "@/lib/axis-onboarding/storage";
 import { draftBlanksReady, draftFieldOk } from "@/lib/axis-onboarding/board";
 import { canRebuildWhy, rejectConfirmedWhyMutation, whyHash } from "@/lib/axis-onboarding/whyLock";
 
@@ -114,5 +114,14 @@ describe("why lock", () => {
     assert.equal(settled.masu[1].stepId, "sealed");
     assert.equal(settled.phase, "complete");
     assert.equal(hasIncompleteAxis(settled), false);
+  });
+
+  it("treats a sealed root sentence as the decided axis", () => {
+    let state = emptyAxisState();
+    assert.equal(isAxisReady(state), false);
+    state = confirmRoot(state, { text: "家族のそばで、誰かの一日を支える", nickname: "みどり" });
+    assert.equal(isAxisReady(state), false);
+    state = finishRoot(state, "家族");
+    assert.equal(isAxisReady(state), true);
   });
 });
