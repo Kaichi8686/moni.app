@@ -37,25 +37,29 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import { DocumentFormatPicker } from "@/components/projects/DocumentFormatPicker";
-import { DocumentLayoutPage } from "@/components/projects/DocumentLayoutPage";
 import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
 import { a4MinHeightForWidth } from "@/lib/projects/documents";
 import {
+  applyDocumentMarkdownShortcut,
+  firstWritableBlock,
+  placeCaretForContinuedWriting,
+} from "@/lib/projects/documentEditor";
+import {
   documentHasWriting,
-  emptyLayoutSlots,
+  documentHtmlFromStored,
   isBlankDocumentContent,
   isDefaultDocumentTitle,
   parseDocumentLayout,
-  serializeDocumentLayout,
+  serializeDocumentTemplate,
+  DOCUMENT_TEMPLATES,
   type DocumentTemplate,
-  type DocumentTemplateId,
 } from "@/lib/projects/documentTemplates";
 
 const PAGE_MAX_WIDTH = 680;
 const PAGE_MIN_HEIGHT = a4MinHeightForWidth(PAGE_MAX_WIDTH);
 const AUTOSAVE_MS = 800;
-/** 本文 11pt 相当（作業スペースのサイズバーと同じ px 単位） */
-const DEFAULT_DOC_FONT_SIZE_PX = 15;
+/** 本文の初期サイズ。スマホでも読みやすい 16px */
+const DEFAULT_DOC_FONT_SIZE_PX = 16;
 const MIN_DOC_FONT_SIZE_PX = 8;
 const MAX_DOC_FONT_SIZE_PX = 96;
 
@@ -70,13 +74,14 @@ function escapeHtml(s: string): string {
 }
 
 export function initialHtmlFromStored(content: string): string {
-  const t = content.trim();
+  const source = documentHtmlFromStored(content);
+  const t = source.trim();
   if (!t) return "<p><br /></p>";
   if (t.startsWith("<")) {
     const sample = t.slice(0, 80).toLowerCase();
-    if (/<(p|div|h[1-6]|ul|ol|span|br|img)\b/.test(sample)) return content;
+    if (/<(p|div|h[1-6]|ul|ol|span|br|img|li)\b/.test(sample)) return source;
   }
-  const paragraphs = content.split(/\n\n+/);
+  const paragraphs = source.split(/\n\n+/);
   const body = paragraphs.map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br />")}</p>`).join("");
   return body || "<p><br /></p>";
 }
@@ -104,7 +109,7 @@ function sanitizeHtml(html: string): string {
       "a",
       "img",
     ],
-    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot"],
+    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot", "data-doc-hint"],
   });
 }
 
@@ -217,7 +222,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const discardOnLeaveRef = useRef(false);
   const savedRangeRef = useRef<Range | null>(null);
   const suppressEditUntilRef = useRef(0);
-  const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
   const editModeRef = useRef(false);
   const keyboardWasOpenRef = useRef(false);
   const pendingCaretAtEndRef = useRef(false);
@@ -234,10 +238,11 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const [saveHint, setSaveHint] = useState("保存済み");
   const [leaving, setLeaving] = useState(false);
-  /** 編集セッション（チェック・書式バー表示）。入力自体はダブルタップで開始 */
+  /** 編集セッション（チェック・書式バー表示）。編集中はタップですぐ書ける */
   const [editMode, setEditMode] = useState(() => Boolean(autoSave));
   /** エディタにフォーカスして文字入力中 */
   const [typingActive, setTypingActive] = useState(false);
+  const composingRef = useRef(false);
   editModeRef.current = editMode;
   const [zoomUnlocked, setZoomUnlocked] = useState(false);
   const [docZoom, setDocZoom] = useState(1);
@@ -257,20 +262,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     const html = initialHtmlFromStored(row?.content ?? "");
     return isBlankDocumentContent(html);
   });
-  const [blankFormatDismissed, setBlankFormatDismissed] = useState(false);
   const [formatPickerOpen, setFormatPickerOpen] = useState(false);
-  const [layoutId, setLayoutId] = useState<DocumentTemplateId | null>(() => {
-    const row = documents.find((d) => d.id === activeDocId);
-    return parseDocumentLayout(row?.content ?? "")?.id ?? null;
-  });
-  const [layoutSlots, setLayoutSlots] = useState<Record<string, string>>(() => {
-    const row = documents.find((d) => d.id === activeDocId);
-    return parseDocumentLayout(row?.content ?? "")?.slots ?? {};
-  });
-  const layoutIdRef = useRef(layoutId);
-  const layoutSlotsRef = useRef(layoutSlots);
-  layoutIdRef.current = layoutId;
-  layoutSlotsRef.current = layoutSlots;
   const [formatState, setFormatState] = useState({ bold: false, italic: false, underline: false });
   const [activeTextColor, setActiveTextColor] = useState<string>("#000000");
   const [activeFontSize, setActiveFontSize] = useState(DEFAULT_DOC_FONT_SIZE_PX);
@@ -677,9 +669,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   );
 
   const readEditorHtml = useCallback(() => {
-    if (layoutIdRef.current) {
-      return serializeDocumentLayout(layoutIdRef.current, layoutSlotsRef.current);
-    }
     const el = editorRef.current;
     if (!el) return contentRef.current;
     return sanitizeHtml(el.innerHTML);
@@ -815,15 +804,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     onBack();
   }, [leaving, onBack]);
 
-  const isDoubleTap = useCallback((x: number, y: number) => {
-    const now = Date.now();
-    const prev = lastTapRef.current;
-    const doubled =
-      !!prev && now - prev.t < 380 && Math.hypot(x - prev.x, y - prev.y) < 28;
-    lastTapRef.current = { t: now, x, y };
-    return doubled;
-  }, []);
-
   const placeCaretAtEnd = useCallback((el: HTMLElement) => {
     const sel = window.getSelection();
     if (!sel) return;
@@ -850,7 +830,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     savedRangeRef.current = range.cloneRange();
   }, []);
 
-  /** ダブルタップで編集セッション＋文字入力を開始（キャレットは末尾＝右端） */
+  /** 編集セッション＋文字入力を開始。空白なら最初の行、それ以外は末尾 */
   const beginTyping = useCallback(() => {
     if (!autoSave || activeDocId === null) return;
     if (Date.now() < suppressEditUntilRef.current) return;
@@ -858,7 +838,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       clearTimeout(blurTypingTimerRef.current);
       blurTypingTimerRef.current = null;
     }
-    lastTapRef.current = null;
     editModeRef.current = true;
     pendingCaretAtEndRef.current = true;
     setEditMode(true);
@@ -870,25 +849,23 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
 
   const placeCaretAtFirstBlank = useCallback(
     (el: HTMLElement) => {
-      const blocks = el.querySelectorAll("p, li");
-      for (const block of blocks) {
-        const text = block.textContent?.replace(/\u00a0/g, "").replace(/\u200b/g, "").trim() ?? "";
-        if (text) continue;
-        const sel = window.getSelection();
-        if (!sel) return;
-        const range = document.createRange();
-        const br = block.querySelector("br");
-        if (br) range.setStartBefore(br);
-        else {
-          range.selectNodeContents(block);
-          range.collapse(true);
-        }
-        sel.removeAllRanges();
-        sel.addRange(range);
-        savedRangeRef.current = range.cloneRange();
+      const block = firstWritableBlock(el);
+      if (!block) {
+        placeCaretAtEnd(el);
         return;
       }
-      placeCaretAtEnd(el);
+      const sel = window.getSelection();
+      if (!sel) return;
+      const range = document.createRange();
+      const br = block.querySelector("br");
+      if (br) range.setStartBefore(br);
+      else {
+        range.selectNodeContents(block);
+        range.collapse(true);
+      }
+      sel.removeAllRanges();
+      sel.addRange(range);
+      savedRangeRef.current = range.cloneRange();
     },
     [placeCaretAtEnd],
   );
@@ -1044,7 +1021,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     };
   }, [fullscreen]);
 
-  /** キーボードが閉じたら入力終了（書式バー消去・再度ダブルタップが必要） */
+  /** キーボードが閉じたら書式バーをしまう。次のタップですぐ書き続けられる */
   useEffect(() => {
     if (!fullscreen) return;
     if (keyboardOpen) {
@@ -1057,7 +1034,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     setColorOpen(false);
     setAlignOpen(false);
     setStyleOpen(false);
-    editorRef.current?.blur();
   }, [fullscreen, keyboardOpen, typingActive]);
 
   /** iOS の選択ハンドル操作中も選択範囲を保持（書式ボタンで消えないように） */
@@ -1075,34 +1051,39 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     const el = editorRef.current;
     if (!el || activeDocId === null) return;
     const row = documentsRef.current.find((d) => d.id === activeDocId);
-    const html = initialHtmlFromStored(row?.content ?? "");
-    const parsed = parseDocumentLayout(row?.content ?? "");
-    el.innerHTML = parsed ? "<p><br /></p>" : html;
-    contentRef.current = parsed ? serializeDocumentLayout(parsed.id, parsed.slots) : sanitizeHtml(html);
-    layoutIdRef.current = parsed?.id ?? null;
-    layoutSlotsRef.current = parsed?.slots ?? {};
-    setLayoutId(parsed?.id ?? null);
-    setLayoutSlots(parsed?.slots ?? {});
-    dirtyRef.current = false;
+    const stored = row?.content ?? "";
+    const html = initialHtmlFromStored(stored);
+    const convertedLayout = Boolean(parseDocumentLayout(stored));
+    el.innerHTML = html;
+    contentRef.current = sanitizeHtml(html);
+    dirtyRef.current = convertedLayout && Boolean(autoSave);
     editModeRef.current = Boolean(autoSave);
     setEditMode(Boolean(autoSave));
     setTypingActive(false);
-    setDocBlank(isBlankDocumentContent(row?.content ?? html));
-    setBlankFormatDismissed(false);
+    setDocBlank(isBlankDocumentContent(stored || html));
     setFormatPickerOpen(false);
-    pendingCaretModeRef.current = "end";
+    pendingCaretModeRef.current = isBlankDocumentContent(stored || html) ? "firstBlank" : "end";
     setZoomUnlocked(false);
     setDocZoom(1);
     setDocPan({ x: 0, y: 0 });
-    lastTapRef.current = null;
     discardOnLeaveRef.current = false;
+    try {
+      document.execCommand("defaultParagraphSeparator", false, "p");
+    } catch {
+      /* noop */
+    }
     queueMicrotask(() => {
-      setSaveHint("保存済み");
+      setSaveHint(convertedLayout && autoSave ? "編集中…" : "保存済み");
       refreshHistoryState();
-      // 開いた直後はフォーカスしない。ダブルタップで入力開始
-      el.blur();
+      if (autoSave) {
+        pendingCaretAtEndRef.current = true;
+        setTypingActive(true);
+        if (convertedLayout) scheduleAutoSave();
+      } else {
+        el.blur();
+      }
     });
-  }, [activeDocId, autoSave, refreshHistoryState]);
+  }, [activeDocId, autoSave, refreshHistoryState, scheduleAutoSave]);
 
   useEffect(() => {
     const el = editorRef.current;
@@ -1110,16 +1091,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     if (dirtyRef.current) return;
     const row = documentsRef.current.find((d) => d.id === activeDocId);
     if (!row?.content?.trim()) return;
-    const parsed = parseDocumentLayout(row.content);
-    if (parsed && !layoutIdRef.current) {
-      layoutIdRef.current = parsed.id;
-      layoutSlotsRef.current = parsed.slots;
-      setLayoutId(parsed.id);
-      setLayoutSlots(parsed.slots);
-      contentRef.current = serializeDocumentLayout(parsed.id, parsed.slots);
-      setDocBlank(isBlankDocumentContent(row.content));
-      return;
-    }
     const visuallyEmpty = !el.textContent?.replace(/\u00a0/g, "").trim() && !el.querySelector("img");
     if (visuallyEmpty) {
       el.innerHTML = initialHtmlFromStored(row.content);
@@ -1129,6 +1100,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   }, [documents, activeDocId]);
 
   const onEditorInput = useCallback(() => {
+    if (composingRef.current) return;
     rememberSelection();
     scheduleFlush();
     setDocBlank(isBlankDocumentContent(readEditorHtml()));
@@ -1142,23 +1114,18 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       if (!autoSave || activeDocIdRef.current === null) return;
       const current = readEditorHtml();
       if (documentHasWriting(current)) {
-        const ok = window.confirm("いまの本文を、選んだ区切りに置き換えますか？");
+        const ok = window.confirm("いまの本文を、選んだテンプレートに置き換えますか？");
         if (!ok) return;
       }
-      const slots = emptyLayoutSlots(template);
-      const html = serializeDocumentLayout(template.id, slots);
-      layoutIdRef.current = template.id;
-      layoutSlotsRef.current = slots;
-      setLayoutId(template.id);
-      setLayoutSlots(slots);
-      if (editorRef.current) editorRef.current.innerHTML = "<p><br /></p>";
+      const html = serializeDocumentTemplate(template);
+      if (editorRef.current) editorRef.current.innerHTML = html;
       contentRef.current = html;
       onDocContentChange(html);
       setDocBlank(true);
-      setBlankFormatDismissed(true);
       setFormatPickerOpen(false);
       setInsertOpen(false);
-      setTypingActive(false);
+      pendingCaretModeRef.current = "firstBlank";
+      beginTyping();
       if (isDefaultDocumentTitle(titleRef.current)) {
         titleRef.current = template.label;
         onDocTitleChange(template.label);
@@ -1167,44 +1134,23 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       setSaveHint("編集中…");
       scheduleAutoSave();
     },
-    [autoSave, onDocContentChange, onDocTitleChange, readEditorHtml, scheduleAutoSave],
+    [autoSave, beginTyping, onDocContentChange, onDocTitleChange, readEditorHtml, scheduleAutoSave],
   );
 
   const startBlankWriting = useCallback(() => {
     const current = readEditorHtml();
-    if (layoutIdRef.current && documentHasWriting(current)) {
-      const ok = window.confirm("いまの枠の内容を消して、白紙にしますか？");
+    if (documentHasWriting(current)) {
+      const ok = window.confirm("いまの内容を消して、白紙にしますか？");
       if (!ok) return;
     }
-    layoutIdRef.current = null;
-    layoutSlotsRef.current = {};
-    setLayoutId(null);
-    setLayoutSlots({});
     if (editorRef.current) editorRef.current.innerHTML = "<p><br /></p>";
     contentRef.current = "<p><br /></p>";
     onDocContentChange("<p><br /></p>");
-    setBlankFormatDismissed(true);
     setFormatPickerOpen(false);
     setDocBlank(true);
     pendingCaretModeRef.current = "end";
     beginTyping();
   }, [beginTyping, onDocContentChange, readEditorHtml]);
-
-  const onLayoutSlotChange = useCallback(
-    (slotId: string, value: string) => {
-      const id = layoutIdRef.current;
-      if (!id) return;
-      const next = { ...layoutSlotsRef.current, [slotId]: value };
-      layoutSlotsRef.current = next;
-      setLayoutSlots(next);
-      const html = serializeDocumentLayout(id, next);
-      contentRef.current = html;
-      onDocContentChange(html);
-      setDocBlank(isBlankDocumentContent(html));
-      scheduleAutoSave();
-    },
-    [onDocContentChange, scheduleAutoSave],
-  );
 
   const onTitleChange = useCallback(
     (value: string) => {
@@ -1249,20 +1195,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       setStyleOpen(false);
     }, 80);
   }, [flushToParent, refreshHistoryState, rememberSelection]);
-
-  const tryBeginTypingFromTap = useCallback(
-    (x: number, y: number) => {
-      // 編集セッション中かつ入力中のみスキップ。閲覧中の誤 focus 残留は無視
-      if (editModeRef.current && typingActive) return;
-      if (Date.now() < suppressEditUntilRef.current) return;
-      if (docZoom > 1.02) return;
-      // ピンチ中のみ拒否。単指の pointerdown 残余でダブルタップを落とさない
-      if (pointersRef.current.size >= 2 || pinchRef.current) return;
-      if (!isDoubleTap(x, y)) return;
-      beginTyping();
-    },
-    [beginTyping, docZoom, isDoubleTap, typingActive],
-  );
 
   useEffect(
     () => () => {
@@ -1339,27 +1271,24 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const showSidebar = !hideSidebar && sidebar && !fullscreen;
   const canEditDoc = activeDocId !== null && autoSave;
   const editing = canEditDoc && editMode;
-  const showTypingShield = editing && !typingActive;
   /** フルスクリーンはキーボード実表示中のみ。デスクトップ埋め込みは入力中なら出す */
   const paper = fullscreen && appearance === "paper";
-  const showFormatBar = editing && typingActive && (!fullscreen || keyboardOpen || (paper && finePointer));
-  const showEmptyFormatPicker =
-    canEditDoc && docBlank && !layoutId && !blankFormatDismissed && !typingActive && !formatPickerOpen;
-  /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始（ダブルタップも従来どおり） */
-  const showEditFab = paper && canEditDoc && !typingActive && !showEmptyFormatPicker && !layoutId;
+  const showFormatBar = editing && (typingActive || finePointer) && (!fullscreen || keyboardOpen || finePointer);
+  const showBlankStarters =
+    canEditDoc && editing && docBlank && !/<h[12]\b/i.test(contentRef.current) && !formatPickerOpen;
+  /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始 */
+  const showEditFab = paper && canEditDoc && !editing;
   const statusText =
     activeDocId === null
       ? ""
       : editing
-        ? typingActive
-          ? saveHint
-          : "ダブルタップで入力"
+        ? saveHint
         : canEditDoc
           ? zoomUnlocked
-            ? "ピンチで拡大 · ダブルタップで編集"
-            : "ダブルタップで編集"
+            ? "ピンチで拡大 · タップで編集"
+            : "タップして編集"
           : saveHint;
-  const headerStatus = showEmptyFormatPicker ? "白紙の区切りを選ぶ" : layoutId ? (editing ? saveHint : "枠をタップして書く") : statusText;
+  const headerStatus = statusText;
 
   return (
     <section
@@ -1481,7 +1410,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                         }}
                       >
                         <LayoutTemplate className="h-4 w-4 text-[#5f6368]" />
-                        フォーマットを選ぶ
+                        テンプレート
                       </button>
                       <button
                         type="button"
@@ -1524,6 +1453,28 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           <p className="border-b border-[#e8f0fe] bg-[#e8f0fe] px-3 py-1.5 text-[12px] text-[#174ea6]">写真を追加中…</p>
         ) : null}
 
+        {showBlankStarters ? (
+          <div className="flex gap-2 overflow-x-auto border-b border-[#e8eaed] bg-white px-3 py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button
+              type="button"
+              onClick={() => setFormatPickerOpen(true)}
+              className="shrink-0 rounded-full border border-[#dadce0] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#1a73e8] hover:bg-[#e8f0fe]"
+            >
+              テンプレート
+            </button>
+            {DOCUMENT_TEMPLATES.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                onClick={() => applyDocumentTemplate(template)}
+                className="shrink-0 rounded-full bg-[#f1f3f4] px-3 py-1.5 text-[13px] font-medium text-[#3c4043] hover:bg-[#e8eaed]"
+              >
+                {template.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         <div
           className={`relative z-0 min-h-0 flex-1 ${
             canBrowseZoom && docZoom > 1.01 ? "overflow-auto" : "overflow-y-auto overflow-x-hidden"
@@ -1560,12 +1511,13 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 role="textbox"
                 aria-multiline
                 aria-readonly={!editing}
-                tabIndex={editing && typingActive ? 0 : -1}
-                contentEditable={editing && typingActive}
+                tabIndex={editing ? 0 : -1}
+                contentEditable={editing}
                 suppressContentEditableWarning
-                autoCorrect="off"
+                autoCorrect="on"
                 autoCapitalize="off"
-                spellCheck={false}
+                spellCheck
+                lang="ja"
                 data-form-type="other"
                 data-lpignore="true"
                 data-1p-ignore="true"
@@ -1573,6 +1525,23 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 onInput={onEditorInput}
                 onFocus={onEditorFocus}
                 onBlur={onEditorBlur}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                  onEditorInput();
+                }}
+                onKeyDown={(event) => {
+                  if (!editing || composingRef.current || event.nativeEvent.isComposing) return;
+                  if (event.key !== " " && event.key !== "Enter") return;
+                  const el = editorRef.current;
+                  if (!el) return;
+                  if (event.key === " " && applyDocumentMarkdownShortcut(el)) {
+                    event.preventDefault();
+                    onEditorInput();
+                  }
+                }}
                 onMouseUp={() => {
                   rememberSelection();
                   refreshHistoryState();
@@ -1589,25 +1558,19 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   refreshFormatState();
                 }}
                 onClick={(event) => {
-                  // 一部環境で contentEditable=false 時に onDoubleClick が欠けるため detail でも拾う
-                  if (showTypingShield) return;
-                  if (editMode && typingActive) return;
-                  if (event.detail < 2) return;
-                  beginTyping();
-                }}
-                onDoubleClick={() => {
-                  if (editMode && typingActive) return;
-                  beginTyping();
-                }}
-                onTouchEnd={(event) => {
-                  if (showTypingShield) return;
-                  if (editMode && typingActive) return;
-                  const touch = event.changedTouches[0];
-                  if (!touch) return;
-                  tryBeginTypingFromTap(touch.clientX, touch.clientY);
+                  if (!editing) {
+                    beginTyping();
+                    return;
+                  }
+                  const el = editorRef.current;
+                  if (!el) return;
+                  if (placeCaretForContinuedWriting(el, event.clientY)) {
+                    rememberSelection();
+                    onEditorInput();
+                  }
                 }}
                 className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"} ${
-                  showEmptyFormatPicker || layoutId ? "hidden" : ""
+                  docBlank && !/<h[12]\b/i.test(contentRef.current) ? "is-blank" : ""
                 }`}
                 style={{
                   minHeight: fullscreen ? "100%" : PAGE_MIN_HEIGHT,
@@ -1615,48 +1578,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   padding: paper
                     ? "clamp(1.25rem, 4vw, 3rem) clamp(1.25rem, 6vw, 4.5rem) 7rem"
                     : fullscreen
-                      ? "1rem 1.25rem 1.5rem"
+                      ? "1.25rem 1.25rem 2rem"
                       : "clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 5vw, 4rem)",
                   boxSizing: "border-box",
-                  // iOS のダブルタップズームを抑えつつ、ダブルタップ入力と両立
                   touchAction: canBrowseZoom ? "none" : "manipulation",
                 }}
               />
-              {showEmptyFormatPicker ? (
-                <DocumentFormatPicker
-                  variant="empty"
-                  onPick={applyDocumentTemplate}
-                  onBlank={startBlankWriting}
-                />
-              ) : null}
-              {layoutId && !showEmptyFormatPicker ? (
-                <DocumentLayoutPage
-                  formatId={layoutId}
-                  slots={layoutSlots}
-                  editable={editing}
-                  onSlotChange={onLayoutSlotChange}
-                />
-              ) : null}
-              {showTypingShield && !showEmptyFormatPicker && !layoutId ? (
-                <div
-                  className="absolute inset-0 z-10 touch-pan-y"
-                  aria-hidden
-                  onClick={(event) => {
-                    if (event.detail < 2) return;
-                    event.preventDefault();
-                    beginTyping();
-                  }}
-                  onDoubleClick={(event) => {
-                    event.preventDefault();
-                    beginTyping();
-                  }}
-                  onTouchEnd={(event) => {
-                    const touch = event.changedTouches[0];
-                    if (!touch) return;
-                    tryBeginTypingFromTap(touch.clientX, touch.clientY);
-                  }}
-                />
-              ) : null}
             </div>
           )}
         </div>
