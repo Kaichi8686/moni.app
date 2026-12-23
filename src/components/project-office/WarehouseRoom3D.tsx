@@ -6,7 +6,7 @@
 import { useMemo } from "react";
 import * as THREE from "three";
 import { Block, Cyl } from "@/components/project-office/ToyPrimitives";
-import { WAREHOUSE_COLORS as C } from "@/components/project-office/Warehouse3D";
+import { TapedWindow, WAREHOUSE_COLORS as C } from "@/components/project-office/Warehouse3D";
 import {
   StarterChair,
   StarterDesk,
@@ -45,7 +45,7 @@ export function useWarehouseFloorTexture(floorW: number, floorD: number) {
 }
 
 /** 波板の壁 */
-function TinWall({
+export function TinWall({
   p,
   len,
   along,
@@ -99,28 +99,6 @@ function TinWall({
         }
         c={C.rust}
         castShadow={castShadow}
-      />
-    </group>
-  );
-}
-
-function TapedWindow({ x, z }: { x: number; z: number }) {
-  return (
-    <group position={[x, 1.42, z]}>
-      <Block p={[0, 0, 0]} s={[1.0, 0.72, 0.1]} c={C.cream} r={0.05} />
-      <Block p={[0, 0, 0.04]} s={[0.84, 0.56, 0.04]} c="#bfe3ff" glow={0.35} />
-      <Block p={[0, 0, 0.07]} s={[0.05, 0.56, 0.03]} c={C.cream} />
-      <Block
-        p={[0.22, 0.08, 0.09]}
-        s={[0.36, 0.07, 0.015]}
-        c={C.tape}
-        rot={[0, 0, 0.6]}
-      />
-      <Block
-        p={[0.22, 0.08, 0.09]}
-        s={[0.36, 0.07, 0.015]}
-        c={C.tape}
-        rot={[0, 0, -0.6]}
       />
     </group>
   );

@@ -15,11 +15,11 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { dateInputToIso } from "@/lib/workspace/issueWork";
 import { suggestGenreFromTitle } from "@/lib/workspace/missionHelpers";
 import { fetchMissionIdeas, type MissionIdea, type MissionIdeaContext } from "@/lib/workspace/missionIdeas";
-import { dueKeyForSize, isLongerThanMission, isMissionSize, type MissionSize } from "@/lib/workspace/missionSize";
+import { isLongerThanMission, isMissionSize, type MissionSize } from "@/lib/workspace/missionSize";
 import { resolveGenreMeta } from "@/lib/workspace/taskGenres";
 import type { CustomTaskGenreDef, Member, TaskGenre } from "@/lib/workspace/types";
 
-/** 大きさ（2日・3日・1週間）で期限を決める。日付指定・決めないも選べる */
+/** 大きさ（2日・3日・1週間）で決める。日付指定・決めないも選べる */
 type DueChoice = MissionSize | "date" | "none";
 
 type Props = {
@@ -99,7 +99,8 @@ export function MissionQuickAddSheet({
   }, [members, uid]);
 
   const size = isMissionSize(due) ? due : null;
-  const resolvedDue = size ? dateInputToIso(dueKeyForSize(size)) : due === "date" ? dateInputToIso(dueDate) : null;
+  // 大きさで決めたときの期限は、「やる」を押した日から数える
+  const resolvedDue = due === "date" ? dateInputToIso(dueDate) : null;
   const tooLong = due === "date" && isLongerThanMission(dueDate);
   const canSave = title.trim().length > 0 && !saving && (due !== "date" || Boolean(resolvedDue));
 

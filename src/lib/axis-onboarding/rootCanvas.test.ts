@@ -41,4 +41,11 @@ describe("root questions", () => {
     assert.equal("items" in restored, false);
     assert.equal(rootMark(restored), clipChars("好きな仕事で、毎日が楽しい自分", 10));
   });
+
+  it("keeps a nickname longer than the old 12-character cap", () => {
+    const restored = normalizeRoot({
+      nickname: "Unlock Every Chance For Kids",
+    });
+    assert.equal(restored.nickname, "Unlock Every Chance For Kids");
+  });
 });

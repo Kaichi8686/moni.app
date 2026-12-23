@@ -3,7 +3,6 @@ import type { AxisOnboardingState, RootCanvasState, RootScreen } from "@/lib/axi
 export const ROOT_ANSWER_MAX = 40;
 export const ROOT_SENTENCE_MAX = 80;
 export const ROOT_SENTENCE_MIN = 8;
-export const ROOT_NICKNAME_MAX = 12;
 export const ROOT_MARK_MAX = 10;
 
 export const ROOT_SCREENS: RootScreen[] = ["future", "who", "problem", "reason", "write", "speak", "sign", "sealed"];
@@ -58,7 +57,7 @@ export function normalizeRoot(raw: Partial<RootCanvasState> | null | undefined):
     reason: answerOf(raw.reason),
     draftText: typeof raw.draftText === "string" ? clipChars(raw.draftText, ROOT_SENTENCE_MAX) : "",
     checks: { noProduct: Boolean(raw.checks?.noProduct) },
-    nickname: typeof raw.nickname === "string" ? clipChars(raw.nickname, ROOT_NICKNAME_MAX) : "",
+    nickname: typeof raw.nickname === "string" ? raw.nickname : "",
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
   };
 }

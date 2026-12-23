@@ -455,6 +455,9 @@ export function DmSharedSpacePanel({ conversationId, peerName, uid, onClose }: P
               autoSave
               wordCount={wordCountFromDocContent(docContent)}
               updatedByLabel={peerName}
+              hideSidebar
+              fullscreen
+              appearance="paper"
               onBack={closeEditor}
               onUploadImage={async (file) => {
                 if (!supabase) throw new Error("upload unavailable");

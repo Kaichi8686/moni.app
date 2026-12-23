@@ -1,7 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  chainDueKeys,
   dueKeyForSize,
   isLongerThanMission,
   missionSizeFromLabels,
@@ -19,16 +18,9 @@ describe("mission size", () => {
     assert.equal(missionSizeFromLabels([]), null);
   });
 
-  it("stacks due dates in order, across the new year", () => {
-    assert.deepEqual(chainDueKeys([2, 3, 7], [], now), ["2026-12-30", "2027-01-02", "2027-01-09"]);
+  it("counts the due date from the day it starts, across the new year", () => {
     assert.equal(dueKeyForSize(2, now), "2026-12-30");
-  });
-
-  it("continues after the missions that are still open, but never from the past", () => {
-    const open = new Date(2027, 0, 5, 12).toISOString();
-    assert.deepEqual(chainDueKeys([2], [open, null], now), ["2027-01-07"]);
-    assert.deepEqual(chainDueKeys([2], [new Date(2026, 10, 1).toISOString()], now), ["2026-12-30"]);
-    assert.deepEqual(chainDueKeys([2], [new Date(2027, 2, 1).toISOString()], now), ["2026-12-30"]);
+    assert.equal(dueKeyForSize(7, now), "2027-01-04");
   });
 
   it("flags only what is longer than a week", () => {

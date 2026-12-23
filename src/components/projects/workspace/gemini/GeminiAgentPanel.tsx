@@ -615,6 +615,10 @@ export function GeminiAgentPanel({
               : "shrink-0 border-t border-[#E5E7EB] bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
           }
         >
+          {/* キーボード表示中: 入力欄の下〜キーボードのすき間を白で埋める */}
+          {keyboardDocked ? (
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-[100vh] bg-white" />
+          ) : null}
           <div className={fullscreen ? "mx-auto flex w-full max-w-lg items-center gap-2" : undefined}>
             <div
               className={

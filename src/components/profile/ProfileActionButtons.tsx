@@ -19,11 +19,11 @@ type Props = {
 };
 
 const btnBase =
-  "inline-flex min-h-[40px] touch-manipulation items-center justify-center gap-1.5 rounded-lg px-3.5 text-[13px] font-semibold transition active:scale-[0.98]";
-const btnPrimary = `${btnBase} bg-zinc-900 text-white hover:bg-zinc-800`;
-const btnSecondary = `${btnBase} border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50`;
+  "inline-flex min-h-[44px] touch-manipulation items-center justify-center gap-1.5 rounded-md px-3.5 text-[13px] font-semibold transition active:scale-[0.98]";
+const btnPrimary = `${btnBase} bg-[#1F3A5F] text-white hover:bg-[#18304f]`;
+const btnSecondary = `${btnBase} border border-[#cfd6de] bg-white text-[#1F3A5F] hover:bg-[#f7f9fb]`;
 const iconBtn =
-  "flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-50 hover:text-zinc-900 active:scale-[0.98]";
+  "flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-md border border-[#cfd6de] bg-white text-[#1F3A5F] transition hover:bg-[#f7f9fb] active:scale-[0.98]";
 
 export function ProfileActionButtons({
   isOwnProfile,

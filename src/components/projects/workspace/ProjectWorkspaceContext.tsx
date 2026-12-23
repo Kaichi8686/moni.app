@@ -1,6 +1,6 @@
 "use client";
 
-import type { MissionSize } from "@/lib/workspace/missionSize";
+import { missionSizeFromLabels, withMissionSizeLabel, type MissionSize } from "@/lib/workspace/missionSize";
 import { insertMission } from "@/lib/workspace/insertMission";
 import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Trash2, UserPlus, Users, Radio } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -185,6 +185,8 @@ type Ctx = {
     workFiles?: IssueWork["workFiles"];
     /** 大きさ（2日・3日・1週間） */
     size?: MissionSize | null;
+    /** 期限なしのまま作る（ステップの期間から自動で入れない） */
+    noDueDate?: boolean;
     /** 続けていくつも作るとき、最後にまとめて reload するために使う */
     skipReload?: boolean;
   }) => Promise<string | null>;
@@ -565,6 +567,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       genre?: TaskGenre;
       workFiles?: IssueWork["workFiles"];
       size?: MissionSize | null;
+      noDueDate?: boolean;
       skipReload?: boolean;
     }): Promise<string | null> => {
       if (!supabase || !canEdit || !uid) return null;
@@ -573,6 +576,8 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       let dueDate = input.dueDate ?? null;
       if (
         !dueDate &&
+        !input.size &&
+        !input.noDueDate &&
         project &&
         phase &&
         hasMeaningfulTargetDate(project.targetDate, project.startDate)
@@ -748,6 +753,13 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         row.labels = withAssigneeLabels(issue?.labels ?? [], assignees.assignee_ids);
       }
       if (patch.dueDate !== undefined) row.due_date = patch.dueDate;
+      // 始める前に日にちを自分で決めたら、大きさから数えるのをやめてその日を期限にする
+      const target = issues.find((item) => item.id === issueId);
+      const nextStatus = patch.status ?? target?.status;
+      if (patch.dueDate && target && (nextStatus === "todo" || nextStatus === "backlog")) {
+        const labels = (row.labels as string[] | undefined) ?? target.labels;
+        if (missionSizeFromLabels(labels) !== null) row.labels = withMissionSizeLabel(labels, null);
+      }
       if (patch.beginAt !== undefined) row.begin_at = patch.beginAt;
       let { error: err } = await supabase.from("project_issues").update(row).eq("id", issueId);
       if (err && /assignee_ids|schema cache|42703/i.test(err.message)) {

@@ -3,12 +3,13 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
+import { useReducedMotion } from "framer-motion";
 import { RoomInteriorCamera } from "@/components/project-office/RoomInteriorCamera";
-import { SecurityCamera } from "@/components/project-office/SecurityCamera";
+import { OfficeCameraFeed, useShotCycle } from "@/components/project-office/OfficeCameraFeed";
+import { SHOT_FADE_MS } from "@/lib/project-office/officeShots";
 import { stageForPoints } from "@/lib/project-office/expansion";
 import {
   OfficeInteriorScene,
-  ceilingHeightForStage,
   officeCameraForStage,
 } from "@/components/project-office/OfficeInteriorScene";
 import type {
@@ -32,12 +33,14 @@ type Props = {
   interactive?: boolean;
   /**
    * interior: 部屋の中から見る（外は映さない）。
-   * security: 天井の隅に付けたカメラの映像。人は自分で動いて作業する。
+   * security: 室内の隅のカメラと、建物の外観を順番に映す。人は自分で動いて作業し、建物を出入りする。
    */
   view?: "interior" | "security";
   className?: string;
   onFloorClick?: (tileX: number, tileY: number) => void;
 };
+
+const NO_PEERS: OfficePresenceMeta[] = [];
 
 /** 画面外にあるあいだは描画を止める */
 function useOnScreen<T extends Element>() {
@@ -69,6 +72,8 @@ export function ProjectOfficeCanvas({
   const stage = useMemo(() => stageForPoints(office.totalEarned), [office.totalEarned]);
   const security = view === "security";
   const [wrapRef, onScreen] = useOnScreen<HTMLDivElement>();
+  const still = useReducedMotion() ?? false;
+  const shots = useShotCycle(security && onScreen && !still);
   // 名札（Html）の置き場所。キャンバスと同じ大きさで上に重ねる
   const labelLayerRef = useRef<HTMLDivElement>(null);
 
@@ -85,50 +90,62 @@ export function ProjectOfficeCanvas({
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         style={{ background: "transparent" }}
       >
-        {/* 部屋の外は映さない。万一の隙間も外の空色ではなく暗い室内色にする */}
-        <color attach="background" args={["#3f4a45"]} />
         {security ? (
-          <SecurityCamera
-            width={stage.width}
-            depth={stage.height}
-            ceiling={ceilingHeightForStage(stage)}
-            // 狭い倉庫では人が小さくなりすぎないよう、少し寄る
-            hFovDeg={stage.level <= 0 ? 78 : 84}
-          />
+          <Suspense fallback={null}>
+            <OfficeCameraFeed
+              shotIndex={shots.index}
+              still={still}
+              office={office}
+              stage={stage}
+              self={self}
+              peers={peers ?? NO_PEERS}
+              labelLayer={labelLayerRef}
+            />
+          </Suspense>
         ) : (
-          <RoomInteriorCamera
-            width={stage.width}
-            depth={stage.height}
-            fov={interactive ? 46 : 32}
-            pitchDeg={interactive ? 40 : 30}
-          />
+          <>
+            {/* 部屋の外は映さない。万一の隙間も外の空色ではなく暗い室内色にする */}
+            <color attach="background" args={["#3f4a45"]} />
+            <RoomInteriorCamera
+              width={stage.width}
+              depth={stage.height}
+              fov={interactive ? 46 : 32}
+              pitchDeg={interactive ? 40 : 30}
+            />
+            <Suspense fallback={null}>
+              <OfficeInteriorScene
+                office={office}
+                self={self}
+                peers={peers}
+                interactive={interactive}
+                onFloorClick={onFloorClick}
+                labelLayer={labelLayerRef}
+              />
+              <ContactShadows
+                position={[0, 0.01, 0]}
+                opacity={0.25}
+                scale={24}
+                blur={2.2}
+                far={8}
+                resolution={256}
+                color="#6b5344"
+              />
+            </Suspense>
+          </>
         )}
-        <Suspense fallback={null}>
-          <OfficeInteriorScene
-            office={office}
-            self={self}
-            peers={peers}
-            interactive={interactive}
-            onFloorClick={onFloorClick}
-            securityCam={security}
-            labelLayer={labelLayerRef}
-          />
-          <ContactShadows
-            position={[0, 0.01, 0]}
-            opacity={0.25}
-            scale={security ? [stage.width, stage.height] : 24}
-            blur={2.2}
-            // 天井まで拾うと床全体が影になるので、人の背の高さまでにする
-            far={security ? 1.8 : 8}
-            resolution={256}
-            color="#6b5344"
-          />
-        </Suspense>
       </Canvas>
       <div
         ref={labelLayerRef}
-        className="pointer-events-none absolute inset-0 overflow-hidden"
+        className="pointer-events-none absolute inset-0 isolate overflow-hidden"
       />
+      {/* カットの切り替わりの暗転 */}
+      {security ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[#1d211f] transition-opacity ease-in-out"
+          style={{ opacity: shots.covered ? 1 : 0, transitionDuration: `${SHOT_FADE_MS}ms` }}
+        />
+      ) : null}
       </div>
     </div>
   );

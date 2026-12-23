@@ -289,6 +289,7 @@ export function OfficeAvatar3D({ look, position = [0, 0, 0], facing = "down", wa
       drop.current = drop.current === null ? to.drop : damp(drop.current, to.drop);
       group.current.position.set(motion.x, bob - drop.current, motion.z);
       group.current.rotation.y = motion.yaw;
+      group.current.visible = !motion.hidden;
       return;
     }
     if (walking) {
