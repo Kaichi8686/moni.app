@@ -131,35 +131,41 @@ export function MissionModal({ conversationId, userId, defaultProjectId, scopePr
   const size = isMissionSize(due) ? due : null;
   const dueKey = size ? dueKeyForSize(size) : due === "date" ? dueDate : "";
   const datesReversed = Boolean(beginAt && dueKey && beginAt > dueKey);
+  const filled = title.trim().length > 0 && (due !== "date" || Boolean(dueDate)) && !datesReversed;
   const canSubmit =
-    title.trim().length > 0 &&
-    (due !== "date" || Boolean(dueDate)) &&
-    !datesReversed &&
+    filled &&
     (confirming ? Boolean(project && target) : !projectId || Boolean(project));
 
-  const submit = async () => {
+  /** into を渡すと、そのプロジェクトのミッションタブにも入れる。なければチャットに送るだけ */
+  const send = async (into: typeof project) => {
     setError("");
-    if (project && !confirming) {
-      setConfirming(true);
-      return;
-    }
     setBusy(true);
     const failure = await onSubmit({
       title: title.trim(),
       description: description.trim() || undefined,
       genre,
       genre_name: genreName(genre),
-      assignees,
+      // 入れないなら、プロジェクトのメンバーでない人も担当にできる
+      assignees: into ? assignees : chatMembers.filter((p) => assigneeIds.includes(p.id)),
       size: size ?? undefined,
       due_date: dueKey || undefined,
       begin_at: beginAt || undefined,
-      project_id: project?.id,
-      project_name: project?.name,
-      phase_id: (project && stepId) || undefined,
+      project_id: into?.id,
+      project_name: into?.name,
+      phase_id: (into && stepId) || undefined,
       status: "created",
     });
     setBusy(false);
     if (failure) setError(failure);
+  };
+
+  const submit = () => {
+    if (project && !confirming) {
+      setError("");
+      setConfirming(true);
+    } else {
+      void send(project);
+    }
   };
 
   const projectChips = (projects ?? []).map((p) => ({ value: p.id, label: p.name }));
@@ -182,7 +188,16 @@ export function MissionModal({ conversationId, userId, defaultProjectId, scopePr
       error={error || (datesReversed ? tx("始める日は期限より前にしてください", "Start before the deadline") : "")}
       onBack={confirming && !existing ? () => setConfirming(false) : undefined}
       onClose={onClose}
-      onSubmit={() => void submit()}
+      onSubmit={submit}
+      secondary={
+        confirming && !existing
+          ? {
+              label: tx("ミッションタブに入れずに送る", "Send without adding"),
+              disabled: !filled,
+              onClick: () => void send(undefined),
+            }
+          : undefined
+      }
     >
       {confirming ? (
         <>
@@ -302,7 +317,7 @@ export function MissionModal({ conversationId, userId, defaultProjectId, scopePr
       {!confirming ? (
         <Field label={tx("ミッションタブにも入れる", "Also add to Missions")}>
           <Chips
-            options={[{ value: "", label: tx("このトークだけ", "This chat only") }, ...projectChips]}
+            options={[{ value: "", label: tx("ミッションタブに入れない", "Don't add") }, ...projectChips]}
             selected={[pickedProject]}
             onToggle={setPickedProject}
           />
