@@ -4,6 +4,7 @@ import { useMemo, type ReactNode, type RefObject } from "react";
 import { AvatarNameTag } from "@/components/project-office/AvatarNameTag";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
 import { RoomEnclosure } from "@/components/project-office/RoomEnclosure";
+import { WAREHOUSE_TRIM } from "@/components/project-office/WoodDoor";
 import { WarehouseRoom3D, useWarehouseFloorTexture } from "@/components/project-office/WarehouseRoom3D";
 import { OfficeFurniture3D, StarterChair } from "@/components/project-office/OfficeFurniture3D";
 import { EXPANSION_STAGES } from "@/lib/project-office/constants";
@@ -81,7 +82,7 @@ export function OfficeInteriorScene({
 
   const wallColor = isWarehouse ? "#cbb89a" : "#f3e3c8";
   const floorColor = isWarehouse ? "#a89070" : "#e7c99a";
-  const trimColor = isWarehouse ? "#7a6a55" : "#b08968";
+  const trimColor = isWarehouse ? WAREHOUSE_TRIM : "#b08968";
   const planks = useWarehouseFloorTexture(floorW, floorD);
   const wallH = securityCam ? ceilingHeightForStage(stage) : WALL_H;
   const shadowSpan = Math.max(floorW, floorD) * 0.9 + 2;

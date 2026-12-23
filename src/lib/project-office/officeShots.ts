@@ -30,26 +30,26 @@ export type BuildingEntrance = {
   footZ: number;
   /** 歩道を歩くときの奥行き */
   laneZ: number;
-  /** 中へ入ったあとに立つ所。倉庫はシャッターが開いていて中が見える */
-  inside: readonly [x: number, z: number];
-  /** 中に入った人が外から見えるか */
-  openFront: boolean;
-  /** 人が通るときだけ開く扉の大きさ（常に開いている入口では null） */
+  /** 建物の中での道のり（奥から玄関へ） */
+  inside: readonly (readonly [x: number, z: number])[];
+  /** 玄関からどれだけ中へ入ったら見えなくするか。倉庫は開いたドアから中が見えるので深い */
+  hideDepth: number;
+  /** 人が通るときだけ開く扉の大きさ（いつも明るい入口と、建物のほうに動くドアがある倉庫では null） */
   panel: { w: number; h: number } | null;
 };
 
 export function buildingEntrance(stage: ExpansionStage): BuildingEntrance {
   switch (Math.min(4, stage.level)) {
     case 0:
-      return { x: 0.32, sill: 0.115, doorZ: 0.76, footZ: 0.98, laneZ: 1.15, inside: [0.38, 0.1], openFront: true, panel: null };
+      return { x: -0.294, sill: 0.115, doorZ: 0.76, footZ: 0.98, laneZ: 1.15, inside: [[-0.62, 0.2], [-0.294, 0.42]], hideDepth: 0.62, panel: null };
     case 1:
-      return { x: -0.42, sill: 0.32, doorZ: 0.72, footZ: 1.14, laneZ: 1.3, inside: [-0.42, 0.35], openFront: false, panel: { w: 0.3, h: 0.5 } };
+      return { x: -0.42, sill: 0.32, doorZ: 0.72, footZ: 1.14, laneZ: 1.3, inside: [[-0.42, 0.35]], hideDepth: 0.12, panel: { w: 0.3, h: 0.5 } };
     case 2:
-      return { x: 0.55, sill: 0.02, doorZ: 0.8, footZ: 1.0, laneZ: 1.15, inside: [0.55, 0.4], openFront: false, panel: { w: 0.32, h: 0.54 } };
+      return { x: 0.55, sill: 0.02, doorZ: 0.8, footZ: 1.0, laneZ: 1.15, inside: [[0.55, 0.4]], hideDepth: 0.12, panel: { w: 0.32, h: 0.54 } };
     case 3:
-      return { x: 0, sill: 0.01, doorZ: 0.85, footZ: 1.1, laneZ: 1.25, inside: [0, 0.5], openFront: false, panel: null };
+      return { x: 0, sill: 0.01, doorZ: 0.85, footZ: 1.1, laneZ: 1.25, inside: [[0, 0.5]], hideDepth: 0.12, panel: null };
     default:
-      return { x: 0.235, sill: 0.01, doorZ: 0.87, footZ: 1.3, laneZ: 1.42, inside: [0.235, 0.5], openFront: false, panel: null };
+      return { x: 0.235, sill: 0.01, doorZ: 0.87, footZ: 1.3, laneZ: 1.42, inside: [[0.235, 0.5]], hideDepth: 0.12, panel: null };
   }
 }
 
@@ -58,7 +58,7 @@ type PathPoint = { x: number; y: number; z: number };
 /** 建物の中から、玄関を出て、歩道の端（side の方向へ range）までの道のり */
 export function entrancePath(e: BuildingEntrance, side: -1 | 1, range: number): PathPoint[] {
   return [
-    { x: e.inside[0], y: e.sill, z: e.inside[1] },
+    ...e.inside.map(([x, z]) => ({ x, y: e.sill, z })),
     { x: e.x, y: e.sill, z: e.doorZ },
     { x: e.x, y: 0, z: e.footZ },
     { x: e.x + side * 0.2, y: 0, z: e.laneZ },

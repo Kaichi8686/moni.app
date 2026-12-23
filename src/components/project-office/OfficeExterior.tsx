@@ -46,7 +46,7 @@ type Step = { x: number; y: number; z: number; yaw: number; walking: boolean; in
 function crossingAt(entrance: BuildingEntrance, { direction, side, delay }: Crossing, t: number): Step {
   const path = entrancePath(entrance, side, STREET_RANGE);
   const total = pathLength(path);
-  const toDoor = pathLength(path.slice(0, 2));
+  const toDoor = pathLength(path.slice(0, entrance.inside.length + 1));
   // 建物の中からの距離。入る人は、玄関に着く時刻から逆算した所から歩き始める
   const raw =
     direction === "out"
@@ -63,8 +63,16 @@ function crossingAt(entrance: BuildingEntrance, { direction, side, delay }: Cros
     ...p,
     yaw: still ? (direction === "out" ? 0 : Math.PI) : Math.atan2(dx, dz),
     walking: raw > 0 && raw < total,
-    inside: s < toDoor - 0.12,
+    inside: s < toDoor - entrance.hideDepth,
   };
+}
+
+/** 誰かが玄関を通っているか（ドアの開け閉めに使う） */
+function isEntranceInUse(entrance: BuildingEntrance, crossings: Crossing[], t: number) {
+  return crossings.some((c) => {
+    const s = crossingAt(entrance, c, t);
+    return s.walking && Math.hypot(s.x - entrance.x, s.z - entrance.doorZ) < 0.45;
+  });
 }
 
 /**
@@ -115,7 +123,11 @@ export function OfficeExterior({
       <Taxi range={STREET_RANGE} />
 
       <group position={[0, GROUND_Y, 0]}>
-        <OfficeBuilding3D expansionLevel={stage.level} projectId={projectId} />
+        <OfficeBuilding3D
+          expansionLevel={stage.level}
+          projectId={projectId}
+          isDoorOpen={() => isEntranceInUse(entrance, [commute, visit], getShotTime())}
+        />
         {/* おとなりのビル */}
         {[-2, -1, 1, 2].map((lot) => (
           <group key={lot} position={[lot * LOT_SPACING, 0, 0]}>
@@ -163,7 +175,7 @@ function Commuter({
 
   useFrame(() => {
     const step = crossingAt(entrance, crossing, getShotTime());
-    const hidden = step.inside && !entrance.openFront;
+    const hidden = step.inside;
     root.current?.position.set(step.x, step.y, step.z);
     motion.current.yaw = step.yaw;
     motion.current.pose = step.walking ? "walk" : "stand";
@@ -209,10 +221,9 @@ function Visitor({
     if (!g) return;
     const step = crossingAt(entrance, crossing, getShotTime());
     walking.current = step.walking;
-    // 倉庫の中では、出入りする人と重ならないよう少し横に立つ
-    g.position.set(step.x + (step.inside && entrance.openFront ? 0.24 : 0), step.y, step.z);
+    g.position.set(step.x, step.y, step.z);
     g.rotation.y = step.yaw;
-    g.visible = entrance.openFront || !step.inside;
+    g.visible = !step.inside;
   });
   return (
     <group ref={root} scale={0.9}>
@@ -240,11 +251,7 @@ function EntranceDoor({
   useFrame((_, delta) => {
     const mesh = ref.current;
     if (!mesh) return;
-    const t = getShotTime();
-    const near = crossings.some((c) => {
-      const s = crossingAt(entrance, c, t);
-      return s.walking && Math.hypot(s.x - entrance.x, s.z - entrance.doorZ) < 0.42;
-    });
+    const near = isEntranceInUse(entrance, crossings, getShotTime());
     const k = THREE.MathUtils.damp(mesh.scale.x, near ? 1 : 0, 9, delta);
     mesh.visible = k > 0.02;
     mesh.scale.x = Math.max(0.001, k);
