@@ -4,6 +4,7 @@ import {
   hasMissionStartArrived,
   isMissionDoing,
   projectGoalDateKey,
+  otherOwnerId,
   sortDoingMissions,
   sortTodoMissions,
 } from "@/lib/workspace/missionHelpers";
@@ -75,6 +76,14 @@ describe("doing several missions at once", () => {
     assert.equal(isMissionDoing(row("a", "in_progress")), true);
     assert.equal(isMissionDoing(row("a", "todo")), false);
     assert.equal(isMissionDoing(row("a", "done")), false);
+  });
+
+  it("separates missions that only other members own", () => {
+    const members = new Set(["u", "v"]);
+    assert.equal(otherOwnerId(row("a", "todo", { assignee_id: "v" }), "u", members), "v");
+    assert.equal(otherOwnerId(row("a", "todo", { assignee_ids: ["v", "u"] }), "u", members), null);
+    assert.equal(otherOwnerId(row("a", "todo"), "u", members), null);
+    assert.equal(otherOwnerId(row("a", "todo", { assignee_id: "left" }), "u", members), null);
   });
 
   it("puts mine first while doing, and keeps undated ones in the order they were added", () => {

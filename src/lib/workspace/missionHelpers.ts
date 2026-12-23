@@ -1,4 +1,4 @@
-import { isIssueAssignedTo } from "@/lib/workspace/issueAssignees";
+import { isIssueAssignedTo, issueAssigneeIds } from "@/lib/workspace/issueAssignees";
 import { daysUntilDue, isIssueSubmitted, isoToDateInput } from "@/lib/workspace/issueWork";
 import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
 import type { BuiltinTaskGenre, Issue, TaskGenre, Project } from "@/lib/workspace/types";
@@ -103,6 +103,19 @@ export function isMissionDoing(issue: Pick<Issue, "status" | "submittedAt">): bo
   return !isIssueSubmitted(issue) && (issue.status === "in_progress" || issue.status === "in_review");
 }
 
+/**
+ * ほかの人だけが担当しているミッションなら、その人のID。
+ * 自分も担当しているもの、担当がいないもの、担当がもうメンバーでないものは null（自分も始められる）。
+ */
+export function otherOwnerId(
+  issue: Pick<Issue, "assigneeId" | "assigneeIds" | "labels">,
+  uid: string | null,
+  memberIds: ReadonlySet<string>,
+): string | null {
+  if (isIssueAssignedTo(issue, uid)) return null;
+  return issueAssigneeIds(issue).find((id) => memberIds.has(id)) ?? null;
+}
+
 /** いまやってる：自分のものを先に、期限が近い順 */
 export function sortDoingMissions(issues: Issue[], uid: string | null): Issue[] {
   const sorted = sortIssuesByDueDate(issues);
@@ -112,7 +125,7 @@ export function sortDoingMissions(issues: Issue[], uid: string | null): Issue[] 
   ];
 }
 
-/** やることリスト：ピン留め → 期限が近い順 → 足した順（期限なし） */
+/** のこりのミッション：ピン留め → 期限が近い順 → 足した順（期限なし） */
 export function sortTodoMissions(issues: Issue[]): Issue[] {
   const due = (issue: Issue) => isoToDateInput(issue.dueDate) || "9999";
   return [...issues].sort(
