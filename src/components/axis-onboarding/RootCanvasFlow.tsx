@@ -5,7 +5,6 @@ import { SlotSheet } from "@/components/axis-onboarding/SlotSheet";
 import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
 import {
   ROOT_ANSWER_MAX,
-  ROOT_NICKNAME_MAX,
   ROOT_SENTENCE_MAX,
   clipChars,
   rootMark,
@@ -356,12 +355,9 @@ function SignScreen({
       <input
         ref={inputRef}
         value={nickname}
-        maxLength={ROOT_NICKNAME_MAX}
         autoComplete="nickname"
         aria-label="ニックネーム"
-        onChange={(e) =>
-          setState((s) => touchRoot(s, { ...s.root, nickname: clipChars(e.target.value, ROOT_NICKNAME_MAX) }))
-        }
+        onChange={(e) => setState((s) => touchRoot(s, { ...s.root, nickname: e.target.value }))}
         className="mt-4 min-h-12 w-full border-0 border-b border-[var(--why-line)] bg-transparent py-2 text-center text-[16px] text-[var(--why-text)] outline-none focus:border-[var(--why-accent)]"
       />
       <p className="mt-3 text-[13px] text-[var(--why-muted)]">確定すると、変更できません。</p>
