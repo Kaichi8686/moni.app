@@ -6,7 +6,7 @@
 
 export type TrackStatus = "done" | "current" | "upcoming";
 
-export type TrackWaypoint = { id: string; title: string; completed: boolean };
+export type TrackWaypoint = { id: string; title: string; completed: boolean; /** 何をしたらこの旗に着くか */ goal?: string };
 export type TrackStep = { id: string; completed: boolean };
 
 /** 全体の道に省略せず並べる中間地点の数の上限 */

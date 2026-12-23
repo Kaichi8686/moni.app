@@ -150,7 +150,13 @@ export default function WorkspaceOverview() {
 
   /** 概要の道に渡す形（中間地点と、区間ごとのマス） */
   const trackWaypoints = useMemo(
-    () => waypointPhases.map((p) => ({ id: p.id, title: p.title, completed: isPhaseCompleted(p.status) })),
+    () =>
+      waypointPhases.map((p) => ({
+        id: p.id,
+        title: p.title,
+        goal: p.goal ?? undefined,
+        completed: isPhaseCompleted(p.status),
+      })),
     [waypointPhases],
   );
   const trackSegments = useMemo(
@@ -299,6 +305,7 @@ export default function WorkspaceOverview() {
               segments={trackSegments}
               currentStepId={currentStep?.id ?? null}
               listHref={roadmapEditHref}
+              goalTitle={projectGoal}
               onSelectWaypoint={(index) => {
                 const waypoint = waypointItems[index];
                 if (!waypoint) return;
