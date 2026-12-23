@@ -96,10 +96,11 @@ export function buildWorkSpots(
     };
   });
 
-  // 家具がなくてもできる作業
+  // 家具がなくてもできる作業。狭い倉庫では、カメラの足元で見切れないよう奥に寄せる
+  const compact = stage.level <= 0;
   spots.push(
-    { id: "floor", x: 0.3, z: 0.75, yaw: 0.5, pose: "floor", weight: 2, stay: WORK_STAY, approach: [] },
-    { id: "notes-right", x: hw * 0.5, z: -hd * 0.2, yaw: -0.5, pose: "notes", weight: 2, stay: [9, 18], approach: [] },
+    { id: "floor", x: compact ? -0.3 : 0.3, z: compact ? 0 : 0.75, yaw: 0.5, pose: "floor", weight: 2, stay: WORK_STAY, approach: [] },
+    { id: "notes-right", x: hw * (compact ? 0.36 : 0.5), z: -hd * (compact ? 0.36 : 0.2), yaw: -0.5, pose: "notes", weight: 2, stay: [9, 18], approach: [] },
     { id: "notes-left", x: -hw * 0.35, z: hd * 0.35, yaw: 0.9, pose: "notes", weight: 1.5, stay: [9, 18], approach: [] },
   );
 

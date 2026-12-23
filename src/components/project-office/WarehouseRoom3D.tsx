@@ -196,6 +196,8 @@ export function WarehouseRoom3D({
         s={[floorW + 0.1, 0.14, 0.16]}
         c={C.woodDark}
         r={0.03}
+        // 高い天井では、梁の影が壁に帯のように落ちてしまう
+        castShadow={!toCeiling}
       />
       <HangingBulb p={[desk.x, 1.95, -hd + 1.0]} cord={beamY - 2.02} />
     </group>

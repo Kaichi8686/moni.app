@@ -5,9 +5,11 @@ import { useLayoutEffect } from "react";
 import * as THREE from "three";
 
 /** 部屋のいちばん奥の床の隅より、どれだけ下に画面の中心を置くか */
-const LOOK_BELOW_FAR_CORNER_DEG = 6.5;
-/** 壁と天井からの距離 */
+const LOOK_BELOW_FAR_CORNER_DEG = 3;
+/** 壁からの距離 */
 const MOUNT_GAP = 0.32;
+/** 天井の高さに対する取り付けの高さ。少し下げて、高い壁と天井が見えるようにする */
+const MOUNT_HEIGHT_RATIO = 0.9;
 
 /**
  * 部屋の右手前の天井の隅に取り付けた、動かない広角カメラ。
@@ -37,7 +39,7 @@ export function SecurityCamera({
     camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tanH / aspect));
     camera.near = 0.05;
     camera.far = 60;
-    camera.position.set(width / 2 - MOUNT_GAP, ceiling - MOUNT_GAP, depth / 2 - MOUNT_GAP);
+    camera.position.set(width / 2 - MOUNT_GAP, ceiling * MOUNT_HEIGHT_RATIO, depth / 2 - MOUNT_GAP);
     // 隅から45度の向きで見下ろす。広さが違っても、奥の隅が画面の上のほうに来るようにする
     const farCorner = Math.hypot(width - MOUNT_GAP, depth - MOUNT_GAP);
     const pitch =
