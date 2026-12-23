@@ -241,44 +241,70 @@ html.moni-landing-active {
 
 /* Google ドキュメント風エディタ本文（contenteditable） */
 .gdocs-editor-body {
-  font-family: Arial, Helvetica, sans-serif;
-  font-size: 11pt;
-  line-height: 1.15;
-  color: #000;
+  font-family: var(--font-noto-jp), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  font-size: 16px;
+  line-height: 1.75;
+  color: #202124;
+  caret-color: #1a73e8;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
-.gdocs-editor-body p {
-  margin: 0 0 0.85em;
-  min-height: 1.15em;
+.gdocs-editor-body p,
+.gdocs-editor-body div {
+  margin: 0 0 0.2em;
+  min-height: 1.75em;
 }
 
 .gdocs-editor-body h1 {
-  margin: 0.67em 0 0.33em;
-  font-size: 20pt;
-  font-weight: 400;
+  margin: 0.2em 0 0.45em;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.4;
   letter-spacing: 0;
 }
 
 .gdocs-editor-body h2 {
-  margin: 0.75em 0 0.33em;
-  font-size: 16pt;
-  font-weight: 400;
+  margin: 1.15em 0 0.35em;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.45;
 }
 
 .gdocs-editor-body h3 {
-  margin: 0.83em 0 0.33em;
-  font-size: 14pt;
-  font-weight: 600;
+  margin: 1em 0 0.3em;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 
 .gdocs-editor-body ul,
 .gdocs-editor-body ol {
-  margin: 0 0 1em;
-  padding-left: 2.5em;
+  margin: 0.15em 0 0.7em;
+  padding-left: 1.6em;
 }
 
 .gdocs-editor-body li {
-  margin: 0 0 0.25em;
+  margin: 0 0 0.2em;
+  min-height: 1.75em;
+}
+
+.gdocs-editor-body p[data-doc-hint]:has(> br:only-child)::before,
+.gdocs-editor-body li[data-doc-hint]:has(> br:only-child)::before,
+.gdocs-editor-body.is-blank > p:first-child:has(> br:only-child)::before {
+  float: left;
+  height: 0;
+  color: #9aa0a6;
+  pointer-events: none;
+}
+
+.gdocs-editor-body p[data-doc-hint]:has(> br:only-child)::before,
+.gdocs-editor-body li[data-doc-hint]:has(> br:only-child)::before {
+  content: attr(data-doc-hint);
+}
+
+.gdocs-editor-body.is-blank > p:first-child:has(> br:only-child)::before {
+  content: "書き始める";
 }
 
 .gdocs-editor-body a {
@@ -291,17 +317,6 @@ html.moni-landing-active {
   max-width: 100%;
   height: auto;
   margin: 0.5em 0;
-}
-
-@media (max-width: 640px) {
-  .doc-layout-grid {
-    grid-template-columns: 1fr !important;
-    grid-template-areas: none !important;
-  }
-
-  .doc-layout-grid > * {
-    grid-area: auto !important;
-  }
 }
 
 /* プロジェクトルーム（スタートアップ学生向けリデザイン） */
