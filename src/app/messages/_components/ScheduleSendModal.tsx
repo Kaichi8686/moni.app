@@ -105,7 +105,7 @@ export function ScheduleSendModal({ draft, scheduled, onClose, onSchedule, onSen
         />
       </Field>
       {editingId ? (
-        <button type="button" onClick={stopEditing} className="h-10 text-sm font-semibold text-violet-600">
+        <button type="button" onClick={stopEditing} className="h-10 text-sm font-semibold text-[#B85C00]">
           {tx("変更をやめる", "Stop editing")}
         </button>
       ) : scheduled.length ? (
@@ -113,7 +113,7 @@ export function ScheduleSendModal({ draft, scheduled, onClose, onSchedule, onSen
           <ul className="divide-y divide-zinc-100">
             {scheduled.map((m) => (
               <li key={m.id} className="py-2">
-                <p className="text-[13px] font-semibold text-violet-600">{formatDeadline(m.scheduledAt, locale)}</p>
+                <p className="text-[13px] font-semibold text-[#B85C00]">{formatDeadline(m.scheduledAt, locale)}</p>
                 <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-[15px] text-zinc-900">{m.content}</p>
                 <div className="-ml-2 flex text-sm font-medium text-zinc-600">
                   <button

@@ -61,7 +61,7 @@ export function CollabRequestCard({ metadata, isMine, isGroup, currentUserId, on
   return (
     <div className="w-[17rem] max-w-full overflow-hidden rounded-[20px] border border-zinc-200 bg-white text-zinc-900">
       <div className="px-4 pb-3 pt-3.5">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-600">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-[#B85C00]">
           <UserPlus className="h-4 w-4" aria-hidden />
           {tx("コラボ依頼", "Collab request")}
         </p>
@@ -106,7 +106,7 @@ export function CollabRequestCard({ metadata, isMine, isGroup, currentUserId, on
               type="button"
               disabled={busy}
               onClick={() => void act({ type: "collab_respond", status: "accepted" })}
-              className="h-11 flex-1 rounded-xl bg-violet-600 text-sm font-semibold text-white active:bg-violet-700 disabled:opacity-50"
+              className="h-11 flex-1 rounded-xl bg-[#FF9600] text-sm font-semibold text-zinc-950 active:bg-[#E88800] disabled:opacity-50"
             >
               {tx("承諾する", "Accept")}
             </button>
@@ -131,7 +131,7 @@ export function CollabRequestCard({ metadata, isMine, isGroup, currentUserId, on
       {good && metadata.project_id ? (
         <Link
           href={`/projects/${metadata.project_id}/overview`}
-          className="flex h-11 items-center justify-center border-t border-zinc-100 text-sm font-semibold text-violet-600 active:bg-zinc-50"
+          className="flex h-11 items-center justify-center border-t border-zinc-100 text-sm font-semibold text-[#B85C00] active:bg-zinc-50"
         >
           {tx("プロジェクトを開く", "Open project")}
         </Link>

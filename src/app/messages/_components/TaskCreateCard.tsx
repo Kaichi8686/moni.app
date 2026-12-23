@@ -18,7 +18,7 @@ function CheckMark({ on, round }: { on: boolean; round?: boolean }) {
     <span
       aria-hidden
       className={`flex shrink-0 items-center justify-center border-2 ${round ? "h-6 w-6 rounded-full" : "h-5 w-5 rounded-md"} ${
-        on ? "border-violet-600 bg-violet-600 text-white" : "border-zinc-300"
+        on ? "border-[#FF9600] bg-[#FF9600] text-zinc-950" : "border-zinc-300"
       }`}
     >
       {on ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : null}
@@ -117,7 +117,7 @@ export function TaskCreateCard({ metadata, onAction }: Props) {
           type="button"
           disabled={busy}
           onClick={() => void act({ type: "task_claim" })}
-          className="h-11 w-full border-t border-zinc-100 text-sm font-semibold text-violet-600 active:bg-zinc-50 disabled:opacity-50"
+          className="h-11 w-full border-t border-zinc-100 text-sm font-semibold text-[#B85C00] active:bg-zinc-50 disabled:opacity-50"
         >
           {tx("自分がやる", "I'll do it")}
         </button>

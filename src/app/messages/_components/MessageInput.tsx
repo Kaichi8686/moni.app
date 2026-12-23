@@ -276,7 +276,7 @@ export function MessageInput({
             {tx("・次は ", " · next ")}
             {formatDeadline(scheduled[0].scheduledAt, locale)}
           </span>
-          <span className="shrink-0 font-semibold text-violet-600">{tx("見る", "View")}</span>
+          <span className="shrink-0 font-semibold text-[#B85C00]">{tx("見る", "View")}</span>
         </button>
       ) : null}
 
@@ -328,7 +328,7 @@ export function MessageInput({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void handleSend()}
             disabled={sending}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600 text-white active:bg-violet-700 disabled:opacity-50"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FF9600] text-zinc-950 active:bg-[#E88800] disabled:opacity-50"
             aria-label={tx("送信", "Send")}
           >
             <SendHorizontal className="h-5 w-5" />

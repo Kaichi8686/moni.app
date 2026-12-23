@@ -40,7 +40,7 @@ export function VoiceMessagePlayer({ url, duration, waveform, isMine }: Props) {
         type="button"
         onClick={togglePlay}
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-          isMine ? "bg-violet-400" : "bg-violet-600"
+          isMine ? "bg-[#B85C00]" : "bg-zinc-700"
         }`}
       >
         {isPlaying ? (
@@ -56,17 +56,17 @@ export function VoiceMessagePlayer({ url, duration, waveform, isMine }: Props) {
             className={`flex-1 rounded-full ${
               i / bars.length <= progress
                 ? isMine
-                  ? "bg-white"
-                  : "bg-violet-600"
+                  ? "bg-[#B85C00]"
+                  : "bg-zinc-700"
                 : isMine
-                  ? "bg-violet-300"
-                  : "bg-zinc-200"
+                  ? "bg-[#B85C00]/30"
+                  : "bg-zinc-300"
             }`}
             style={{ height: `${Math.max(15, amp * 100)}%` }}
           />
         ))}
       </div>
-      <span className={`shrink-0 text-xs ${isMine ? "text-violet-100" : "text-zinc-400"}`}>
+      <span className={`shrink-0 text-xs ${isMine ? "text-zinc-600" : "text-zinc-500"}`}>
         {isPlaying ? formatDuration(Math.floor(progress * duration)) : formatDuration(duration)}
       </span>
       <audio

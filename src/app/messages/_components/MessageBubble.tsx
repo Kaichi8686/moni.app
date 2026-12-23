@@ -118,7 +118,7 @@ export function MessageBubble({
   const tone = message.isDeleted
     ? "border border-zinc-200 text-zinc-400"
     : isMine
-      ? "bg-violet-600 text-white"
+      ? "bg-[#FFE3BF] text-zinc-900"
       : "bg-zinc-100 text-zinc-900";
   const pressHandlers = message.isDeleted ? {} : longPress;
   const swipeHandlers = message.isDeleted ? {} : swipe;

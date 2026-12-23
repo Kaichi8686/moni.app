@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export const FIELD_CLASS =
-  "w-full rounded-xl bg-zinc-100 px-3.5 py-2.5 text-base text-zinc-900 outline-none placeholder:text-zinc-400 focus-visible:ring-2 focus-visible:ring-violet-600";
+  "w-full rounded-xl bg-zinc-100 px-3.5 py-2.5 text-base text-zinc-900 outline-none placeholder:text-zinc-400 focus-visible:ring-2 focus-visible:ring-[#FF9600]";
 
 type SheetProps = {
   title: string;
@@ -59,7 +59,7 @@ export function FormSheet({ title, submitLabel, canSubmit, busy, error, onClose,
           <button
             type="submit"
             disabled={!canSubmit || busy}
-            className="h-12 w-full rounded-xl bg-violet-600 text-base font-semibold text-white active:bg-violet-700 disabled:bg-zinc-200 disabled:text-zinc-400"
+            className="h-12 w-full rounded-xl bg-[#FF9600] text-base font-semibold text-zinc-950 active:bg-[#E88800] disabled:bg-zinc-200 disabled:text-zinc-400"
           >
             {busy ? tx("送信中…", "Sending…") : submitLabel}
           </button>

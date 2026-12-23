@@ -187,7 +187,7 @@ export function TaskCreateModal({ conversationId, userId, defaultProjectId, onCl
             <button
               type="button"
               onClick={() => setItems((list) => [...list, { id: crypto.randomUUID(), text: "", done: false }])}
-              className="flex h-10 items-center gap-1.5 text-sm font-semibold text-violet-600"
+              className="flex h-10 items-center gap-1.5 text-sm font-semibold text-[#B85C00]"
             >
               <Plus className="h-5 w-5" aria-hidden />
               {tx("項目を追加", "Add item")}

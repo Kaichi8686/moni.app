@@ -381,7 +381,7 @@ export function InboxList() {
             <InboxListSkeleton />
           ) : !userId ? (
             <p className="px-4 py-8 text-center text-sm text-zinc-500">
-              <Link href="/" className="font-medium text-violet-600 underline">
+              <Link href="/" className="font-medium text-[#B85C00] underline">
                 {tx("ログイン", "Log in")}
               </Link>
               {tx("するとメッセージが表示されます", " to see your messages")}
