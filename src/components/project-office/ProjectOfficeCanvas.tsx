@@ -74,7 +74,8 @@ export function ProjectOfficeCanvas({
 
   return (
     <div ref={wrapRef} className={className ?? "h-full w-full"}>
-      <div className="relative h-full w-full">
+      {/* isolate: 名札（Html）の大きな z-index を中に閉じ込め、メニューなどの手前に出ないようにする */}
+      <div className="relative isolate h-full w-full">
       <Canvas
         key={view}
         shadows
