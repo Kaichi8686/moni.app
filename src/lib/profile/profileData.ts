@@ -10,6 +10,7 @@ import type { FollowListUser, ProfileProjectHighlight, ProfileView } from "@/lib
 import { profileUsername } from "@/lib/profile/username";
 
 const PROFILE_SELECTS = [
+  "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,social_issues,interest_fields,birthday,age,gender,country,why_text",
   "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,social_issues,interest_fields,birthday,age,gender,country",
   "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,social_issues,birthday,age,gender,country",
   "id,display_name,goal,avatar_url,background_url,bio,website,school,location,skills,traits,birthday,age,gender,country",
@@ -86,6 +87,7 @@ export async function loadProfileView(
   const traits = parseStringTagArray(row.traits);
   const socialIssues = parseSocialIssues(row.social_issues);
   const interestFields = parseInterestFields(row.interest_fields);
+  const whyText = typeof row.why_text === "string" ? row.why_text.trim() : "";
   const birthdayRaw = (row.birthday as string | null | undefined)?.trim()?.slice(0, 10) || null;
   const birthday = birthdayRaw && /^\d{4}-\d{2}-\d{2}$/.test(birthdayRaw) ? birthdayRaw : null;
   const ageFromDob = ageFromBirthday(birthday);
@@ -122,9 +124,21 @@ export async function loadProfileView(
     ...(traits.length ? { traits } : {}),
     ...(socialIssues.length ? { socialIssues } : {}),
     ...(interestFields.length ? { interestFields } : {}),
+    ...(whyText ? { whyText } : {}),
     followerCount: followerCount ?? 0,
     followingCount: followingCount ?? 0,
   };
+}
+
+export async function saveProfileWhyText(
+  client: SupabaseClient,
+  userId: string,
+  whyText: string,
+): Promise<void> {
+  const { error } = await client.from("profiles").update({ why_text: whyText }).eq("id", userId);
+  if (error && error.code !== "42703" && !/does not exist/i.test(error.message ?? "")) {
+    throw new Error(error.message);
+  }
 }
 
 export async function loadProfileProjects(

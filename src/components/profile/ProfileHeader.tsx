@@ -32,6 +32,7 @@ type Props = {
   moniTier?: MoniTier | null;
   leagueTier?: LeagueTier | null;
   profileUserId?: string;
+  whyLine?: string;
 };
 
 export function ProfileHeader({
@@ -48,6 +49,7 @@ export function ProfileHeader({
   moniTier,
   leagueTier,
   profileUserId,
+  whyLine = "",
 }: Props) {
   const { locale, tx } = useI18n();
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -245,6 +247,12 @@ export function ProfileHeader({
             </div>
             <p className="text-[13px] font-medium text-zinc-500">@{profile.username}</p>
           </div>
+
+          {whyLine ? (
+            <p className="whitespace-pre-wrap font-[family-name:var(--font-noto-serif-jp),serif] text-[clamp(26px,6.4vw,34px)] font-medium leading-[1.45] tracking-tight text-zinc-900">
+              {whyLine}
+            </p>
+          ) : null}
 
           {profile.bio ? (
             <p className="whitespace-pre-wrap text-[14px] leading-[1.65] text-zinc-700">{profile.bio}</p>
