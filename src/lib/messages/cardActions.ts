@@ -2,7 +2,14 @@ import type { CollabRequestMetadata, TaskCardMetadata } from "@/lib/types/messag
 
 type Meta = Record<string, unknown>;
 
+/** 予定送信で送ったメッセージか。「今すぐ送る」は scheduled_at が消えるので metadata も見る */
+export function isScheduledMessage(metadata: Meta, scheduledAt: string | null | undefined): boolean {
+  return metadata.scheduled === true || Boolean(scheduledAt);
+}
+
 export type CardAction =
+  /** 予定送信で届いた予定を、済んだことにする（もう一度押すと戻る） */
+  | { type: "schedule_toggle" }
   | { type: "collab_respond"; status: "accepted" | "declined" }
   | { type: "collab_withdraw" }
   | { type: "task_toggle" }
@@ -17,6 +24,7 @@ export type CardContext = {
   senderId: string;
   /** 1対1なら、相手の返事がそのまま依頼全体の結果になる */
   isDirect: boolean;
+  isScheduled?: boolean;
   now?: Date;
 };
 
@@ -65,6 +73,12 @@ export function applyCardAction(
         ...(ctx.isDirect ? { status: action.status } : {}),
       },
     };
+  }
+
+  if (action.type === "schedule_toggle") {
+    if (contentType !== "text" || !ctx.isScheduled) return fail("予定送信のメッセージではありません");
+    const done = metadata.done !== true;
+    return { ok: true, metadata: { ...metadata, done, done_by_name: done ? ctx.userName : undefined } };
   }
 
   if (contentType !== "task_card") return fail("ミッションではありません");

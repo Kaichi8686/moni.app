@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAuthedUserId } from "@/lib/auth/getAuthedUserId";
-import { applyCardAction, type CardAction } from "@/lib/messages/cardActions";
+import { applyCardAction, isScheduledMessage, type CardAction } from "@/lib/messages/cardActions";
 import { joinProject } from "@/lib/projects/joinProject";
 import { describeSupabaseAdminConfig, getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { parseCoachingContext } from "@/lib/projects/coachingContext";
@@ -26,6 +26,7 @@ function parseAction(raw: unknown): CardAction | null {
       return typeof a.itemId === "string" ? { type: a.type, itemId: a.itemId } : null;
     case "task_link":
       return typeof a.taskId === "string" && UUID_RE.test(a.taskId) ? { type: a.type, taskId: a.taskId } : null;
+    case "schedule_toggle":
     case "collab_withdraw":
     case "task_toggle":
     case "task_claim":
@@ -109,10 +110,11 @@ export async function POST(req: NextRequest) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { data: message } = await admin
       .from("messages")
-      .select("id, conversation_id, sender_id, content_type, metadata, updated_at, is_deleted")
+      .select("id, conversation_id, sender_id, content_type, metadata, updated_at, is_deleted, scheduled_at")
       .eq("id", messageId)
       .maybeSingle();
-    if (!message || message.is_deleted) return reply("メッセージが見つかりません", 404);
+    const waiting = message?.scheduled_at && new Date(message.scheduled_at as string) > new Date();
+    if (!message || message.is_deleted || waiting) return reply("メッセージが見つかりません", 404);
 
     const [{ data: membership }, { data: conversation }] = await Promise.all([
       admin
@@ -148,6 +150,7 @@ export async function POST(req: NextRequest) {
       userName,
       senderId,
       isDirect: conversation?.type === "direct",
+      isScheduled: isScheduledMessage(metadata, message.scheduled_at as string | null),
     });
     if (!result.ok) return reply(result.error, 409);
 

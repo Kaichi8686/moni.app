@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { differenceInMinutes, format, isSameDay, isSameMinute } from "date-fns";
-import { FileText, Trophy } from "lucide-react";
+import { Check, FileText, Trophy } from "lucide-react";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
 import { ReadReceipt } from "@/components/messages/ReadReceipt";
 import { useLongPress } from "@/hooks/useLongPress";
@@ -13,7 +13,7 @@ import { CollabRequestCard } from "@/app/messages/_components/CollabRequestCard"
 import { MissionCard } from "@/app/messages/_components/MissionCard";
 import { LinkPreviewCard } from "@/app/messages/_components/LinkPreviewCard";
 import { VoiceMessagePlayer } from "@/app/messages/_components/VoiceMessagePlayer";
-import type { CardAction } from "@/lib/messages/cardActions";
+import { isScheduledMessage, type CardAction } from "@/lib/messages/cardActions";
 import { firstUrl, splitLinks } from "@/lib/messages/links";
 import { messageSummary } from "@/lib/messages/messageSummary";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -124,6 +124,15 @@ export function MessageBubble({
     : isMine
       ? "bg-[#FFE3BF] text-zinc-900"
       : "bg-zinc-100 text-zinc-900";
+  const isSchedule =
+    message.contentType === "text" && !message.isDeleted && isScheduledMessage(message.metadata, message.scheduledAt);
+  const scheduleDone = message.metadata.done === true;
+  const [savingDone, setSavingDone] = useState(false);
+  const toggleDone = async () => {
+    setSavingDone(true);
+    await onCardAction({ type: "schedule_toggle" });
+    setSavingDone(false);
+  };
   const previewUrl = message.contentType === "text" && !message.isDeleted ? firstUrl(message.content ?? "") : null;
   const pressHandlers = message.isDeleted ? {} : longPress;
   const swipeHandlers = message.isDeleted ? {} : swipe;
@@ -266,6 +275,34 @@ export function MessageBubble({
 
         {message.reactions.length > 0 && !message.isDeleted ? (
           <ReactionDisplay reactions={message.reactions} onToggle={onReact} />
+        ) : null}
+
+        {isSchedule ? (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={scheduleDone}
+            aria-label={tx("予定を完了にする", "Mark this plan as done")}
+            disabled={savingDone}
+            onClick={() => void toggleDone()}
+            className="flex min-h-11 max-w-full items-center gap-2 px-2 text-[13px] font-semibold active:opacity-60"
+          >
+            <span
+              aria-hidden
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
+                scheduleDone ? "border-[#FF9600] bg-[#FF9600] text-zinc-950" : "border-zinc-300 bg-white"
+              }`}
+            >
+              {scheduleDone ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : null}
+            </span>
+            <span className={`truncate ${scheduleDone ? "text-emerald-700" : "text-[#B85C00]"}`}>
+              {scheduleDone
+                ? typeof message.metadata.done_by_name === "string"
+                  ? tx(`${message.metadata.done_by_name}が完了しました`, `Done by ${message.metadata.done_by_name}`)
+                  : tx("完了しました", "Done")
+                : tx("完了にする", "Mark as done")}
+            </span>
+          </button>
         ) : null}
       </div>
 

@@ -27,6 +27,8 @@ type Props = {
   userId: string;
   /** プロジェクトの会話なら、そのプロジェクトを最初から選ぶ */
   defaultProjectId?: string | null;
+  /** プロジェクト側のメールから開いているとき、候補をそのプロジェクトだけにする */
+  scopeProjectId?: string | null;
   /** 送信済みのミッション。渡すと、内容を引き継いでミッションタブに入れる画面だけを出す */
   existing?: TaskCardMetadata;
   onClose: () => void;
@@ -51,9 +53,9 @@ function initialDue(mission: TaskCardMetadata | undefined): DueChoice {
  * ミッションを送るシート。項目はミッションタブの作成画面とそろえる。
  * ミッションタブにも入れるときは、入れる前に内容・期限・やる人をもう一度たしかめて変えられる。
  */
-export function MissionModal({ conversationId, userId, defaultProjectId, existing, onClose, onSubmit }: Props) {
+export function MissionModal({ conversationId, userId, defaultProjectId, scopeProjectId, existing, onClose, onSubmit }: Props) {
   const { tx, locale } = useI18n();
-  const projects = useMyProjects(userId);
+  const projects = useMyProjects(userId, scopeProjectId);
   const [chatMembers, setChatMembers] = useState<Person[]>([]);
   const [confirming, setConfirming] = useState(Boolean(existing));
   const [title, setTitle] = useState(existing?.title ?? "");
@@ -68,7 +70,7 @@ export function MissionModal({ conversationId, userId, defaultProjectId, existin
     return new Date(value).toLocaleDateString("sv-SE");
   });
   const [beginAt, setBeginAt] = useState(existing?.begin_at ?? "");
-  const [pickedProject, setPickedProject] = useState(defaultProjectId ?? "");
+  const [pickedProject, setPickedProject] = useState(scopeProjectId ?? defaultProjectId ?? "");
   const [pickedStep, setPickedStep] = useState<{ projectId: string; stepId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

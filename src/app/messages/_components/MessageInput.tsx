@@ -42,6 +42,8 @@ type Props = {
   senderName: string;
   replyTo: Message | null;
   projectId?: string | null;
+  /** プロジェクト側のメールから開いているときの、そのプロジェクト */
+  scopeProjectId?: string | null;
   onSent: (message: Message) => void;
   onSendComplete: () => void;
   /** 予約をその場で送ったとき、会話を読み直す */
@@ -54,6 +56,7 @@ export function MessageInput({
   senderName,
   replyTo,
   projectId,
+  scopeProjectId,
   onSent,
   onSendComplete,
   onRefresh,
@@ -331,6 +334,7 @@ export function MessageInput({
       {showCollab ? (
         <CollabRequestModal
           userId={senderId}
+          scopeProjectId={scopeProjectId}
           onClose={() => setShowCollab(false)}
           onSubmit={(metadata: CollabRequestMetadata) => {
             setShowCollab(false);
@@ -349,6 +353,7 @@ export function MessageInput({
           conversationId={conversationId}
           userId={senderId}
           defaultProjectId={projectId}
+          scopeProjectId={scopeProjectId}
           onClose={() => setShowTask(false)}
           onSubmit={sendMission}
         />

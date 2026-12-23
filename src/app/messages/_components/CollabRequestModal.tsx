@@ -9,6 +9,8 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Props = {
   userId: string;
+  /** プロジェクト側のメールから開いているとき、候補をそのプロジェクトだけにする */
+  scopeProjectId?: string | null;
   onClose: () => void;
   onSubmit: (metadata: CollabRequestMetadata) => void;
 };
@@ -42,9 +44,9 @@ const REWARDS = [
   ["相談して決める", "To be discussed"],
 ] as const;
 
-export function CollabRequestModal({ userId, onClose, onSubmit }: Props) {
+export function CollabRequestModal({ userId, scopeProjectId, onClose, onSubmit }: Props) {
   const { tx } = useI18n();
-  const projects = useMyProjects(userId);
+  const projects = useMyProjects(userId, scopeProjectId);
   const [pickedProject, setPickedProject] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
