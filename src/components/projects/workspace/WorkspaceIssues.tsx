@@ -39,8 +39,12 @@ import { shouldResumeGenreCreate } from "@/lib/workspace/genreCreateDraft";
 import { readIssueCreateDraft, readIssueCreateOpen } from "@/lib/workspace/issueCreateDraft";
 import {
   getStepMemoFiles,
+  mergeMissionFilesIntoMemo,
+  stepMemoKey,
+  storedWorkFileRefInUse,
   upsertStepMemoFiles,
 } from "@/lib/workspace/genreMemos";
+import type { IssueWorkFile } from "@/lib/workspace/issueWorkFiles";
 import { dateInputToIso, isoToDateInput, isIssueSubmitted, isTaskGenre, type TaskGenre } from "@/lib/workspace/issueWork";
 import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
 import {
@@ -496,6 +500,27 @@ export default function WorkspaceIssues() {
 
   function openCountFor(phaseId: PhaseKey, genre?: TaskGenre) {
     return issuesFor(phaseId, genre).filter((issue) => !isIssueSubmitted(issue)).length;
+  }
+
+  async function saveMissionFilesToMemo(phaseId: PhaseKey, files: IssueWorkFile[]) {
+    const merged = mergeMissionFilesIntoMemo(getStepMemoFiles(coachingContext.genreMemos, phaseId), files);
+    if (!merged.ok) {
+      throw new Error(tx("メモに置けるファイルは40件までです", "A memo can hold up to 40 files"));
+    }
+    const nextMemos = upsertStepMemoFiles(coachingContext.genreMemos, phaseId, merged.files);
+    await saveCoachingContext({ genreMemos: nextMemos });
+  }
+
+  function storedFileStillUsed(
+    file: IssueWorkFile,
+    except: { issueId?: string; memoPhaseId?: PhaseKey },
+  ): boolean {
+    return storedWorkFileRefInUse(file, {
+      issues,
+      memos: coachingContext.genreMemos,
+      exceptIssueId: except.issueId,
+      exceptMemoKey: except.memoPhaseId !== undefined ? stepMemoKey(except.memoPhaseId) : undefined,
+    });
   }
 
   function scheduleExit(kind: "genre" | "memo" | "task", next: Screen) {
@@ -1498,6 +1523,9 @@ export default function WorkspaceIssues() {
               );
               await saveCoachingContext({ genreMemos: nextMemos });
             }}
+            shouldDeleteStoredFile={(file) =>
+              !storedFileStillUsed(file, { memoPhaseId: screen.phaseId })
+            }
             registerBackHandler={registerBackHandler}
           />
         </IssuesSlidePanel>
@@ -1542,6 +1570,14 @@ export default function WorkspaceIssues() {
               );
               setTaskExiting(false);
             }}
+            onSaveFilesToMemo={
+              canEdit
+                ? (files) => saveMissionFilesToMemo(activeIssue.phaseId ?? screen.phaseId, files)
+                : undefined
+            }
+            shouldDeleteStoredFile={(file) =>
+              !storedFileStillUsed(file, { issueId: activeIssue.id })
+            }
             registerBackHandler={registerBackHandler}
           />
         </IssuesSlidePanel>
