@@ -219,7 +219,9 @@ export function ProfileHeader({
 
       <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
         <section className="rounded-xl border border-[#e1e6ec] bg-white p-5">
-          <h2 className="text-[15px] font-bold text-[#1a2430]">{tx("わたしのこと", "About me")}</h2>
+          <h2 className="text-[15px] font-bold text-[#1a2430]">
+            {isOwnProfile ? tx("わたしのこと", "About me") : tx("この人のこと", "About them")}
+          </h2>
           {bio ? (
             <p className="mt-3 whitespace-pre-wrap text-[14px] leading-[1.7] text-[#243140]">{bio}</p>
           ) : isOwnProfile ? (
@@ -236,30 +238,30 @@ export function ProfileHeader({
             <p className="mt-3 text-[13px] leading-relaxed text-[#6b7785]">{facts.join(" · ")}</p>
           ) : null}
 
-          {website ? (
-            <a
-              href={website.startsWith("http") ? website : `https://${website}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex min-h-[44px] items-center text-[13px] font-medium text-[#1F3A5F] underline-offset-2 hover:underline"
-            >
-              {websiteLabel}
-            </a>
-          ) : isOwnProfile ? (
-            <div className="mt-2">
+          <div className="mt-2 flex flex-col items-start">
+            {website ? (
+              <a
+                href={website.startsWith("http") ? website : `https://${website}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center text-[13px] font-medium text-[#1F3A5F] underline-offset-2 hover:underline"
+              >
+                {websiteLabel}
+              </a>
+            ) : isOwnProfile ? (
               <UnsetLink label={tx("リンク", "Link")} />
-            </div>
-          ) : null}
+            ) : null}
 
-          {profileUserId ? (
-            <Link
-              href={`/profile/${profileUserId}/portfolio`}
-              className="mt-3 inline-flex min-h-[44px] items-center gap-1 text-[14px] font-semibold text-[#1F3A5F] underline-offset-2 hover:underline"
-            >
-              {tx("ポートフォリオ", "Portfolio")}
-              <ArrowUpRight className="h-4 w-4" aria-hidden />
-            </Link>
-          ) : null}
+            {profileUserId ? (
+              <Link
+                href={`/profile/${profileUserId}/portfolio`}
+                className="inline-flex min-h-[44px] items-center gap-1 text-[14px] font-semibold text-[#1F3A5F] underline-offset-2 hover:underline"
+              >
+                {tx("ポートフォリオ", "Portfolio")}
+                <ArrowUpRight className="h-4 w-4" aria-hidden />
+              </Link>
+            ) : null}
+          </div>
 
           <div className="mt-2">
             <ProfileStats
@@ -277,7 +279,7 @@ export function ProfileHeader({
         {visibleDetails.length ? (
           <section className="rounded-xl border border-[#e1e6ec] bg-white p-5">
             <h2 className="text-[15px] font-bold text-[#1a2430]">
-              {tx("まだ書いていないこと", "Still unwritten")}
+              {isOwnProfile ? tx("まだ書いていないこと", "Still unwritten") : tx("プロフィール", "Profile")}
             </h2>
             <div className="mt-4 space-y-4">
               {visibleDetails.map((item) =>
