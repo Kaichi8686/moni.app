@@ -82,7 +82,7 @@ type Props = {
   registerBackHandler: (handler: (() => boolean) | null) => void;
   /** memo: 課題メタ（期限・提出など）なしのジャンルメモ */
   variant?: "issue" | "memo";
-  /** ミッションのファイルを、このステップのメモへ残す */
+  /** ミッションのファイルを、全ステップ共通のメモへ残す */
   onSaveFilesToMemo?: (files: IssueWorkFile[]) => Promise<void>;
   /** false のとき、ドキュメント／ボード本体は消さない（メモ側が同じ実体を使っている） */
   shouldDeleteStoredFile?: (file: IssueWorkFile) => boolean;
@@ -1340,8 +1340,8 @@ export function IssueTaskFilesPanel({
       ) : (
         <p className="text-[13px] font-semibold text-zinc-500">
           {tx(
-            "このステップ用のメモです。ミッションで使ったドキュメントや写真なども残せます。",
-            "Notes for this step. Keep docs, photos, and other files from your missions here.",
+            "どのステップからでも同じメモです。ミッションで使ったドキュメントや写真なども残せます。",
+            "This memo is shared across every step. Keep docs, photos, and other files from your missions here.",
           )}
         </p>
       )}
@@ -1796,8 +1796,8 @@ export function IssueTaskFilesPanel({
                 />
                 <span>
                   {tx(
-                    "ドキュメントや資料をこのステップのメモに残す",
-                    "Keep documents and files in this step’s memo",
+                    "ドキュメントや資料をメモに残す",
+                    "Keep documents and files in the memo",
                   )}
                 </span>
               </label>
