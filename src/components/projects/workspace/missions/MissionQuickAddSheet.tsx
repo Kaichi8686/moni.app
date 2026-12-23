@@ -168,13 +168,11 @@ export function MissionQuickAddSheet({
           </button>
         </div>
 
+        {/* Enter / 日本語入力の「決定」は文字の確定だけ。追加は下の「追加する」から */}
         <input
           ref={inputRef}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) void save();
-          }}
           maxLength={120}
           placeholder={tx("例：クラスのインスタで告知する", "e.g. Announce it on the class Instagram")}
           aria-label={tx("ミッションの名前", "Mission name")}
