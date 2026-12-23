@@ -12,7 +12,7 @@ type Props = {
   open: boolean;
   busy?: boolean;
   initialIcon: RoadmapMarkId;
-  /** 達成後の次の到達状態を立てるとき */
+  /** 達成後の次のステップを決めるとき */
   mode?: "default" | "next";
   onClose: () => void;
   onSubmit: (values: {
@@ -116,8 +116,8 @@ export function RoadmapStepCreateSheet({
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-4 py-3">
           <h2 id="roadmap-step-create-sheet-title" className="text-sm font-bold text-zinc-900">
             {isNext
-              ? tx("次の到達状態を立てる", "Set the next arrival state")
-              : tx("到達状態を作成", "Create arrival state")}
+              ? tx("次のステップを決める", "Set the next arrival state")
+              : tx("ステップを作る", "Create arrival state")}
           </h2>
           <button
             type="button"
@@ -132,7 +132,7 @@ export function RoadmapStepCreateSheet({
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           <div>
             <label htmlFor="roadmap-create-title" className="block text-xs font-semibold text-zinc-600">
-              {tx("到達状態", "Arrival state")}
+              {tx("めざす状態", "Where you want to be")}
             </label>
             {isNext ? (
               <p className="mt-1 text-[12px] leading-snug text-zinc-500">
@@ -203,8 +203,8 @@ export function RoadmapStepCreateSheet({
             {saving
               ? tx("追加中…", "Adding…")
               : isNext
-                ? tx("次の到達状態にする", "Set as next state")
-                : tx("到達状態を追加", "Add arrival state")}
+                ? tx("次のステップにする", "Set as next state")
+                : tx("ステップを追加", "Add arrival state")}
           </button>
         </div>
       </div>

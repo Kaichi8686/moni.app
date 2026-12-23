@@ -1,5 +1,6 @@
 "use client";
 
+import { withMissionSizeLabel, type MissionSize } from "@/lib/workspace/missionSize";
 import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Trash2, UserPlus, Users, Radio } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -182,6 +183,10 @@ type Ctx = {
     phaseId?: string | null;
     genre?: TaskGenre;
     workFiles?: IssueWork["workFiles"];
+    /** 大きさ（2日・3日・1週間） */
+    size?: MissionSize | null;
+    /** 続けていくつも作るとき、最後にまとめて reload するために使う */
+    skipReload?: boolean;
   }) => Promise<string | null>;
   saveIssueWork: (issueId: string, patch: Partial<IssueWork>) => Promise<void>;
   deleteIssue: (issueId: string) => Promise<void>;
@@ -536,7 +541,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   const seedPhasesFromSituation = useCallback(
     async (situation: UserSituation) => {
       if (!supabase || !canEdit) return;
-      if (phases.length > 0) throw new Error("すでにフェーズがあります。");
+      if (phases.length > 0) throw new Error("すでにステップがあります。");
       const rows = buildSituationWorkspacePhaseRows(projectId, situation);
       const { error: err } = await supabase.from("project_phases").insert(rows);
       if (err) throw new Error(err.message);
@@ -559,6 +564,8 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       phaseId?: string | null;
       genre?: TaskGenre;
       workFiles?: IssueWork["workFiles"];
+      size?: MissionSize | null;
+      skipReload?: boolean;
     }): Promise<string | null> => {
       if (!supabase || !canEdit || !uid) return null;
       const phase = input.phaseId ? phases.find((p) => p.id === input.phaseId) : undefined;
@@ -595,7 +602,10 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           ? assigneeWriteFields(input.assigneeIds)
           : assigneeWriteFields(input.assigneeId ? [input.assigneeId] : []);
 
-      const baseLabels = withBeginLabel(withGenreLabel(input.phaseId ? ["roadmap"] : [], genre), input.beginAt ?? null);
+      const baseLabels = withMissionSizeLabel(
+        withBeginLabel(withGenreLabel(input.phaseId ? ["roadmap"] : [], genre), input.beginAt ?? null),
+        input.size,
+      );
       const workspaceText = (input.description ?? "").trim();
       const workForPack: IssueWork = {
         genre,
@@ -664,7 +674,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         result = await insertReturningId(payload);
       }
       if (result.error) throw result.error;
-      await reload();
+      if (!input.skipReload) await reload();
       return result.id;
     },
     [canEdit, issues, phases, project, projectId, reload, schedules, uid],
@@ -1254,6 +1264,13 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   const isVoteCreatePage = Boolean(pathname?.match(/^\/projects\/[^/]+\/ideas\/new\/?$/));
   /** 課題タブはヘッダーなし */
   const isIssuesPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/issues(?:\/|$)/));
+  /**
+   * 概要とミッションは、保存後の再読み込み中も画面を残す。
+   * 消して作り直すと、達成のお祝いや「次のステップを決める」などのシートが出る前に消えてしまう。
+   */
+  const keepWhileReloading =
+    project?.id === projectId &&
+    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/overview)?\/?$/)));
   /** 活動（オーバーフローメニュー）はヘッダー・タブなし（戻るは画面側） */
   const isActivityPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/activity\/?$/));
   const isMembersPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/members\/?$/));
@@ -1533,8 +1550,8 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
                   {error}
                 </div>
               ) : null}
-              {loading && !error && !isCoachChat && !isOverflowPanelPage ? <WorkspacePageSkeleton /> : null}
-              {!loading || isCoachChat || isOverflowPanelPage || error ? children : null}
+              {loading && !error && !isCoachChat && !isOverflowPanelPage && !keepWhileReloading ? <WorkspacePageSkeleton /> : null}
+              {!loading || isCoachChat || isOverflowPanelPage || keepWhileReloading || error ? children : null}
             </div>
           </main>
         </div>

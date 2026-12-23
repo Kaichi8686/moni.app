@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { CalendarDays, Sparkles, X } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
+import { MissionSizeChips } from "@/components/projects/workspace/missions/MissionSizeChips";
 import {
   MISSION_CHIP as CHIP,
   MISSION_CHIP_OFF as CHIP_OFF,
@@ -12,13 +13,14 @@ import {
 } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { dateInputToIso } from "@/lib/workspace/issueWork";
-import { duePresetToYmd, suggestGenreFromTitle, type DuePreset } from "@/lib/workspace/missionHelpers";
+import { suggestGenreFromTitle } from "@/lib/workspace/missionHelpers";
+import { fetchMissionIdeas, type MissionIdea, type MissionIdeaContext } from "@/lib/workspace/missionIdeas";
+import { dueKeyForSize, isLongerThanMission, isMissionSize, type MissionSize } from "@/lib/workspace/missionSize";
 import { resolveGenreMeta } from "@/lib/workspace/taskGenres";
 import type { CustomTaskGenreDef, Member, TaskGenre } from "@/lib/workspace/types";
 
-type DueChoice = DuePreset | "date" | "none";
-
-type Suggestion = { title: string };
+/** 大きさ（2日・3日・1週間）で期限を決める。日付指定・決めないも選べる */
+type DueChoice = MissionSize | "date" | "none";
 
 type Props = {
   genres: TaskGenre[];
@@ -26,14 +28,17 @@ type Props = {
   members: Member[];
   uid: string | null;
   /** AI 提案に渡す文脈 */
-  aiContext: { projectName: string; projectDescription: string; stepTitle: string; userSituation?: string };
+  aiContext: MissionIdeaContext;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
     genre: TaskGenre;
     assigneeIds: string[];
     dueDate: string | null;
+    size: MissionSize | null;
   }) => Promise<void>;
+  /** 1週間より長いミッションを、小さく分ける */
+  onSplit: (title: string) => void;
   /** ファイルつきでくわしく作る（既存の作成ウィザードへ） */
   onOpenDetailed: (genre: TaskGenre) => void;
 };
@@ -46,6 +51,7 @@ export function MissionQuickAddSheet({
   aiContext,
   onClose,
   onCreate,
+  onSplit,
   onOpenDetailed,
 }: Props) {
   const { tx, locale } = useI18n();
@@ -54,12 +60,12 @@ export function MissionQuickAddSheet({
   const [genre, setGenre] = useState<TaskGenre>(genres[0] ?? "think");
   const [genreTouched, setGenreTouched] = useState(false);
   const [assignees, setAssignees] = useState<string[]>(uid ? [uid] : []);
-  const [due, setDue] = useState<DueChoice>("thisWeek");
+  const [due, setDue] = useState<DueChoice>(2);
   const [dueDate, setDueDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiSuggestions, setAiSuggestions] = useState<Suggestion[] | null>(null);
+  const [aiSuggestions, setAiSuggestions] = useState<MissionIdea[] | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -92,8 +98,9 @@ export function MissionQuickAddSheet({
     return [...self, ...others];
   }, [members, uid]);
 
-  const resolvedDue =
-    due === "none" ? null : due === "date" ? dateInputToIso(dueDate) : dateInputToIso(duePresetToYmd(due));
+  const size = isMissionSize(due) ? due : null;
+  const resolvedDue = size ? dateInputToIso(dueKeyForSize(size)) : due === "date" ? dateInputToIso(dueDate) : null;
+  const tooLong = due === "date" && isLongerThanMission(dueDate);
   const canSave = title.trim().length > 0 && !saving && (due !== "date" || Boolean(resolvedDue));
 
   async function save() {
@@ -101,7 +108,7 @@ export function MissionQuickAddSheet({
     setSaving(true);
     setError("");
     try {
-      await onCreate({ title: title.trim(), genre, assigneeIds: assignees, dueDate: resolvedDue });
+      await onCreate({ title: title.trim(), genre, assigneeIds: assignees, dueDate: resolvedDue, size });
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("ミッションを追加できませんでした", "Couldn’t add the mission"));
@@ -113,23 +120,11 @@ export function MissionQuickAddSheet({
     setAiLoading(true);
     setError("");
     try {
-      const res = await fetch("/api/projects/ai-task-suggestions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          projectName: aiContext.projectName,
-          projectDescription: aiContext.projectDescription,
-          userSituation: aiContext.userSituation,
-          userInput: aiContext.stepTitle
-            ? `いまのステップ「${aiContext.stepTitle}」で次にやること`
-            : aiContext.projectDescription,
-        }),
-      });
-      const data = (await res.json()) as { suggestions?: Suggestion[]; error?: string };
-      if (!res.ok) throw new Error(data.error ?? tx("提案を取得できませんでした", "Couldn’t get suggestions"));
-      setAiSuggestions((data.suggestions ?? []).filter((item) => item.title).slice(0, 3));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("提案を取得できませんでした", "Couldn’t get suggestions"));
+      const { ideas } = await fetchMissionIdeas(aiContext);
+      if (ideas.length === 0) throw new Error(tx("提案を取得できませんでした", "Couldn’t get suggestions"));
+      setAiSuggestions(ideas.slice(0, 3));
+    } catch {
+      setError(tx("提案を取得できませんでした。もう一度ためしてね", "Couldn’t get suggestions. Try again"));
     } finally {
       setAiLoading(false);
     }
@@ -194,6 +189,7 @@ export function MissionQuickAddSheet({
                 type="button"
                 onClick={() => {
                   setTitle(item.title);
+                  setDue(item.days);
                   setAiSuggestions(null);
                 }}
                 className="rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-2 text-left text-[14px] font-medium text-[#4C1D95] transition active:scale-[0.99]"
@@ -252,26 +248,9 @@ export function MissionQuickAddSheet({
         ) : null}
 
         <div className="flex gap-2.5 border-b border-[#eceef0] py-3">
-          <p className="w-14 shrink-0 text-[12px] leading-[34px] text-[#5f6368]">{tx("いつまで", "When")}</p>
+          <p className="w-14 shrink-0 text-[12px] leading-[34px] text-[#5f6368]">{tx("大きさ", "Size")}</p>
           <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-            {(
-              [
-                ["today", tx("今日", "Today")],
-                ["thisWeek", tx("今週中", "This week")],
-                ["nextWeek", tx("来週", "Next week")],
-                ["none", tx("決めない", "No date")],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setDue(id)}
-                className={`${CHIP} ${due === id ? CHIP_ON : CHIP_OFF}`}
-                aria-pressed={due === id}
-              >
-                {label}
-              </button>
-            ))}
+            <MissionSizeChips value={size} onChange={setDue} />
             <label className={`${CHIP} ${due === "date" ? CHIP_ON : CHIP_OFF} relative cursor-pointer`}>
               <CalendarDays className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
               {due === "date" && dueDate ? dueDate.slice(5).replace("-", "/") : tx("日付", "Date")}
@@ -287,8 +266,32 @@ export function MissionQuickAddSheet({
                 aria-label={tx("期限の日付", "Due date")}
               />
             </label>
+            <button
+              type="button"
+              onClick={() => setDue("none")}
+              className={`${CHIP} ${due === "none" ? CHIP_ON : CHIP_OFF}`}
+              aria-pressed={due === "none"}
+            >
+              {tx("決めない", "No date")}
+            </button>
           </div>
         </div>
+
+        {tooLong ? (
+          <div className="mt-3 flex shrink-0 items-center gap-3 rounded-2xl bg-[#FFF3E0] px-3.5 py-2.5" role="status">
+            <p className="min-w-0 flex-1 text-[13px] font-semibold leading-snug text-[#9A5200]">
+              {tx("1週間より長いね。小さく分けてみない？", "That’s over a week. Want to break it down?")}
+            </p>
+            <button
+              type="button"
+              disabled={!title.trim()}
+              onClick={() => onSplit(title.trim())}
+              className="min-h-11 shrink-0 rounded-xl bg-white px-3.5 text-[13px] font-bold text-[#C76F00] active:opacity-60 disabled:opacity-50"
+            >
+              {tx("分ける", "Break down")}
+            </button>
+          </div>
+        ) : null}
 
         <button
           type="button"

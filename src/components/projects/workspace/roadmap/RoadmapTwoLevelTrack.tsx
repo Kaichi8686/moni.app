@@ -277,7 +277,7 @@ export function RoadmapTwoLevelTrack({
 
       <p className="mt-2.5 flex items-center gap-1 text-[11px] text-[#5F6368]">
         <Hand className="h-[13px] w-[13px]" aria-hidden />
-        {tx("旗のあいだをタップでマスを表示", "Tap between flags to see the steps")}
+        {tx("旗のあいだをタップでステップを表示", "Tap between flags to see the steps")}
       </p>
     </motion.div>
   );
@@ -345,7 +345,7 @@ export function RoadmapTwoLevelTrack({
           {zoom.total === 0 ? (
             <span className="relative mx-1 flex-1 border-t-[3px] border-dotted border-[#DADCE0]">
               <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#FFF3E0] px-2 text-[11px] text-[#5F6368]">
-                {tx("まだマスはない", "No steps yet")}
+                {tx("まだステップはない", "No steps yet")}
               </span>
             </span>
           ) : (

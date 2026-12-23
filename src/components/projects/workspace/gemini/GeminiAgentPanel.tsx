@@ -538,7 +538,7 @@ export function GeminiAgentPanel({
         {
           id: assistantId,
           role: "assistant",
-          content: `ロードマップに反映しました（フェーズ${r.phasesCreated}・やること${r.issuesCreated}件）。ロードマップ画面で確認できます。`,
+          content: `ロードマップに反映しました（ステップ${r.phasesCreated}・やること${r.issuesCreated}件）。ロードマップ画面で確認できます。`,
         },
       ]);
       setStreamingId(assistantId);
@@ -914,7 +914,7 @@ export function GeminiAgentPanel({
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px]">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-bold text-emerald-900">
-                  {tx(`計画案（${roadmap.phases.length}段階）`, `Draft plan (${roadmap.phases.length} phases)`)}
+                  {tx(`計画案（${roadmap.phases.length}ステップ）`, `Draft plan (${roadmap.phases.length} phases)`)}
                 </p>
                 <AiChatCopyButton
                   text={roadmap.phases

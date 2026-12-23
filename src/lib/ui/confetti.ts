@@ -15,3 +15,7 @@ export function burstCelebration(): void {
     colors: ["#FF5C35", "#FFB347", "#7CB342", "#42A5F5", "#FFF3D6"],
   });
 }
+
+export function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}

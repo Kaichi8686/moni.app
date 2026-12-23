@@ -85,7 +85,7 @@ export function RoadmapIssueList({
               + ミッションを追加
             </button>
           ) : (
-            "このフェーズのミッションはまだありません"
+            "このステップのミッションはまだありません"
           )}
         </p>
       ) : null}

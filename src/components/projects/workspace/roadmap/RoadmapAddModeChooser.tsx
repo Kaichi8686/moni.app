@@ -60,7 +60,7 @@ export function RoadmapAddModeChooser({ open, onClose, onChooseBelow, onChooseSi
       >
         <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
           <h2 id="roadmap-add-mode-title" className="text-sm font-bold text-zinc-900">
-            {tx("マスの追加方法", "How to add a step")}
+            {tx("ステップの追加方法", "How to add a step")}
           </h2>
           <button
             type="button"
@@ -87,7 +87,7 @@ export function RoadmapAddModeChooser({ open, onClose, onChooseBelow, onChooseSi
             className="gap-2 !justify-start !px-4 !text-[15px]"
           >
             <ArrowDown className="h-5 w-5 shrink-0" aria-hidden strokeWidth={2.5} />
-            {tx("下にマス追加", "Add step below")}
+            {tx("下にステップを追加", "Add step below")}
           </DuoButton>
           <DuoButton
             type="button"
@@ -98,7 +98,7 @@ export function RoadmapAddModeChooser({ open, onClose, onChooseBelow, onChooseSi
             className="gap-2 !justify-start !px-4 !text-[15px]"
           >
             <ArrowRight className="h-5 w-5 shrink-0" aria-hidden strokeWidth={2.5} />
-            {tx("横にマス追加", "Add step beside")}
+            {tx("横にステップを追加", "Add step beside")}
           </DuoButton>
         </div>
       </div>

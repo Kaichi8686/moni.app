@@ -31,7 +31,7 @@ type Props = {
 };
 
 /**
- * 次の一歩（到達状態）を決めるシート。
+ * 次のステップ（到達状態）を決めるシート。
  * AIは候補を出し、相談には答えではなく問いで返す。決めるのはユーザー。
  */
 export function RoadmapNextStepSheet({
@@ -148,7 +148,7 @@ export function RoadmapNextStepSheet({
   const submit = async () => {
     const title = draft.trim();
     if (!title) {
-      setError(tx("次の一歩を選ぶか、書いてください", "Pick or write the next step"));
+      setError(tx("次のステップを選ぶか、書いてください", "Pick or write the next step"));
       return;
     }
     setSaving(true);
@@ -199,7 +199,7 @@ export function RoadmapNextStepSheet({
             style={{ color: VIOLET }}
           >
             <Sparkles className="h-4 w-4" aria-hidden />
-            {tx("次の一歩を決める", "Decide the next step")}
+            {tx("次のステップを決める", "Decide the next step")}
           </h2>
           <button
             type="button"
@@ -344,7 +344,7 @@ export function RoadmapNextStepSheet({
           ) : (
             <p className="py-6 text-[13px] leading-relaxed text-zinc-500">
               {tx(
-                "メンバーに「次の一歩、どうする？」と聞いて、意見を集められるようにする予定です。",
+                "メンバーに「次のステップ、どうする？」と聞いて、意見を集められるようにする予定です。",
                 "Soon you’ll be able to ask teammates what the next step should be.",
               )}
             </p>
@@ -353,7 +353,7 @@ export function RoadmapNextStepSheet({
 
         <div className="shrink-0 border-t border-zinc-100 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
           <label htmlFor="roadmap-next-step-draft" className="text-[11px] font-semibold text-zinc-400">
-            {tx("次の一歩（選ぶか、自分で書く）", "Next step (pick or write your own)")}
+            {tx("次のステップ（選ぶか、自分で書く）", "Next step (pick or write your own)")}
           </label>
           <input
             id="roadmap-next-step-draft"
@@ -377,7 +377,7 @@ export function RoadmapNextStepSheet({
             className="mt-2 min-h-[46px] w-full rounded-xl text-[15px] font-semibold text-white transition active:scale-[0.98] active:brightness-[0.85] disabled:opacity-60"
             style={{ background: VIOLET }}
           >
-            {saving ? tx("追加しています…", "Adding…") : tx("これを次の一歩にする", "Make this the next step")}
+            {saving ? tx("追加しています…", "Adding…") : tx("これを次のステップにする", "Make this the next step")}
           </button>
         </div>
       </div>
