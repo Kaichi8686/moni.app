@@ -2,9 +2,13 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   cloneWorkFileForMemo,
+  getSharedMemoFiles,
   mergeMissionFilesIntoMemo,
+  parseGenreMemos,
+  SHARED_MEMO_KEY,
   STEP_MEMO_FILE_LIMIT,
   storedWorkFileRefInUse,
+  upsertSharedMemoFiles,
 } from "@/lib/workspace/genreMemos";
 import { createEmptyBoard } from "@/lib/workspace/issueWorkspaceBoard";
 import type { IssueWorkFile } from "@/lib/workspace/issueWorkFiles";
@@ -97,6 +101,62 @@ describe("mergeMissionFilesIntoMemo", () => {
   });
 });
 
+describe("parseGenreMemos", () => {
+  it("keeps more than 40 files after step memos are merged", () => {
+    const workFiles = Array.from({ length: 45 }, (_, index) => docFile(`memo-${index}`, `doc-${index}`));
+    const parsed = parseGenreMemos({
+      shared: { workFiles, updatedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    assert.equal(parsed.shared?.workFiles.length, 45);
+  });
+});
+
+describe("getSharedMemoFiles", () => {
+  it("shows a document saved on one step when another step opens the memo", () => {
+    const stepOne = docFile("step1-file", "doc-1", "STEP1の資料");
+    const files = getSharedMemoFiles({
+      step1: { workFiles: [stepOne], updatedAt: "2026-12-01T00:00:00.000Z" },
+      step2: { workFiles: [], updatedAt: "2026-12-02T00:00:00.000Z" },
+    });
+    assert.equal(files.length, 1);
+    assert.equal(files[0]?.refId, "doc-1");
+    assert.equal(files[0]?.title, "STEP1の資料");
+  });
+
+  it("keeps one copy when the same document was saved in two steps", () => {
+    const older = docFile("old", "doc-1", "前の題名");
+    const newer = { ...docFile("new", "doc-1", "新しい題名"), updatedAt: "2026-12-03T00:00:00.000Z" };
+    const files = getSharedMemoFiles({
+      step1: { workFiles: [older], updatedAt: older.updatedAt },
+      step2: { workFiles: [newer], updatedAt: newer.updatedAt },
+    });
+    assert.equal(files.length, 1);
+    assert.equal(files[0]?.id, "new");
+    assert.equal(files[0]?.title, "新しい題名");
+  });
+
+  it("includes files saved under the old genre key", () => {
+    const files = getSharedMemoFiles({
+      "step1::think": { workFiles: [docFile("legacy", "doc-legacy", "旧メモ")], updatedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    assert.equal(files[0]?.refId, "doc-legacy");
+  });
+});
+
+describe("upsertSharedMemoFiles", () => {
+  it("writes the merged list to the shared key and drops per-step keys", () => {
+    const next = upsertSharedMemoFiles([docFile("a", "doc-1"), docFile("b", "doc-2")]);
+    assert.deepEqual(Object.keys(next), [SHARED_MEMO_KEY]);
+    assert.equal(next[SHARED_MEMO_KEY]?.workFiles.length, 2);
+    assert.equal(getSharedMemoFiles(next).length, 2);
+  });
+
+  it("clears the memo when the last file is removed", () => {
+    const next = upsertSharedMemoFiles([]);
+    assert.deepEqual(next, {});
+  });
+});
+
 describe("storedWorkFileRefInUse", () => {
   it("keeps a document that the memo still points at", () => {
     const missionFile = docFile("mission-file", "doc-1");
@@ -120,6 +180,34 @@ describe("storedWorkFileRefInUse", () => {
         exceptIssueId: "issue-1",
       }),
       false,
+    );
+  });
+
+  it("lets the shared memo drop a document that only old step memos still list", () => {
+    const memoFile = docFile("memo-file", "doc-1");
+    assert.equal(
+      storedWorkFileRefInUse(memoFile, {
+        issues: [],
+        memos: {
+          step1: { workFiles: [memoFile], updatedAt: "2026-12-01T00:00:00.000Z" },
+          step2: { workFiles: [{ ...memoFile, id: "other-step" }], updatedAt: "2026-12-02T00:00:00.000Z" },
+        },
+        exceptMemos: true,
+      }),
+      false,
+    );
+  });
+
+  it("keeps a document that a mission still uses after it leaves the memo", () => {
+    const missionFile = docFile("mission-file", "doc-1");
+    const memoFile = cloneWorkFileForMemo(missionFile);
+    assert.equal(
+      storedWorkFileRefInUse(memoFile, {
+        issues: [{ id: "issue-1", workFiles: [missionFile] }],
+        memos: { shared: { workFiles: [memoFile], updatedAt: "2026-12-01T00:00:00.000Z" } },
+        exceptMemos: true,
+      }),
+      true,
     );
   });
 });
