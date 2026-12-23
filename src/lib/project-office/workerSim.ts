@@ -31,6 +31,8 @@ export type WorkerMotion = {
   /** 0 で手前（+z）向き */
   yaw: number;
   pose: WorkerPose;
+  /** 外に出ていて部屋にいない */
+  hidden?: boolean;
 };
 
 type Point = readonly [x: number, z: number];
@@ -56,6 +58,11 @@ const FACE_LEFT = -Math.PI / 2;
 
 const WORK_STAY = [16, 32] as const;
 const SHORT_STAY = [6, 12] as const;
+
+/** 出入り口のドアの位置（手前の壁の内側） */
+export function roomDoor(stage: ExpansionStage) {
+  return { x: -stage.width * 0.15, z: stage.height / 2 };
+}
 
 /** 机の前の椅子の位置。レベル1以上は作り付けの机が左右にふたつある */
 export function deskChairs(stage: ExpansionStage): { id: string; x: number; z: number; deskX: number; deskZ: number }[] {
@@ -143,7 +150,12 @@ type Agent = {
   wait: number;
   walkTime: number;
   remote: WorkerInput["remote"];
+  /** 部屋の出入り。inside=中にいる、leaving=ドアへ向かっている、away=外、entering=入ってきたところ */
+  transit: "inside" | "leaving" | "away" | "entering";
 };
+
+/** 外に出る人への指示 */
+export type OutingOrder = "inside" | "leave" | "away";
 
 const WALK_SPEED = 1.05;
 const PERSONAL_SPACE = 0.7;
@@ -163,6 +175,7 @@ export class OfficeWorkerSim {
   private agents = new Map<string, Agent>();
   private spots: WorkSpot[] = [];
   private bounds = { x: 0, z: 0 };
+  private door = { x: 0, z: 0 };
   private roomKey = "";
 
   constructor(private readonly random: () => number = Math.random) {}
@@ -174,6 +187,7 @@ export class OfficeWorkerSim {
       this.roomKey = roomKey;
       this.spots = buildWorkSpots(stage, placedItems);
       this.bounds = { x: stage.width / 2 - 0.4, z: stage.height / 2 - 0.4 };
+      this.door = roomDoor(stage);
       this.agents.clear();
     }
     const ids = new Set(people.map((p) => p.id));
@@ -197,10 +211,70 @@ export class OfficeWorkerSim {
     return this.agents.get(id)?.motion;
   }
 
+  /**
+   * 外出する人を決める。毎フレーム呼んでよい（同じ指示のあいだは何もしない）。
+   * 指示の対象でなくなった人は、ドアから戻ってくる。
+   */
+  direct(id: string | null, order: OutingOrder) {
+    for (const agent of this.agents.values()) {
+      const wanted = agent.id === id && !agent.remote ? order : "inside";
+      if (wanted === "leave") {
+        if (agent.transit === "inside") this.startLeaving(agent);
+      } else if (wanted === "away") {
+        if (agent.transit !== "away") this.goAway(agent);
+      } else if (agent.transit === "away" || agent.transit === "leaving") {
+        this.comeIn(agent);
+      }
+    }
+  }
+
+  /** 誰かがドアを通っているか（ドアの開け閉めに使う） */
+  isDoorInUse() {
+    for (const a of this.agents.values()) {
+      if (a.transit !== "leaving" && a.transit !== "entering") continue;
+      if (Math.hypot(a.motion.x - this.door.x, a.motion.z - this.door.z) < 1.3) return true;
+    }
+    return false;
+  }
+
+  private startLeaving(agent: Agent) {
+    const exit = agent.spot && agent.path.length === 0 ? [...agent.spot.approach].reverse() : [];
+    agent.spot = null;
+    agent.path = [...exit, [this.door.x, this.door.z - 0.7], [this.door.x, this.door.z + 0.4]];
+    agent.walkTime = 0;
+    agent.transit = "leaving";
+  }
+
+  private goAway(agent: Agent) {
+    agent.spot = null;
+    agent.path = [];
+    agent.transit = "away";
+    agent.motion.hidden = true;
+  }
+
+  private comeIn(agent: Agent) {
+    if (agent.transit === "away") {
+      agent.motion.x = this.door.x;
+      agent.motion.z = this.door.z + 0.4;
+      agent.motion.yaw = FACE_BACK;
+      agent.motion.hidden = false;
+    }
+    // 戻ってきたら、空いていれば机に向かう
+    const taken = new Set([...this.agents.values()].map((a) => a.spot?.id));
+    const spot = this.spots.find((s) => s.pose === "type" && !taken.has(s.id)) ?? this.pickSpot(null);
+    const end = spot ?? this.randomOpenPoint();
+    agent.spot = spot;
+    agent.path = [[this.door.x, this.door.z - 0.7], ...(spot?.approach ?? []), [end.x, end.z]];
+    agent.wait = 14 + this.random() * 8;
+    agent.walkTime = 0;
+    agent.transit = "entering";
+  }
+
   /** stayPut: 歩き回らせない（視差効果を減らす設定のとき） */
   step(dt: number, stayPut = false) {
     for (const agent of this.agents.values()) {
       if (agent.remote) this.stepRemote(agent, dt);
+      else if (agent.transit === "away") continue;
       else if (agent.path.length > 0) this.stepWalk(agent, dt);
       else this.stepWork(agent, dt, stayPut);
     }
@@ -219,6 +293,7 @@ export class OfficeWorkerSim {
       wait: first ? 9 : 4 + this.random() * 14,
       walkTime: 0,
       remote: p.remote,
+      transit: "inside",
     });
   }
 
@@ -292,13 +367,18 @@ export class OfficeWorkerSim {
     agent.walkTime += dt;
     // 最後の一歩や、長く引っかかったときは人をよけずに進む
     const avoid = agent.path.length > 1 || this.distance(agent, target) > 0.9;
-    if (this.walkToward(agent, target, dt, avoid && agent.walkTime < 20)) agent.path.shift();
+    if (!this.walkToward(agent, target, dt, avoid && agent.walkTime < 20)) return;
+    agent.path.shift();
+    if (agent.transit === "entering") agent.transit = "inside";
+    else if (agent.transit === "leaving" && agent.path.length === 0) this.goAway(agent);
   }
 
   private stepRemote(agent: Agent, dt: number) {
     const remote = agent.remote!;
     agent.path = [];
     agent.spot = null;
+    agent.transit = "inside";
+    agent.motion.hidden = false;
     if (this.distance(agent, [remote.x, remote.z]) > 0.06) {
       this.walkToward(agent, [remote.x, remote.z], dt, false, 3);
       return;
@@ -344,7 +424,9 @@ export class OfficeWorkerSim {
     m.pose = "walk";
     m.yaw = turnToward(m.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 9));
     m.x = Math.max(-this.bounds.x, Math.min(this.bounds.x, m.x + dx * step));
-    m.z = Math.max(-this.bounds.z, Math.min(this.bounds.z, m.z + dz * step));
+    // ドアを通るときだけ、手前の壁の先まで行ける
+    const maxZ = Math.max(this.bounds.z, m.z, target[1]);
+    m.z = Math.max(-this.bounds.z, Math.min(maxZ, m.z + dz * step));
     return false;
   }
 }

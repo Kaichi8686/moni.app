@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, type RefObject } from "react";
+import { useMemo, type ReactNode, type RefObject } from "react";
 import { AvatarNameTag } from "@/components/project-office/AvatarNameTag";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
-import { OfficeWorkers } from "@/components/project-office/OfficeWorkers";
+import { RoomEnclosure } from "@/components/project-office/RoomEnclosure";
+import { WAREHOUSE_TRIM } from "@/components/project-office/WoodDoor";
 import { WarehouseRoom3D, useWarehouseFloorTexture } from "@/components/project-office/WarehouseRoom3D";
 import { OfficeFurniture3D, StarterChair } from "@/components/project-office/OfficeFurniture3D";
 import { EXPANSION_STAGES } from "@/lib/project-office/constants";
@@ -35,9 +36,13 @@ type Props = {
   onFloorClick?: (tileX: number, tileY: number) => void;
   /**
    * 天井の隅のカメラから見る表示。壁を天井まで伸ばし、手前の壁と天井でふさいで
-   * 部屋の外がどこにも映らないようにする。人は自分で動いて作業する。
+   * 部屋の外がどこにも映らないようにする。
    */
   securityCam?: boolean;
+  /** securityCam のとき、手前の壁のドアを開けておくか */
+  isDoorOpen?: () => boolean;
+  /** securityCam のとき、自分とほかの人の代わりに描くもの（自分で動く人たち） */
+  children?: ReactNode;
   /**
    * 名札を入れる DOM の層。Html の置き場所を最初から固定するために渡す
    * （置き場所が途中で変わると、名札が消えることがある）。
@@ -50,7 +55,7 @@ const TILE = 1;
 const WALL_H = 2.2;
 
 /** 天井の隅のカメラで見るときの天井の高さ。広い部屋ほど少し高くする */
-export function ceilingHeightForStage(stage: ExpansionStage) {
+function ceilingHeightForStage(stage: ExpansionStage) {
   return 4.6 + stage.level * 0.45;
 }
 
@@ -61,6 +66,8 @@ export function OfficeInteriorScene({
   interactive = false,
   onFloorClick,
   securityCam = false,
+  isDoorOpen,
+  children,
   labelLayer,
 }: Props) {
   const stage = useMemo(
@@ -75,7 +82,7 @@ export function OfficeInteriorScene({
 
   const wallColor = isWarehouse ? "#cbb89a" : "#f3e3c8";
   const floorColor = isWarehouse ? "#a89070" : "#e7c99a";
-  const trimColor = isWarehouse ? "#7a6a55" : "#b08968";
+  const trimColor = isWarehouse ? WAREHOUSE_TRIM : "#b08968";
   const planks = useWarehouseFloorTexture(floorW, floorD);
   const wallH = securityCam ? ceilingHeightForStage(stage) : WALL_H;
   const shadowSpan = Math.max(floorW, floorD) * 0.9 + 2;
@@ -101,7 +108,13 @@ export function OfficeInteriorScene({
       <pointLight position={[0, 2.4, 0]} intensity={0.35} distance={12} color="#ffe8c8" />
 
       {securityCam ? (
-        <RoomEnclosure width={floorW} depth={floorD} height={wallH} wallColor={wallColor} beamColor={trimColor} />
+        <RoomEnclosure
+          stage={stage}
+          height={wallH}
+          wallColor={wallColor}
+          trimColor={trimColor}
+          isDoorOpen={isDoorOpen}
+        />
       ) : null}
 
       {/* floor */}
@@ -204,7 +217,7 @@ export function OfficeInteriorScene({
       ))}
 
       {securityCam ? (
-        <OfficeWorkers stage={stage} placedItems={office.placedItems} self={self} peers={peers} labelLayer={labelLayer} />
+        children
       ) : (
         <>
           {peers
@@ -252,41 +265,6 @@ export function OfficeInteriorScene({
           ) : null}
         </>
       )}
-    </group>
-  );
-}
-
-/** 手前の壁と天井。内側だけを描き、部屋を箱としてふさぐ */
-function RoomEnclosure({
-  width,
-  depth,
-  height,
-  wallColor,
-  beamColor,
-}: {
-  width: number;
-  depth: number;
-  height: number;
-  wallColor: string;
-  beamColor: string;
-}) {
-  const beams = Math.max(2, Math.round(depth / 2.5));
-  return (
-    <group>
-      <mesh position={[0, height / 2, depth / 2]} rotation={[0, Math.PI, 0]}>
-        <planeGeometry args={[width + 0.4, height + 0.2]} />
-        <meshStandardMaterial color={wallColor} roughness={0.9} />
-      </mesh>
-      <mesh position={[0, height, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[width + 0.4, depth + 0.4]} />
-        <meshStandardMaterial color="#f6efe2" roughness={1} />
-      </mesh>
-      {Array.from({ length: beams }, (_, i) => (
-        <mesh key={i} position={[0, height - 0.06, -depth / 2 + ((i + 0.5) * depth) / beams]}>
-          <boxGeometry args={[width, 0.12, 0.16]} />
-          <meshStandardMaterial color={beamColor} roughness={0.9} />
-        </mesh>
-      ))}
     </group>
   );
 }
