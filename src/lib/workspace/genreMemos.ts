@@ -1,9 +1,17 @@
-import { parseIssueWorkFiles, serializeIssueWorkFiles, type IssueWorkFile } from "@/lib/workspace/issueWorkFiles";
+import {
+  createWorkFileId,
+  parseIssueWorkFiles,
+  serializeIssueWorkFiles,
+  type IssueWorkFile,
+} from "@/lib/workspace/issueWorkFiles";
 
 export type GenreMemoEntry = {
   workFiles: IssueWorkFile[];
   updatedAt: string;
 };
+
+/** parseIssueWorkFiles と同じ上限 */
+export const STEP_MEMO_FILE_LIMIT = 40;
 
 /** coaching_context.genreMemos のキー（ステップ単位） */
 export function stepMemoKey(phaseId: string | null | undefined): string {
@@ -71,4 +79,91 @@ export function upsertStepMemoFiles(
     updatedAt: new Date().toISOString(),
   };
   return next;
+}
+
+function cloneCanvasBoard(board: IssueWorkFile["canvasBoard"]): IssueWorkFile["canvasBoard"] {
+  if (!board) return undefined;
+  return structuredClone(board);
+}
+
+/** ミッションのファイルをメモ用に複製する。ドキュメント／ボードは同じ実体を指す */
+export function cloneWorkFileForMemo(file: IssueWorkFile): IssueWorkFile {
+  return {
+    id: createWorkFileId(),
+    kind: file.kind,
+    title: file.title,
+    refId: file.refId,
+    updatedAt: new Date().toISOString(),
+    canvasBoard: cloneCanvasBoard(file.canvasBoard),
+    url: file.url,
+    items: file.items?.map((item) => ({ ...item })),
+  };
+}
+
+function refreshMemoFileFromMission(memoFile: IssueWorkFile, source: IssueWorkFile): IssueWorkFile {
+  return {
+    ...memoFile,
+    title: source.title,
+    updatedAt: new Date().toISOString(),
+    canvasBoard: cloneCanvasBoard(source.canvasBoard) ?? memoFile.canvasBoard,
+    url: source.url ?? memoFile.url,
+    items: source.items ? source.items.map((item) => ({ ...item })) : memoFile.items,
+    required: undefined,
+    completedAt: undefined,
+  };
+}
+
+/**
+ * ミッションのファイルをステップのメモへ入れる。
+ * 同じ kind + refId があれば中身を更新し、無ければ追加する。
+ */
+export function mergeMissionFilesIntoMemo(
+  existing: IssueWorkFile[],
+  incoming: IssueWorkFile[],
+): { ok: true; files: IssueWorkFile[]; added: number; updated: number } | { ok: false; reason: "full" } {
+  const next: IssueWorkFile[] = existing.map((file) => ({
+    ...file,
+    items: file.items?.map((item) => ({ ...item })),
+  }));
+  let added = 0;
+  let updated = 0;
+  for (const source of incoming) {
+    const index = next.findIndex((file) => file.kind === source.kind && file.refId === source.refId);
+    if (index >= 0) {
+      next[index] = refreshMemoFileFromMission(next[index], source);
+      updated += 1;
+      continue;
+    }
+    if (next.length >= STEP_MEMO_FILE_LIMIT) return { ok: false, reason: "full" };
+    next.push(cloneWorkFileForMemo(source));
+    added += 1;
+  }
+  return { ok: true, files: next, added, updated };
+}
+
+/** ドキュメントやボードが、削除対象以外のミッション／メモからまだ参照されているか */
+export function storedWorkFileRefInUse(
+  file: Pick<IssueWorkFile, "kind" | "refId" | "id">,
+  input: {
+    issues: Array<{ id: string; workFiles?: IssueWorkFile[] }>;
+    memos: Record<string, GenreMemoEntry> | undefined;
+    exceptIssueId?: string;
+    exceptMemoKey?: string;
+  },
+): boolean {
+  const sameRef = (candidate: IssueWorkFile) => candidate.kind === file.kind && candidate.refId === file.refId;
+
+  for (const issue of input.issues) {
+    for (const candidate of issue.workFiles ?? []) {
+      if (input.exceptIssueId && issue.id === input.exceptIssueId && candidate.id === file.id) continue;
+      if (sameRef(candidate)) return true;
+    }
+  }
+  for (const [key, entry] of Object.entries(input.memos ?? {})) {
+    for (const candidate of entry.workFiles ?? []) {
+      if (input.exceptMemoKey && key === input.exceptMemoKey && candidate.id === file.id) continue;
+      if (sameRef(candidate)) return true;
+    }
+  }
+  return false;
 }
