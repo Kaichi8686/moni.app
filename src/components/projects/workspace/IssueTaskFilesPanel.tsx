@@ -11,6 +11,7 @@ function subscribeNever() {
 
 import {
   ArrowLeft,
+  CalendarDays,
   ExternalLink,
   FileText,
   Image as ImageIcon,
@@ -28,6 +29,7 @@ import {
 } from "@/components/projects/ProjectGoogleDocsShell";
 import { IssuePhotoViewer } from "@/components/projects/workspace/IssuePhotoViewer";
 import { appendImageToBoard, IssueWorkspaceCanvas } from "@/components/projects/workspace/IssueWorkspaceCanvas";
+import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { wordCountFromDocContent } from "@/lib/projects/documents";
 import { uploadProjectImage } from "@/lib/projects/uploadProjectImage";
@@ -74,6 +76,8 @@ type Props = {
   canEdit: boolean;
   onBack: () => void;
   onSaveWork: (patch: Partial<IssueWork>) => Promise<void>;
+  /** 期限（YYYY-MM-DD）。空なら期限なし */
+  onSaveDueDate?: (dueKey: string) => Promise<void>;
   onDelete?: () => Promise<void>;
   registerBackHandler: (handler: (() => boolean) | null) => void;
   /** memo: 課題メタ（期限・提出など）なしのジャンルメモ */
@@ -219,6 +223,7 @@ export function IssueTaskFilesPanel({
   canEdit,
   onBack,
   onSaveWork,
+  onSaveDueDate,
   onDelete,
   registerBackHandler,
   variant = "issue",
@@ -236,6 +241,7 @@ export function IssueTaskFilesPanel({
   const [keepFilesInMemo, setKeepFilesInMemo] = useState(true);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [issueMenuOpen, setIssueMenuOpen] = useState(false);
+  const [dueEditOpen, setDueEditOpen] = useState(false);
   const [confirmDeleteIssue, setConfirmDeleteIssue] = useState(false);
   const [deletingIssue, setDeletingIssue] = useState(false);
   const [openFileId, setOpenFileId] = useState<string | null>(() => {
@@ -287,6 +293,7 @@ export function IssueTaskFilesPanel({
     setDocTitle("");
     setDocContent("");
     setError("");
+    setDueEditOpen(false);
     const remembered = readIssueWorkOpen(issue.projectId, issue.id);
     if (!remembered) {
       setOpenFileId(null);
@@ -1291,21 +1298,45 @@ export function IssueTaskFilesPanel({
       </div>
 
       {!isMemo ? (
-        <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm text-zinc-700">
-          <p>
-            <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
-            <span className="mx-2 text-zinc-300">·</span>
-            {dueText}
-          </p>
-          <p className="mt-1 text-[13px] text-zinc-500">
-            {[
-              assignee,
-              issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </div>
+        canEdit && onSaveDueDate ? (
+          <button
+            type="button"
+            onClick={() => setDueEditOpen(true)}
+            className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left text-sm text-zinc-700 hover:bg-zinc-100 active:bg-zinc-100"
+            aria-label={tx(`期限：${dueText}。日にちを変える`, `${dueText}. Change the date`)}
+          >
+            <p className="flex items-center">
+              <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
+              <span className="mx-2 text-zinc-300">·</span>
+              <span className="min-w-0 flex-1">{dueText}</span>
+              <CalendarDays className="ml-2 h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
+            </p>
+            <p className="mt-1 text-[13px] text-zinc-500">
+              {[
+                assignee,
+                issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </button>
+        ) : (
+          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm text-zinc-700">
+            <p>
+              <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
+              <span className="mx-2 text-zinc-300">·</span>
+              {dueText}
+            </p>
+            <p className="mt-1 text-[13px] text-zinc-500">
+              {[
+                assignee,
+                issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        )
       ) : (
         <p className="text-[13px] font-semibold text-zinc-500">
           {tx(
@@ -1807,6 +1838,19 @@ export function IssueTaskFilesPanel({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {dueEditOpen && onSaveDueDate ? (
+        <MissionDueSheet
+          key={`${issue.id}-${issue.dueDate ?? ""}`}
+          title={issue.title}
+          dueKey={isoToDateInput(issue.dueDate)}
+          onClose={() => setDueEditOpen(false)}
+          onSave={async (dueKey) => {
+            await onSaveDueDate(dueKey);
+            setDueEditOpen(false);
+          }}
+        />
       ) : null}
     </div>
   );

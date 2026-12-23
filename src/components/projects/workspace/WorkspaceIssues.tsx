@@ -1561,6 +1561,13 @@ export default function WorkspaceIssues() {
                 setCelebration({ title: activeIssue.title, phaseId: phaseKeyOf(activeIssue) });
               }
             }}
+            onSaveDueDate={
+              canEdit
+                ? async (dueKey) => {
+                    await updateIssue(activeIssue.id, { dueDate: dueKey ? dateInputToIso(dueKey) : null });
+                  }
+                : undefined
+            }
             onDelete={async () => {
               await deleteIssue(activeIssue.id);
               setScreen(

@@ -15,10 +15,11 @@ type Props = {
   dueKey: string;
   onClose: () => void;
   onSave: (dueKey: string) => Promise<void>;
-  onPutBack: () => Promise<void>;
+  /** 渡したときだけ「やることリストにもどす」を出す */
+  onPutBack?: () => Promise<void>;
 };
 
-/** いまやってるミッションの期限を変える。始めたのをやめて、リストにもどすこともできる */
+/** ミッションの期限を変える。onPutBack があるときは、始めたのをやめてリストにもどせる */
 export function MissionDueSheet({ title, dueKey, onClose, onSave, onPutBack }: Props) {
   const { tx } = useI18n();
   const [value, setValue] = useState(dueKey);
@@ -76,15 +77,17 @@ export function MissionDueSheet({ title, dueKey, onClose, onSave, onPutBack }: P
       <DuoButton fullWidth disabled={busy} onClick={() => void run(() => onSave(value))}>
         {busy ? tx("保存中…", "Saving…") : tx("この日にする", "Save")}
       </DuoButton>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => void run(onPutBack)}
-        className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-1.5 text-[14px] font-semibold text-[#5f6368] active:opacity-60"
-      >
-        <Undo2 className="h-4 w-4" strokeWidth={2.2} aria-hidden />
-        {tx("やることリストにもどす", "Put it back on the list")}
-      </button>
+      {onPutBack ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void run(onPutBack)}
+          className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-1.5 text-[14px] font-semibold text-[#5f6368] active:opacity-60"
+        >
+          <Undo2 className="h-4 w-4" strokeWidth={2.2} aria-hidden />
+          {tx("やることリストにもどす", "Put it back on the list")}
+        </button>
+      ) : null}
     </MissionSheet>
   );
 }
