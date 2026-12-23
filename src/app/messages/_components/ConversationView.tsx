@@ -23,7 +23,7 @@ import {
   softDeleteMessage,
   toggleReaction,
 } from "@/lib/messages/api";
-import { applyCardAction, type CardAction } from "@/lib/messages/cardActions";
+import { applyCardAction, isScheduledMessage, type CardAction } from "@/lib/messages/cardActions";
 import { addMissionToProject, removeProjectMission } from "@/lib/messages/chatMission";
 import { MissionModal } from "@/app/messages/_components/MissionModal";
 import { runCardAction } from "@/lib/messages/runCardAction";
@@ -44,6 +44,7 @@ export function ConversationView({ conversationId }: Props) {
   const { locale, tx } = useI18n();
   const searchParams = useSearchParams();
   const projectParam = searchParams.get("project");
+  const scopeProjectId = isProjectId(projectParam) ? projectParam : null;
 
   useEffect(() => {
     if (isProjectId(projectParam)) {
@@ -353,6 +354,7 @@ export function ConversationView({ conversationId }: Props) {
       userName: myDisplayName || tx("ユーザー", "User"),
       senderId: message.senderId,
       isDirect: header?.type === "direct",
+      isScheduled: isScheduledMessage(message.metadata, message.scheduledAt),
     });
     if (!preview.ok) {
       alert(preview.error);
@@ -498,6 +500,7 @@ export function ConversationView({ conversationId }: Props) {
           conversationId={conversationId}
           userId={userId}
           defaultProjectId={header.projectId}
+          scopeProjectId={scopeProjectId}
           existing={missionTarget.metadata as unknown as TaskCardMetadata}
           onClose={() => setMissionTarget(null)}
           onSubmit={(metadata) => addMission(missionTarget, metadata)}
@@ -517,6 +520,7 @@ export function ConversationView({ conversationId }: Props) {
           }
           replyTo={replyTo}
           projectId={header.projectId}
+          scopeProjectId={scopeProjectId}
           onSent={(msg) => {
             setMessages((prev) => {
               if (prev.some((m) => m.id === msg.id)) return prev;

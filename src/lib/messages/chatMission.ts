@@ -2,7 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TaskCardMetadata } from "@/lib/types/messages";
 import { insertMission } from "@/lib/workspace/insertMission";
 import { dateInputToIso } from "@/lib/workspace/issueWork";
-import { isMissionSize } from "@/lib/workspace/missionSize";
 
 /** チャットのミッションを、プロジェクトのミッションタブ（project_issues）に登録する。失敗したら null */
 export async function addMissionToProject(
@@ -18,7 +17,7 @@ export async function addMissionToProject(
       description: mission.description,
       assigneeIds: (mission.assignees ?? []).map((a) => a.id),
       genre: mission.genre,
-      size: isMissionSize(mission.size) ? mission.size : null,
+      // 大きさをつけると期限が「始めた日から」に変わるので、チャットで約束した日付だけを渡す
       beginAt: dateInputToIso(mission.begin_at ?? ""),
       dueDate: dateInputToIso(mission.due_date ?? ""),
     });
