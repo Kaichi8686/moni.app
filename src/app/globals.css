@@ -2995,3 +2995,11 @@ html.moni-goal-stuck .project-workspace-header {
   user-select: text !important;
   -webkit-touch-callout: default;
 }
+
+/* カード上の空テキスト。キャレット操作は邪魔しない */
+.sheet-overlay-text-editor[data-placeholder]:empty::before,
+.sheet-overlay-text-editor[data-placeholder]:has(> br:only-child)::before {
+  content: attr(data-placeholder);
+  color: rgba(24, 24, 27, 0.38);
+  pointer-events: none;
+}
