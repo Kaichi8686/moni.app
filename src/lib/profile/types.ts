@@ -25,6 +25,8 @@ export type ProfileView = {
   socialIssues?: string[];
   /** 興味のある分野（最大3・任意） */
   interestFields?: string[];
+  /** 確定済みの Why。プロフィールに大きく出す */
+  whyText?: string;
   followerCount: number;
   followingCount: number;
 };

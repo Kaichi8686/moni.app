@@ -21,7 +21,9 @@ import {
   isFollowingUser,
   loadFollowList,
   loadProfileView,
+  saveProfileWhyText,
 } from "@/lib/profile/profileData";
+import { confirmedWhyForOwner } from "@/lib/profile/confirmedWhy";
 import type { ProfileView } from "@/lib/profile/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
@@ -47,6 +49,19 @@ export function ProfileScreen({ userId: propUserId }: Props) {
   const profileUserId = propUserId ?? viewerId;
   const isOwnProfile = Boolean(viewerId && profileUserId && viewerId === profileUserId);
   const authReadyRef = useRef(false);
+
+  const whyLine = !profile
+    ? ""
+    : isOwnProfile && viewerId
+      ? confirmedWhyForOwner(viewerId) || profile.whyText || ""
+      : (profile.whyText ?? "");
+
+  useEffect(() => {
+    if (!supabase || !profile || !isOwnProfile || !viewerId) return;
+    const local = confirmedWhyForOwner(viewerId);
+    if (!local || local === (profile.whyText ?? "")) return;
+    void saveProfileWhyText(supabase, viewerId, local).catch(() => undefined);
+  }, [profile, isOwnProfile, viewerId]);
 
   const loadProfileData = useCallback(
     async (targetId: string, uid: string | null) => {
@@ -280,6 +295,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
                 : null
             }
             leagueTier={leagueTier}
+            whyLine={whyLine}
           />
         </div>
       ) : null}

@@ -8,6 +8,7 @@ import {
   statementLine,
 } from "@/lib/axis-onboarding/storage";
 import { canRebuildWhy, postWhyLock, rebuildUnlockAt } from "@/lib/axis-onboarding/whyLock";
+import { saveProfileWhyText } from "@/lib/profile/profileData";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 export function WhyRebuildPanel() {
@@ -69,6 +70,9 @@ export function WhyRebuildPanel() {
               const state = loadBestAxisState(ownerId);
               const next = archiveAndResetWhy(state);
               saveAxisState(next, ownerId);
+              if (supabase && ownerId) {
+                void saveProfileWhyText(supabase, ownerId, "").catch(() => undefined);
+              }
               setConfirming(false);
               setReady(false);
               setMessage("以前の一文を履歴に残し、根っこからやり直せます。");
