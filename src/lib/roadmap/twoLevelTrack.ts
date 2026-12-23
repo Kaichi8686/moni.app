@@ -10,9 +10,9 @@ export type TrackWaypoint = { id: string; title: string; completed: boolean };
 export type TrackStep = { id: string; completed: boolean };
 
 /** 全体の道に省略せず並べる中間地点の数の上限 */
-export const MAX_VISIBLE_WAYPOINTS = 5;
-/** 省略するときに見せる中間地点の数（ひとつ前・次・その次） */
-export const FOLDED_VISIBLE_WAYPOINTS = 3;
+export const MAX_VISIBLE_WAYPOINTS = 3;
+/** 省略するときに見せる中間地点の数（ひとつ前と次。まだ何もクリアしていなければ次とその次） */
+export const FOLDED_VISIBLE_WAYPOINTS = 2;
 /** 区間に並べるマスの上限 */
 export const MAX_VISIBLE_STEPS = 4;
 

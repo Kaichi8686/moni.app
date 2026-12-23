@@ -28,7 +28,7 @@ export function InboxListSkeleton({ count = 8, className = "" }: CountProps) {
     >
       <span className="sr-only">Loading…</span>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="flex items-center px-4 py-3">
+        <div key={i} className="flex items-center px-4 py-2.5">
           <Skeleton className="mr-3 h-14 w-14 shrink-0 rounded-full" />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex items-center justify-between gap-2">
