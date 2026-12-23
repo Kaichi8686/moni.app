@@ -50,7 +50,7 @@ const TILE = 1;
 const WALL_H = 2.2;
 
 /** 天井の隅のカメラで見るときの天井の高さ。広い部屋ほど少し高くする */
-export function ceilingHeightForStage(stage: ExpansionStage) {
+function ceilingHeightForStage(stage: ExpansionStage) {
   return 4.6 + stage.level * 0.45;
 }
 

@@ -8,7 +8,6 @@ import { SecurityCamera } from "@/components/project-office/SecurityCamera";
 import { stageForPoints } from "@/lib/project-office/expansion";
 import {
   OfficeInteriorScene,
-  ceilingHeightForStage,
   officeCameraForStage,
 } from "@/components/project-office/OfficeInteriorScene";
 import type {
@@ -91,9 +90,9 @@ export function ProjectOfficeCanvas({
           <SecurityCamera
             width={stage.width}
             depth={stage.height}
-            ceiling={ceilingHeightForStage(stage)}
+            height={2.58 + stage.level * 0.35}
             // 狭い倉庫では人が小さくなりすぎないよう、少し寄る
-            hFovDeg={stage.level <= 0 ? 78 : 84}
+            hFovDeg={stage.level <= 0 ? 74 : 82}
           />
         ) : (
           <RoomInteriorCamera
