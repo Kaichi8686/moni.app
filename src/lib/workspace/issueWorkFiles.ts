@@ -89,7 +89,7 @@ export function fileItems(file: IssueWorkFile): IssueWorkFileItem[] {
   return [];
 }
 
-export function parseIssueWorkFiles(raw: unknown): IssueWorkFile[] {
+export function parseIssueWorkFiles(raw: unknown, limit = 40): IssueWorkFile[] {
   if (!Array.isArray(raw)) return [];
   const out: IssueWorkFile[] = [];
   const seen = new Set<string>();
@@ -133,7 +133,7 @@ export function parseIssueWorkFiles(raw: unknown): IssueWorkFile[] {
       completedAt: completedAt === undefined ? undefined : completedAt,
       pinnedAt,
     });
-    if (out.length >= 40) break;
+    if (out.length >= limit) break;
   }
   return out;
 }

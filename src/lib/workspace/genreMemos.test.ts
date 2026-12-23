@@ -2,9 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   cloneWorkFileForMemo,
+  getProjectMemoFiles,
   mergeMissionFilesIntoMemo,
-  STEP_MEMO_FILE_LIMIT,
+  PROJECT_MEMO_FILE_LIMIT,
+  PROJECT_MEMO_KEY,
   storedWorkFileRefInUse,
+  upsertProjectMemoFiles,
 } from "@/lib/workspace/genreMemos";
 import { createEmptyBoard } from "@/lib/workspace/issueWorkspaceBoard";
 import type { IssueWorkFile } from "@/lib/workspace/issueWorkFiles";
@@ -89,11 +92,48 @@ describe("mergeMissionFilesIntoMemo", () => {
   });
 
   it("stops when the memo is already full", () => {
-    const existing = Array.from({ length: STEP_MEMO_FILE_LIMIT }, (_, index) =>
+    const existing = Array.from({ length: PROJECT_MEMO_FILE_LIMIT }, (_, index) =>
       docFile(`memo-${index}`, `doc-${index}`),
     );
     const result = mergeMissionFilesIntoMemo(existing, [docFile("new", "doc-new")]);
     assert.deepEqual(result, { ok: false, reason: "full" });
+  });
+});
+
+describe("getProjectMemoFiles", () => {
+  it("keeps files from earlier steps after the roadmap step changes", () => {
+    const stepOne = docFile("memo-step-1", "doc-step-1", "ステップ1の資料");
+    const stepTwo = docFile("memo-step-2", "doc-step-2", "ステップ2の資料");
+    const files = getProjectMemoFiles({
+      "phase-1": { workFiles: [stepOne], updatedAt: "2026-12-01T00:00:00.000Z" },
+      "phase-2": { workFiles: [stepTwo], updatedAt: "2026-12-02T00:00:00.000Z" },
+    });
+    assert.deepEqual(
+      files.map((file) => file.refId),
+      ["doc-step-2", "doc-step-1"],
+    );
+  });
+
+  it("reads the shared memo before older step memos and skips duplicates", () => {
+    const shared = docFile("shared", "doc-1", "共通");
+    const older = docFile("older", "doc-1", "古いステップ");
+    const files = getProjectMemoFiles({
+      [PROJECT_MEMO_KEY]: { workFiles: [shared], updatedAt: "2026-12-03T00:00:00.000Z" },
+      "phase-1": { workFiles: [older], updatedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    assert.equal(files.length, 1);
+    assert.equal(files[0]?.id, "shared");
+  });
+});
+
+describe("upsertProjectMemoFiles", () => {
+  it("saves one shared memo and drops the old step keys", () => {
+    const next = upsertProjectMemoFiles(
+      { "phase-1": { workFiles: [docFile("old", "doc-old")], updatedAt: "2026-12-01T00:00:00.000Z" } },
+      [docFile("kept", "doc-kept")],
+    );
+    assert.deepEqual(Object.keys(next), [PROJECT_MEMO_KEY]);
+    assert.equal(next[PROJECT_MEMO_KEY]?.workFiles[0]?.refId, "doc-kept");
   });
 });
 
