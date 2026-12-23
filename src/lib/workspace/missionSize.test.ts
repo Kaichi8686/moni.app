@@ -4,7 +4,7 @@ import {
   dueKeyForSize,
   isLongerThanMission,
   missionSizeFromLabels,
-  missionDueInLabel,
+  missionDueLabel,
   withMissionSizeLabel,
 } from "@/lib/workspace/missionSize";
 
@@ -26,7 +26,7 @@ describe("mission size", () => {
 
   it("says when it is due, not how big it is", () => {
     const ja = (text: string) => text;
-    assert.deepEqual(([2, 3, 7] as const).map((size) => missionDueInLabel(size, ja)), ["2日後", "3日後", "1週間後"]);
+    assert.deepEqual(([2, 3, 7] as const).map((size) => missionDueLabel(size, ja)), ["2日後", "3日後", "1週間後"]);
   });
 
   it("flags only what is longer than a week", () => {

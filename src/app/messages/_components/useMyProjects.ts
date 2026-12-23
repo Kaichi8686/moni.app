@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 export type ProjectOption = { id: string; name: string };
 
-/** 自分が作った、または参加しているプロジェクト。読み込み中は null */
-export function useMyProjects(userId: string): ProjectOption[] | null {
+/**
+ * 自分が作った、または参加しているプロジェクト。読み込み中は null。
+ * プロジェクト側のメールから開いたときは onlyId を渡し、そのプロジェクトだけを候補にする
+ */
+export function useMyProjects(userId: string, onlyId?: string | null): ProjectOption[] | null {
   const [projects, setProjects] = useState<ProjectOption[] | null>(null);
 
   useEffect(() => {
@@ -31,5 +34,8 @@ export function useMyProjects(userId: string): ProjectOption[] | null {
     };
   }, [userId]);
 
-  return projects;
+  return useMemo(
+    () => (onlyId && projects ? projects.filter((p) => p.id === onlyId) : projects),
+    [projects, onlyId],
+  );
 }

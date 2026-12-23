@@ -13,6 +13,8 @@ type SheetProps = {
   canSubmit: boolean;
   busy?: boolean;
   error?: string;
+  /** 送信ボタンの下に出す、もう1つの選択肢 */
+  secondary?: { label: string; disabled: boolean; onClick: () => void };
   /** 前の画面があるときだけ、戻るボタンを出す */
   onBack?: () => void;
   onClose: () => void;
@@ -21,7 +23,7 @@ type SheetProps = {
 };
 
 /** 下から出る入力シート。送信ボタンは常に見える位置に固定する */
-export function FormSheet({ title, submitLabel, canSubmit, busy, error, onBack, onClose, onSubmit, children }: SheetProps) {
+export function FormSheet({ title, submitLabel, canSubmit, busy, error, secondary, onBack, onClose, onSubmit, children }: SheetProps) {
   const { tx } = useI18n();
   return (
     <div
@@ -75,6 +77,16 @@ export function FormSheet({ title, submitLabel, canSubmit, busy, error, onBack, 
           >
             {busy ? tx("送信中…", "Sending…") : submitLabel}
           </button>
+          {secondary ? (
+            <button
+              type="button"
+              disabled={secondary.disabled || busy}
+              onClick={secondary.onClick}
+              className="mt-1 h-11 w-full rounded-xl text-[15px] font-semibold text-zinc-700 active:bg-zinc-100 disabled:text-zinc-400"
+            >
+              {secondary.label}
+            </button>
+          ) : null}
         </div>
       </form>
     </div>

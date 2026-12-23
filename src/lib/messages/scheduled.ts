@@ -44,7 +44,7 @@ export async function scheduleMessage(
     sender_id: params.senderId,
     content: params.content,
     content_type: "text",
-    metadata: {},
+    metadata: { scheduled: true },
     reply_to_id: params.replyToId ?? null,
     scheduled_at: params.scheduledAt,
     created_at: params.scheduledAt,
@@ -74,7 +74,11 @@ export const rescheduleMessage = (client: SupabaseClient, id: string, content: s
   updatePending(client, id, { content, scheduled_at: scheduledAt, created_at: scheduledAt });
 
 export const sendScheduledNow = (client: SupabaseClient, id: string) =>
-  updatePending(client, id, { scheduled_at: null, created_at: new Date().toISOString() });
+  updatePending(client, id, {
+    scheduled_at: null,
+    created_at: new Date().toISOString(),
+    metadata: { scheduled: true },
+  });
 
 export const cancelScheduled = (client: SupabaseClient, id: string) =>
   updatePending(client, id, { is_deleted: true, content: null, scheduled_at: NEVER });
