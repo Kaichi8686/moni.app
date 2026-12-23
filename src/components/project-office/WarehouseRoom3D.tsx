@@ -45,7 +45,7 @@ export function useWarehouseFloorTexture(floorW: number, floorD: number) {
 }
 
 /** 波板の壁 */
-function TinWall({
+export function TinWall({
   p,
   len,
   along,
