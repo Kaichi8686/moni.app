@@ -6,6 +6,7 @@ import {
 } from "@/lib/workspace/genreMemos";
 import { parseCustomTaskGenres } from "@/lib/workspace/taskGenres";
 import type { CustomTaskGenreDef } from "@/lib/workspace/types";
+import type { ProjectOverview } from "@/lib/projects/projectOverview";
 
 export type { GenreMemoEntry };
 
@@ -31,6 +32,8 @@ export type CoachingContext = {
   whatToDo?: string;
   /** ユーザーの今の状況（AI提案の文脈） */
   userSituation?: UserSituation;
+  /** 何を作るかの概要。根っこは含めない */
+  projectOverview?: ProjectOverview;
   /** 困っていること（任意） */
   stuckNow?: string;
   /** 期限の目安（例: 夏まで・3か月以内） */
@@ -191,6 +194,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
   const waypointHistory = waypointHistoryParsed.length > 0 ? waypointHistoryParsed : undefined;
   const waypointCheckAtCompleted = parseCheckCount(o.waypointCheckAtCompleted);
   const waypointReachedSteps = parseWaypointReachedSteps(o.waypointReachedSteps);
+  const projectOverview = parseStoredOverview(o.projectOverview);
 
   return {
     dreamStatement,
@@ -213,6 +217,24 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     waypointHistory,
     waypointCheckAtCompleted,
     waypointReachedSteps,
+    projectOverview,
+  };
+}
+
+function parseStoredOverview(raw: unknown): ProjectOverview | undefined {
+  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const genre = o.genre;
+  if (genre !== "app" && genre !== "hardware" && genre !== "service" && genre !== "other") return undefined;
+  const fields =
+    o.fields != null && typeof o.fields === "object" && !Array.isArray(o.fields)
+      ? (o.fields as ProjectOverview["fields"])
+      : {};
+  return {
+    projectId: typeof o.projectId === "string" ? o.projectId : "",
+    genre,
+    fields,
+    updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",
   };
 }
 
@@ -262,6 +284,11 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const n = parseCheckCount(patch.waypointCheckAtCompleted);
     if (n === undefined) delete next.waypointCheckAtCompleted;
     else next.waypointCheckAtCompleted = n;
+  }
+  if (patch.projectOverview !== undefined) {
+    const parsed = parseStoredOverview(patch.projectOverview);
+    if (parsed) next.projectOverview = parsed;
+    else delete next.projectOverview;
   }
   return next;
 }
