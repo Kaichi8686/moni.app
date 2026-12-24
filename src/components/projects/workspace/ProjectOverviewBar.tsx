@@ -233,6 +233,8 @@ export function ProjectOverviewBar() {
           )}
         </button>
       </div>
+      {/* 既存のロードマップ先頭が負の上余白で引き上がっても、バーに重ならないようにする */}
+      <div className="h-4 md:h-5" aria-hidden />
 
       <ProjectOverviewSheet
         open={sheetOpen && root.confirmed}

@@ -228,7 +228,7 @@ export default function WorkspaceOverview() {
   return (
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
       <ProjectOverviewBar />
-      <section className="-mx-4 border-b border-zinc-200 bg-white md:-mx-6">
+      <section className="-mx-4 -mt-4 border-b border-zinc-200 bg-white md:-mx-6 md:-mt-5">
         <ProjectOfficePreview
           projectId={projectId}
           userId={uid}

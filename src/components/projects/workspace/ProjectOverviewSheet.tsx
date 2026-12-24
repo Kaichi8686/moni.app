@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
+  clipLines,
   clipOverviewText,
   daysUntilDue,
   fieldsForGenre,
@@ -159,7 +160,7 @@ export function ProjectOverviewSheet({
             <OverviewField
               key={`${genre}-${field.id}-${field.label}`}
               field={field}
-              value={overview.fields[field.id]}
+              value={overview.fields[field.id] ?? ""}
               canEdit={canEdit}
               rootWho={root.who}
               onChange={(value) => setField(field.id, value)}
@@ -179,14 +180,13 @@ function OverviewField({
   onChange,
 }: {
   field: OverviewFieldDef;
-  value: OverviewFieldValue | undefined;
+  value: string;
   canEdit: boolean;
   rootWho: string;
-  onChange: (value: OverviewFieldValue) => void;
+  onChange: (value: string) => void;
 }) {
   const { tx } = useI18n();
-  const dateValue = typeof value === "string" ? value : "";
-  const past = field.type === "date" && dateValue ? (daysUntilDue(dateValue) ?? 0) < 0 : false;
+  const past = field.date && value.trim() ? (daysUntilDue(value) ?? 0) < 0 : false;
 
   return (
     <div>
@@ -196,161 +196,36 @@ function OverviewField({
         {field.hint ? <span className="ml-1 font-normal text-zinc-400">{field.hint}</span> : null}
       </label>
 
-      {field.type === "text" ? (
+      {field.type === "lines" ? (
+        <textarea
+          className={`${INPUT_CLASS} min-h-[5.5rem] resize-none`}
+          value={value}
+          disabled={!canEdit}
+          rows={5}
+          onChange={(event) =>
+            onChange(clipLines(event.target.value, field.maxItems ?? 5, field.itemMaxLength ?? 40))
+          }
+        />
+      ) : (
         <input
           className={INPUT_CLASS}
-          value={typeof value === "string" ? value : ""}
+          type="text"
+          value={value}
           maxLength={field.maxLength}
           disabled={!canEdit}
           onChange={(event) =>
             onChange(field.maxLength ? clipOverviewText(event.target.value, field.maxLength) : event.target.value)
           }
         />
-      ) : null}
+      )}
 
-      {field.type === "number" ? (
-        <div className="mt-2 flex items-center gap-2">
-          <input
-            className={`${INPUT_CLASS} mt-0`}
-            inputMode="numeric"
-            value={typeof value === "number" ? String(value) : ""}
-            disabled={!canEdit}
-            onChange={(event) => {
-              const raw = event.target.value.replace(/[^\d]/g, "");
-              onChange(raw ? Number(raw) : null);
-            }}
-          />
-          {field.unit ? <span className="shrink-0 text-sm text-zinc-500">{field.unit}</span> : null}
-        </div>
-      ) : null}
-
-      {field.type === "date" ? (
-        <>
-          <input
-            className={INPUT_CLASS}
-            type="date"
-            value={dateValue}
-            disabled={!canEdit}
-            onChange={(event) => onChange(event.target.value)}
-          />
-          {past ? (
-            <p className="mt-1 text-[11px] text-rose-700">{tx("期日を過ぎています", "This date has passed")}</p>
-          ) : null}
-        </>
-      ) : null}
-
-      {field.type === "list" ? (
-        <ListField field={field} value={value} canEdit={canEdit} onChange={onChange} />
-      ) : null}
-
-      {field.type === "chip-single" || field.type === "chip-multi" ? (
-        <ChipField field={field} value={value} canEdit={canEdit} onChange={onChange} />
-      ) : null}
+      {past ? <p className="mt-1 text-[11px] text-rose-700">{tx("期日を過ぎています", "This date has passed")}</p> : null}
 
       {field.showRootWho && rootWho ? (
         <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
           {tx(`根っこで答えた誰の: ${rootWho}`, `Who you named in the root: ${rootWho}`)}
         </p>
       ) : null}
-    </div>
-  );
-}
-
-function ListField({
-  field,
-  value,
-  canEdit,
-  onChange,
-}: {
-  field: OverviewFieldDef;
-  value: OverviewFieldValue | undefined;
-  canEdit: boolean;
-  onChange: (value: OverviewFieldValue) => void;
-}) {
-  const { tx } = useI18n();
-  const items = Array.isArray(value) && value.length > 0 ? value : [""];
-  const maxItems = field.maxItems ?? 5;
-  const maxLen = field.itemMaxLength ?? 40;
-
-  return (
-    <div className="mt-2 space-y-2">
-      {items.map((item, index) => (
-        <div key={index} className="flex items-center gap-2">
-          <input
-            className={`${INPUT_CLASS} mt-0`}
-            value={item}
-            maxLength={maxLen}
-            disabled={!canEdit}
-            onChange={(event) => {
-              const next = [...items];
-              next[index] = clipOverviewText(event.target.value, maxLen);
-              onChange(next);
-            }}
-          />
-          {canEdit && items.length > 1 ? (
-            <button
-              type="button"
-              className="shrink-0 rounded-full px-2 py-1 text-[12px] text-zinc-500 hover:bg-zinc-100"
-              onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))}
-            >
-              {tx("削除", "Remove")}
-            </button>
-          ) : null}
-        </div>
-      ))}
-      {canEdit && items.length < maxItems ? (
-        <button
-          type="button"
-          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 text-[12px] font-medium text-zinc-700"
-          onClick={() => onChange([...items, ""])}
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden />
-          {tx("追加", "Add")}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-function ChipField({
-  field,
-  value,
-  canEdit,
-  onChange,
-}: {
-  field: OverviewFieldDef;
-  value: OverviewFieldValue | undefined;
-  canEdit: boolean;
-  onChange: (value: OverviewFieldValue) => void;
-}) {
-  const selected = field.type === "chip-multi" ? (Array.isArray(value) ? value : []) : [];
-  const single = typeof value === "string" ? value : "";
-
-  return (
-    <div className="mt-2 flex flex-wrap gap-2">
-      {(field.options ?? []).map((option) => {
-        const on = field.type === "chip-multi" ? selected.includes(option) : single === option;
-        return (
-          <button
-            key={option}
-            type="button"
-            disabled={!canEdit}
-            aria-pressed={on}
-            className={`inline-flex min-h-8 items-center rounded-full border px-3 text-[12px] font-medium disabled:opacity-60 ${
-              on ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 bg-white text-zinc-600"
-            }`}
-            onClick={() => {
-              if (field.type === "chip-single") {
-                onChange(single === option ? "" : option);
-                return;
-              }
-              onChange(on ? selected.filter((item) => item !== option) : [...selected, option]);
-            }}
-          >
-            {option}
-          </button>
-        );
-      })}
     </div>
   );
 }

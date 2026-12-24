@@ -3,7 +3,7 @@ import type { ProjectRow } from "@/lib/projects/types";
 /** 概要シートのジャンル。プロジェクト作成時の系統から決める。 */
 export type OverviewGenre = "app" | "hardware" | "service" | "other";
 
-export type OverviewFieldType = "text" | "list" | "chip-single" | "chip-multi" | "number" | "date";
+export type OverviewFieldType = "text" | "lines";
 
 export type OverviewFieldDef = {
   id: string;
@@ -13,16 +13,16 @@ export type OverviewFieldDef = {
   maxLength?: number;
   itemMaxLength?: number;
   maxItems?: number;
-  options?: string[];
   genres: OverviewGenre[];
   /** ラベル横の小さな補足。入力例の本文は出さない */
   hint?: string;
-  unit?: string;
+  /** 日付として読む欄。入力自体は手書きの文字 */
+  date?: boolean;
   /** ターゲット欄の下に、根っこの「誰の」を参考表示する */
   showRootWho?: boolean;
 };
 
-export type OverviewFieldValue = string | string[] | number | null;
+export type OverviewFieldValue = string;
 
 export type ProjectOverview = {
   projectId: string;
@@ -80,7 +80,7 @@ export const OVERVIEW_FIELDS: OverviewFieldDef[] = [
   {
     id: "features",
     label: "主な機能",
-    type: "list",
+    type: "lines",
     maxItems: 5,
     itemMaxLength: 40,
     genres: ["app"],
@@ -88,7 +88,7 @@ export const OVERVIEW_FIELDS: OverviewFieldDef[] = [
   {
     id: "features",
     label: "主な機能・仕様",
-    type: "list",
+    type: "lines",
     maxItems: 5,
     itemMaxLength: 40,
     genres: ["hardware"],
@@ -96,7 +96,7 @@ export const OVERVIEW_FIELDS: OverviewFieldDef[] = [
   {
     id: "features",
     label: "提供内容",
-    type: "list",
+    type: "lines",
     maxItems: 5,
     itemMaxLength: 40,
     genres: ["service", "other"],
@@ -121,43 +121,43 @@ export const OVERVIEW_FIELDS: OverviewFieldDef[] = [
   {
     id: "monetization",
     label: "収益化タイプ",
-    type: "chip-single",
-    options: ["無料（収益化なし）", "広告", "サブスク", "買い切り", "アプリ内課金", "手数料", "まだ決めない"],
+    type: "text",
+    maxLength: 40,
     genres: ["app"],
   },
   {
     id: "revenueModel",
     label: "収益モデル",
-    type: "chip-single",
-    options: ["製品販売", "販売+サブスク", "受託・カスタム", "クラウドファンディング", "まだ決めない"],
+    type: "text",
+    maxLength: 40,
     genres: ["hardware"],
   },
   {
     id: "revenueModel",
     label: "収益モデル",
-    type: "chip-single",
-    options: ["月額", "都度課金", "手数料", "広告", "寄付・補助金", "まだ決めない"],
+    type: "text",
+    maxLength: 40,
     genres: ["service", "other"],
   },
   {
     id: "price",
     label: "想定価格",
-    type: "number",
-    unit: "円",
+    type: "text",
+    maxLength: 20,
     genres: ["hardware"],
   },
   {
     id: "price",
     label: "価格",
-    type: "number",
-    unit: "円",
+    type: "text",
+    maxLength: 20,
     genres: ["service", "other"],
   },
   {
     id: "buildMethods",
     label: "作り方",
-    type: "chip-multi",
-    options: ["自作", "外注", "既製品・モジュールの組み合わせ"],
+    type: "text",
+    maxLength: 60,
     genres: ["hardware"],
   },
   {
@@ -171,49 +171,57 @@ export const OVERVIEW_FIELDS: OverviewFieldDef[] = [
   {
     id: "platforms",
     label: "対応環境",
-    type: "chip-multi",
-    options: ["iOS", "Android", "Web"],
+    type: "text",
+    maxLength: 40,
     genres: ["app"],
   },
   {
     id: "delivery",
     label: "提供方法",
-    type: "chip-single",
-    options: ["対面", "オンライン", "併用"],
+    type: "text",
+    maxLength: 40,
     genres: ["service", "other"],
   },
   {
     id: "firstCustomers",
     label: "最初の顧客の人数",
-    type: "number",
-    unit: "人",
+    type: "text",
+    maxLength: 20,
     genres: ["service", "other"],
   },
   {
     id: "prototypeDate",
     label: "試作期日",
-    type: "date",
+    type: "text",
+    date: true,
+    maxLength: 20,
     genres: ["hardware"],
   },
   {
     id: "dueDate",
     label: "公開期日",
-    type: "date",
+    type: "text",
+    date: true,
     required: true,
+    maxLength: 20,
     genres: ["app"],
   },
   {
     id: "dueDate",
     label: "発売期日",
-    type: "date",
+    type: "text",
+    date: true,
     required: true,
+    maxLength: 20,
     genres: ["hardware"],
   },
   {
     id: "dueDate",
     label: "開始期日",
-    type: "date",
+    type: "text",
+    date: true,
     required: true,
+    maxLength: 20,
     genres: ["service", "other"],
   },
 ];
@@ -287,18 +295,21 @@ function asString(value: OverviewFieldValue | undefined): string {
   return typeof value === "string" ? value : "";
 }
 
-function asList(value: OverviewFieldValue | undefined): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string");
+/** 以前の配列・数値保存も、手書きの文字として読む */
+export function textFromStoredValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .join("\n");
+  }
+  return "";
 }
 
-export function isOverviewFieldFilled(field: OverviewFieldDef, value: OverviewFieldValue | undefined): boolean {
-  if (field.type === "list" || field.type === "chip-multi") {
-    return asList(value).some((item) => item.trim().length > 0);
-  }
-  if (field.type === "number") {
-    return typeof value === "number" && Number.isFinite(value);
-  }
+export function isOverviewFieldFilled(_field: OverviewFieldDef, value: OverviewFieldValue | undefined): boolean {
   return asString(value).trim().length > 0;
 }
 
@@ -311,9 +322,35 @@ export function countRequiredProgress(
   return { filled, required: required.length };
 }
 
+/** 手書きの期日を YYYY-MM-DD にする。読めなければ空。 */
+export function parseHandwrittenDate(raw: string): string {
+  const text = raw.trim();
+  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const slash = text.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+  const ja = text.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+  const match = iso ?? slash ?? ja;
+  if (!match) return "";
+  const year = match[1];
+  const month = match[2].padStart(2, "0");
+  const day = match[3].padStart(2, "0");
+  const stamp = `${year}-${month}-${day}`;
+  const parsed = Date.parse(`${stamp}T00:00:00+09:00`);
+  if (Number.isNaN(parsed)) return "";
+  const check = new Date(parsed);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(check);
+  return parts === stamp ? stamp : "";
+}
+
 /** 東京の暦日で、期日までの日数。当日は 0。過ぎていれば負。 */
 export function daysUntilDue(isoDate: string, now = new Date()): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+  const normalized = parseHandwrittenDate(isoDate) || isoDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return null;
+  isoDate = normalized;
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Tokyo",
     year: "numeric",
@@ -327,19 +364,21 @@ export function daysUntilDue(isoDate: string, now = new Date()): number | null {
 }
 
 export function dueDateOf(fields: Record<string, OverviewFieldValue>): string {
-  const value = fields.dueDate;
-  return typeof value === "string" ? value : "";
+  return parseHandwrittenDate(asString(fields.dueDate));
 }
 
 export function emptyOverviewFields(genre: OverviewGenre): Record<string, OverviewFieldValue> {
   const fields: Record<string, OverviewFieldValue> = {};
-  for (const field of fieldsForGenre(genre)) {
-    if (field.type === "list") fields[field.id] = [""];
-    else if (field.type === "chip-multi") fields[field.id] = [];
-    else if (field.type === "number") fields[field.id] = null;
-    else fields[field.id] = "";
-  }
+  for (const field of fieldsForGenre(genre)) fields[field.id] = "";
   return fields;
+}
+
+export function clipLines(text: string, maxItems: number, itemMaxLength: number): string {
+  return text
+    .split("\n")
+    .slice(0, maxItems)
+    .map((line) => clipOverviewText(line, itemMaxLength))
+    .join("\n");
 }
 
 export function parseProjectOverview(
@@ -358,29 +397,10 @@ export function parseProjectOverview(
       : {};
   const fields = { ...base };
   for (const field of fieldsForGenre(genre)) {
-    const value = source[field.id];
-    if (field.type === "list") {
-      const items = Array.isArray(value)
-        ? value
-            .filter((item): item is string => typeof item === "string")
-            .map((item) => clipOverviewText(item, field.itemMaxLength ?? 40))
-            .slice(0, field.maxItems ?? 5)
-        : [];
-      fields[field.id] = items.length > 0 ? items : [""];
-    } else if (field.type === "chip-multi") {
-      const allowed = new Set(field.options ?? []);
-      fields[field.id] = Array.isArray(value)
-        ? value.filter((item): item is string => typeof item === "string" && allowed.has(item))
-        : [];
-    } else if (field.type === "chip-single") {
-      const text = typeof value === "string" ? value : "";
-      fields[field.id] = (field.options ?? []).includes(text) ? text : "";
-    } else if (field.type === "number") {
-      fields[field.id] = typeof value === "number" && Number.isFinite(value) ? value : null;
-    } else if (field.type === "date") {
-      fields[field.id] = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+    const text = textFromStoredValue(source[field.id]);
+    if (field.type === "lines") {
+      fields[field.id] = clipLines(text, field.maxItems ?? 5, field.itemMaxLength ?? 40);
     } else {
-      const text = typeof value === "string" ? value : "";
       fields[field.id] = field.maxLength ? clipOverviewText(text, field.maxLength) : text;
     }
   }
