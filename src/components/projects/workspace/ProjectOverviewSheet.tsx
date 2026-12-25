@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
@@ -69,6 +70,7 @@ export function ProjectOverviewSheet({
   }, []);
 
   if (!open && !closing) return null;
+  if (typeof document === "undefined") return null;
 
   const fields = fieldsForGenre(genre);
   const confirmedLabel = formatConfirmedDate(root.confirmedAt, locale);
@@ -86,9 +88,10 @@ export function ProjectOverviewSheet({
     }, 220);
   }
 
-  return (
+  // ワークスペースのヘッダーは z-[100]。シートを body へ出してその上に重ね、右上の閉じるを押せるようにする。
+  return createPortal(
     <div
-      className={`fixed inset-0 z-[80] flex items-end justify-center md:items-stretch md:justify-end ${
+      className={`fixed inset-0 z-[200] flex items-end justify-center md:items-stretch md:justify-end ${
         closing ? "roadmap-phase-sheet-root-out" : "roadmap-phase-sheet-root-in"
       }`}
       role="dialog"
@@ -168,7 +171,8 @@ export function ProjectOverviewSheet({
           ))}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
