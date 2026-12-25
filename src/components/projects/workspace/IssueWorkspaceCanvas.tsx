@@ -3408,7 +3408,7 @@ function SheetFullscreenEditor({
     return ov && ov.kind === "text" ? ov : null;
   })();
   const showOverlayFormatBar = Boolean(canEdit && editingOverlayText);
-  /** 書式バーと排他。編集開始で即切り替わる */
+  /** 挿入ツールは書式バーと排他。完了ボタンは編集中も残し、すぐ戻れるようにする */
   const showSheetChrome = !showOverlayFormatBar;
 
   const editingOverlayIdRef = useRef<string | null>(null);
@@ -4860,25 +4860,24 @@ function SheetFullscreenEditor({
         }}
       />
 
-      {/* 完了・挿入は画面に固定。キーボード／書式バー表示中は隠す */}
+      {/* 完了は画面に固定。文字編集中も隠さない。挿入ツールだけ書式バー中はしまう */}
       {createPortal(
         <div
           className="pointer-events-none fixed inset-x-0 top-0 z-[650] flex flex-col pt-[max(0.75rem,env(safe-area-inset-top))]"
           data-board-ui
         >
           <div className="flex items-center justify-between gap-2 px-3 pb-1">
-            {showSheetChrome ? (
-              <button
-                type="button"
-                onClick={onClose}
-                className="pointer-events-auto inline-flex min-h-11 items-center gap-0.5 rounded-full bg-white px-3 text-sm font-semibold text-zinc-900 shadow-[0_8px_24px_rgba(0,0,0,0.12)] active:scale-95"
-              >
-                <ChevronLeft className="h-5 w-5" strokeWidth={2.25} />
-                {tx("完了", "Done")}
-              </button>
-            ) : (
-              <span className="w-11" />
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (editingOverlayIdRef.current) finishOverlayTextEdit();
+                onClose();
+              }}
+              className="pointer-events-auto inline-flex min-h-11 items-center gap-0.5 rounded-full bg-white px-3 text-sm font-semibold text-zinc-900 shadow-[0_8px_24px_rgba(0,0,0,0.12)] active:scale-95"
+            >
+              <ChevronLeft className="h-5 w-5" strokeWidth={2.25} />
+              {tx("完了", "Done")}
+            </button>
             {canEdit && showSheetChrome ? (
               <div className="pointer-events-auto flex items-center gap-2">
                 <div className="flex items-center gap-1 rounded-full bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
