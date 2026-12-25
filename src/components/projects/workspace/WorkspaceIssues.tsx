@@ -857,7 +857,7 @@ export default function WorkspaceIssues() {
     return (
       <MissionCard
         key={issue.id}
-        className={count > 1 ? "w-[calc(100%-1.75rem)] max-w-[380px] shrink-0 snap-start" : "w-full"}
+        className="w-full shrink-0 snap-start snap-always"
         position={count > 1 ? `${index + 1}/${count}` : ""}
         issue={issue}
         genre={genreOf(issue)}

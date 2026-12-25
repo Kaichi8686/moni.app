@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
-/** 「いまやってる」の大きいカードを横にめくる。入りきらないときだけ下に点を出す */
+/**
+ * 「いまやってる」の大きいカードを1枚ずつ横にめくる。2枚以上のときだけ下に点を出す。
+ * カードの間（gap-4）は左右の余白（px-4）と同じ幅にして、となりのカードをのぞかせない
+ */
 export function DoingCarousel({
   ids,
   children,
@@ -63,7 +66,7 @@ export function DoingCarousel({
       <ul
         ref={listRef}
         onScroll={measure}
-        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         aria-label={tx("いまやってるミッション", "Missions you’re doing")}
       >
         {children}
