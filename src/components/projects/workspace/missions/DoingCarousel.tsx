@@ -1,9 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
-/** 「いまやってる」の大きいカードを横にめくる。入りきらないときだけ下に点を出す */
+/** マウスでこれだけ横に動かしたら、となりのカードへめくる */
+const DRAG_PX = 40;
+
+/** 点で出す枚数。これより多いと小さい画面に入りきらないので「3/12」にする */
+const MAX_DOTS = 8;
+
+/** 点の両わきの矢印。上のステップの矢印より目立たないように、線だけにする */
+function SlideArrow({ dir, disabled, onClick }: { dir: "prev" | "next"; disabled: boolean; onClick: () => void }) {
+  const { tx } = useI18n();
+  const Icon = dir === "prev" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={dir === "prev" ? tx("前のカード", "Previous card") : tx("次のカード", "Next card")}
+      className="flex h-11 w-11 items-center justify-center rounded-full text-[#80868b] enabled:active:bg-[#eceef0] disabled:text-[#d5d8dc]"
+    >
+      <Icon className="h-5 w-5" strokeWidth={2.4} aria-hidden />
+    </button>
+  );
+}
+
+/**
+ * 「いまやってる」の大きいカードを1枚ずつ横にめくる。2枚以上のときだけ下に矢印と点を出す。
+ * カードの間（gap-4）は左右の余白（px-4）と同じ幅にして、となりのカードをのぞかせない
+ */
 export function DoingCarousel({
   ids,
   children,
@@ -14,6 +41,8 @@ export function DoingCarousel({
 }) {
   const { tx } = useI18n();
   const listRef = useRef<HTMLUListElement | null>(null);
+  /** マウスでつかんでいる位置。めくったら moved にして、離したときにカードを開かない */
+  const dragRef = useRef<{ x: number; moved: boolean } | null>(null);
   const [active, setActive] = useState(0);
   const [overflows, setOverflows] = useState(false);
   const idsKey = ids.join(",");
@@ -58,34 +87,67 @@ export function DoingCarousel({
     listRef.current?.scrollTo({ left: 0 });
   }, [firstId]);
 
+  // 指のスワイプはブラウザのスクロールに任せる。マウスではスクロールできないので、ここでめくる
+  function onPointerDown(event: PointerEvent<HTMLUListElement>) {
+    dragRef.current = event.pointerType === "mouse" && event.button === 0 ? { x: event.clientX, moved: false } : null;
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLUListElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.moved || event.buttons !== 1) return;
+    const moved = event.clientX - drag.x;
+    if (Math.abs(moved) < DRAG_PX) return;
+    drag.moved = true;
+    scrollToCard(active + (moved < 0 ? 1 : -1));
+  }
+
   return (
     <div>
       <ul
         ref={listRef}
         onScroll={measure}
-        className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onDragStart={(event) => event.preventDefault()}
+        onClickCapture={(event) => {
+          if (!dragRef.current?.moved) return;
+          dragRef.current = null;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        className="-mx-4 flex select-none snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         aria-label={tx("いまやってるミッション", "Missions you’re doing")}
       >
         {children}
       </ul>
       {overflows ? (
-        <div className="mt-1 flex justify-center">
-          {ids.map((id, index) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => scrollToCard(index)}
-              aria-label={tx(`${index + 1}つ目を見る`, `Show ${index + 1}`)}
-              aria-current={index === active}
-              className="flex h-7 min-w-[18px] items-center justify-center px-[3px]"
-            >
-              <span
-                className={`h-[7px] rounded-full transition-[width,background-color] ${
-                  index === active ? "w-[18px] bg-[#FF9600]" : "w-[7px] bg-[#d5d8dc]"
-                }`}
-              />
-            </button>
-          ))}
+        <div className="-mb-2 flex items-center justify-center gap-1">
+          <SlideArrow dir="prev" disabled={active === 0} onClick={() => scrollToCard(active - 1)} />
+          {ids.length > MAX_DOTS ? (
+            <span className="text-[12.5px] font-semibold tabular-nums text-[#5f6368]">
+              {active + 1}/{ids.length}
+            </span>
+          ) : (
+            <div className="flex">
+              {ids.map((id, index) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => scrollToCard(index)}
+                  aria-label={tx(`${index + 1}つ目を見る`, `Show ${index + 1}`)}
+                  aria-current={index === active}
+                  className="flex h-7 min-w-[18px] items-center justify-center px-[3px]"
+                >
+                  <span
+                    className={`h-[7px] rounded-full transition-[width,background-color] ${
+                      index === active ? "w-[18px] bg-[#FF9600]" : "w-[7px] bg-[#d5d8dc]"
+                    }`}
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+          <SlideArrow dir="next" disabled={active === ids.length - 1} onClick={() => scrollToCard(active + 1)} />
         </div>
       ) : null}
     </div>
