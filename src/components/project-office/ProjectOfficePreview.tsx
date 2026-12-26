@@ -66,7 +66,7 @@ export function ProjectOfficePreview({ projectId, userId, displayName }: Props) 
   if (!office) {
     return (
       <div className="px-4 pt-4 sm:px-5 md:px-6">
-        <div className="mx-auto flex aspect-[16/10] max-w-3xl items-center justify-center rounded-2xl bg-gradient-to-b from-sky-200 to-lime-100 text-sm text-zinc-500 sm:aspect-[2/1]">
+        <div className="mx-auto flex aspect-[16/10] max-w-3xl items-center justify-center rounded-2xl bg-[#3f4a45] text-sm text-white/70 sm:aspect-[2/1]">
           {tx("オフィスを読み込み中…", "Loading office…")}
         </div>
       </div>
@@ -86,13 +86,12 @@ export function ProjectOfficePreview({ projectId, userId, displayName }: Props) 
           className="group relative mx-auto block w-full max-w-3xl overflow-hidden rounded-2xl text-left shadow-sm ring-1 ring-black/5 transition duration-200 ease-out hover:shadow-md"
           aria-label={tx("オフィスに入る", "Enter office")}
         >
-          <div className="relative aspect-[16/10] w-full bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100 sm:aspect-[2/1]">
+          <div className="relative aspect-[16/10] w-full bg-[#3f4a45] sm:aspect-[2/1]">
             <ProjectOfficeCanvas
               className="pointer-events-none absolute inset-0 h-full w-full"
               office={office}
               interactive={false}
-              view="dollhouse"
-              bottomInset={44}
+              view="security"
               peers={observing}
               self={
                 userId
@@ -107,6 +106,11 @@ export function ProjectOfficePreview({ projectId, userId, displayName }: Props) 
                     }
                   : null
               }
+            />
+            {/* 監視カメラのレンズのように四隅を少し暗くする */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_58%,rgba(0,0,0,0.38)_100%)]"
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/35 to-transparent px-4 py-3">
               <p className="text-sm font-bold text-white drop-shadow">

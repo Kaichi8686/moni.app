@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { isSameDay } from "date-fns";
+import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
 import { ConversationHeader } from "@/app/messages/_components/ConversationHeader";
 import { DmSharedSpacePanel } from "@/app/messages/_components/DmSharedSpacePanel";
 import { MessageBubble } from "@/app/messages/_components/MessageBubble";
@@ -20,8 +22,12 @@ import {
   pinMessage,
   softDeleteMessage,
   toggleReaction,
-  updateMessageMetadata,
 } from "@/lib/messages/api";
+import { applyCardAction, isScheduledMessage, type CardAction } from "@/lib/messages/cardActions";
+import { addMissionToProject, removeProjectMission } from "@/lib/messages/chatMission";
+import { MissionModal } from "@/app/messages/_components/MissionModal";
+import { runCardAction } from "@/lib/messages/runCardAction";
+import { formatDayDivider } from "@/lib/messages/formatTime";
 import { profileToSender } from "@/lib/messages/mappers";
 import { ensureRealtimeAuth } from "@/lib/messages/ensureRealtimeAuth";
 import { clearMailProjectScope, isProjectId, writeMailProjectScope } from "@/lib/messages/mailScope";
@@ -30,14 +36,15 @@ import { closeProjectCluster, openProjectCluster } from "@/lib/navigation/projec
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { ConversationSkeleton } from "@/components/ui/Skeleton";
-import type { Message } from "@/lib/types/messages";
+import type { Message, MessageSender, TaskCardMetadata } from "@/lib/types/messages";
 
 type Props = { conversationId: string };
 
 export function ConversationView({ conversationId }: Props) {
-  const { tx } = useI18n();
+  const { locale, tx } = useI18n();
   const searchParams = useSearchParams();
   const projectParam = searchParams.get("project");
+  const scopeProjectId = isProjectId(projectParam) ? projectParam : null;
 
   useEffect(() => {
     if (isProjectId(projectParam)) {
@@ -59,6 +66,10 @@ export function ConversationView({ conversationId }: Props) {
     subtitle?: string;
     type?: string;
     id?: string;
+    otherUser?: MessageSender;
+    projectId?: string | null;
+    iconEmoji?: string | null;
+    thumbnailUrl?: string | null;
     chrome?: "messages" | "login" | "chat";
   } | null>(null);
   const [readMap, setReadMap] = useState<Map<string, string>>(new Map());
@@ -67,8 +78,10 @@ export function ConversationView({ conversationId }: Props) {
   >(new Map());
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [showDmSpace, setShowDmSpace] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  /** ミッションタブに入れようとしているカード */
+  const [missionTarget, setMissionTarget] = useState<Message | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = useCallback(() => {
     requestAnimationFrame(() => {
@@ -76,6 +89,21 @@ export function ConversationView({ conversationId }: Props) {
       if (el) el.scrollTop = el.scrollHeight;
     });
   }, []);
+
+  // 入力欄やメニューで表示域が縮んでも、リンクの写真があとから出て伸びても、最下部を見ていたなら最新を見せ続ける
+  const atBottomRef = useRef(true);
+  const lastTopRef = useRef(0);
+  const threadReady = Boolean(header && userId);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!threadReady || !el) return;
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    if (threadRef.current) observer.observe(threadRef.current);
+    return () => observer.disconnect();
+  }, [threadReady]);
 
   const lastMessageIdRef = useRef<string | null>(null);
 
@@ -129,7 +157,7 @@ export function ConversationView({ conversationId }: Props) {
           id: conversationId,
         });
       } else {
-        setHeader({ title: head.title, subtitle: head.subtitle, type: head.type, id: head.id });
+        setHeader(head);
         if (head.type === "direct") {
           markDirectConversationOpened(conversationId);
         }
@@ -170,6 +198,8 @@ export function ConversationView({ conversationId }: Props) {
       setHeader({ title: tx("チャット", "Chat"), id: conversationId });
     }
   }, [conversationId, scrollToBottom, tx]);
+
+  const refresh = useCallback(() => void load(), [load]);
 
   useEffect(() => {
     void load();
@@ -316,25 +346,44 @@ export function ConversationView({ conversationId }: Props) {
     if (json.result) window.alert(json.result);
   };
 
-  const handleCollabRespond = async (message: Message, status: "accepted" | "declined") => {
-    if (!supabase) return;
-    const meta = { ...(message.metadata as Record<string, unknown>), status };
-    const ok = await updateMessageMetadata(supabase, message.id, meta);
-    if (ok) {
-      setMessages((prev) =>
-        prev.map((m) => (m.id === message.id ? { ...m, metadata: meta } : m)),
-      );
+  const handleCardAction = async (message: Message, action: CardAction) => {
+    if (!userId) return;
+    const setMetadata = (metadata: Message["metadata"]) =>
+      setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, metadata } : m)));
+    const preview = applyCardAction(message.contentType, message.metadata, action, {
+      userId,
+      userName: myDisplayName || tx("ユーザー", "User"),
+      senderId: message.senderId,
+      isDirect: header?.type === "direct",
+      isScheduled: isScheduledMessage(message.metadata, message.scheduledAt),
+    });
+    if (!preview.ok) {
+      alert(preview.error);
+      return;
     }
+    setMetadata(preview.metadata);
+    const saved = await runCardAction(message.id, action);
+    setMetadata(saved.ok ? saved.metadata : message.metadata);
+    if (!saved.ok) alert(saved.error);
   };
 
-  const chatContext = messages
-    .slice(-6)
-    .map((m) => m.content)
-    .filter(Boolean)
-    .join("\n");
+  const addMission = async (message: Message, metadata: TaskCardMetadata): Promise<string | null> => {
+    const failed = tx("ミッションタブに追加できませんでした", "Could not add to Missions");
+    const taskId = supabase ? await addMissionToProject(supabase, metadata) : null;
+    if (!supabase || !taskId) return failed;
+    const saved = await runCardAction(message.id, { type: "task_link", taskId });
+    if (!saved.ok) {
+      // カードと結びつかなかったら、ミッションタブにだけ残さない
+      await removeProjectMission(supabase, taskId);
+      return saved.error;
+    }
+    setMessages((prev) => prev.map((m) => (m.id === message.id ? { ...m, metadata: saved.metadata } : m)));
+    setMissionTarget(null);
+    return null;
+  };
 
   if (!header) {
-    return <ConversationSkeleton />;
+    return <ConversationSkeleton className="!bg-white" />;
   }
 
   const headerTitle =
@@ -351,7 +400,7 @@ export function ConversationView({ conversationId }: Props) {
       <div className="flex h-full min-h-0 flex-1 flex-col bg-[#ffffff]">
         <ConversationHeader title={headerTitle} />
         <p className="flex flex-1 items-center justify-center px-4 text-center text-sm text-zinc-500">
-          <a href="/login" className="font-medium text-violet-600 underline">
+          <a href="/login" className="font-medium text-[#B85C00] underline">
             {tx("ログイン", "Log in")}
           </a>
           {tx("するとチャットが使えます", " to use chat")}
@@ -365,6 +414,15 @@ export function ConversationView({ conversationId }: Props) {
       <ConversationHeader
         title={headerTitle}
         subtitle={header.subtitle}
+        avatar={
+          <ConversationAvatar
+            type={header.type}
+            user={header.otherUser}
+            thumbnailUrl={header.thumbnailUrl}
+            iconEmoji={header.iconEmoji}
+            size="sm"
+          />
+        }
         onTitleClick={
           header.type === "group" || header.type === "project"
             ? () => setShowGroupInfo(true)
@@ -376,18 +434,51 @@ export function ConversationView({ conversationId }: Props) {
         menuAriaLabel={tx("共有スペース", "Shared space")}
       />
 
-      {toast ? (
-        <div className="bg-violet-600 px-3 py-2 text-center text-xs text-white">{toast}</div>
-      ) : null}
-
       <PinnedMessages messages={pinnedMessages} onJump={jumpToMessage} />
 
-      <div ref={scrollRef} className="flex-1 space-y-1 overflow-y-auto px-4 py-4">
-        {messages.map((message, i) => (
-          <div key={message.id} id={`msg-${message.id}`}>
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          // カードが後から伸びて下に離れただけなら、いちばん下のまま扱う。上へ動かしたときだけ外す
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) atBottomRef.current = true;
+          else if (el.scrollTop < lastTopRef.current) atBottomRef.current = false;
+          lastTopRef.current = el.scrollTop;
+        }}
+        className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-3 pt-2"
+      >
+        <div ref={threadRef} className="flex flex-[1_0_auto] flex-col">
+        {messages.length === 0 ? (
+          <div className="m-auto flex flex-col items-center px-6 py-10 text-center">
+            <ConversationAvatar
+              type={header.type}
+              user={header.otherUser}
+              thumbnailUrl={header.thumbnailUrl}
+              iconEmoji={header.iconEmoji}
+              size="lg"
+            />
+            <p className="mt-4 text-lg font-semibold text-zinc-900">{headerTitle}</p>
+            <p className="mt-1 text-sm text-zinc-500">
+              {tx("最初のメッセージを送ってみましょう", "Send the first message")}
+            </p>
+          </div>
+        ) : null}
+        {messages.map((message, i) => {
+          const prev = messages[i - 1];
+          const newDay = !prev || !isSameDay(new Date(prev.createdAt), new Date(message.createdAt));
+          return (
+          <Fragment key={message.id}>
+          {newDay ? (
+            <p className="pb-2 pt-5 text-center text-xs font-medium text-zinc-400">
+              {formatDayDivider(message.createdAt, locale)}
+            </p>
+          ) : null}
+          <div id={`msg-${message.id}`}>
             <MessageBubble
               message={message}
-              prevMessage={messages[i - 1]}
+              prevMessage={prev}
+              nextMessage={messages[i + 1]}
+              isGroup={header.type !== "direct"}
               currentUserId={userId}
               readBy={getReadBy(message)}
               onReply={() => setReplyTo(message)}
@@ -396,12 +487,29 @@ export function ConversationView({ conversationId }: Props) {
               onEdit={() => void handleEdit(message)}
               onDelete={() => void handleDelete(message.id)}
               onTranslate={() => void handleTranslate(message)}
-              onCollabRespond={(status) => void handleCollabRespond(message, status)}
+              onCardAction={(action) => handleCardAction(message, action)}
+              onAddMission={() => setMissionTarget(message)}
             />
           </div>
-        ))}
+          </Fragment>
+          );
+        })}
         <TypingIndicator conversationId={conversationId} currentUserId={userId} />
+        </div>
       </div>
+
+      {missionTarget ? (
+        <MissionModal
+          key={missionTarget.id}
+          conversationId={conversationId}
+          userId={userId}
+          defaultProjectId={header.projectId}
+          scopeProjectId={scopeProjectId}
+          existing={missionTarget.metadata as unknown as TaskCardMetadata}
+          onClose={() => setMissionTarget(null)}
+          onSubmit={(metadata) => addMission(missionTarget, metadata)}
+        />
+      ) : null}
 
       {replyTo ? <ReplyPreview message={replyTo} onCancel={() => setReplyTo(null)} /> : null}
 
@@ -415,7 +523,8 @@ export function ConversationView({ conversationId }: Props) {
             tx("ユーザー", "User")
           }
           replyTo={replyTo}
-          chatContext={chatContext}
+          projectId={header.projectId}
+          scopeProjectId={scopeProjectId}
           onSent={(msg) => {
             setMessages((prev) => {
               if (prev.some((m) => m.id === msg.id)) return prev;
@@ -424,10 +533,7 @@ export function ConversationView({ conversationId }: Props) {
             scrollToBottom();
           }}
           onSendComplete={() => setReplyTo(null)}
-          onScheduled={() => {
-            setToast(tx("メッセージを予約しました", "Message scheduled"));
-            setTimeout(() => setToast(null), 3000);
-          }}
+          onRefresh={refresh}
         />
       ) : null}
 

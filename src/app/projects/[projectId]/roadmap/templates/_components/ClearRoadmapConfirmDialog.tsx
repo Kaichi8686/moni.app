@@ -28,7 +28,7 @@ export function ClearRoadmapConfirmDialog({ open, phaseCount, busy, onCancel, on
           ロードマップを削除しますか？
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-gray-600">
-          フェーズ {phaseCount} 件とフェーズ内のタスクを削除します。課題タブの課題は残ります。この操作は取り消せません。
+          ステップ {phaseCount} 件とステップ内のタスクを削除します。ミッションタブのミッションは残ります。この操作は取り消せません。
         </p>
         <div className="mt-5 flex gap-2">
           <button

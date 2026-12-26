@@ -83,7 +83,7 @@ export function ProfileActivityGraph({ activityLog }: Props) {
         </div>
       ) : (
         <p className="mt-4 text-[13px] text-gray-400">
-          {tx("まだ記録がありません。課題を進めたり投稿すると日付が色づきます。", "No activity yet. Complete issues or post to fill the calendar.")}
+          {tx("まだ記録がありません。ミッションを進めたり投稿すると日付が色づきます。", "No activity yet. Complete issues or post to fill the calendar.")}
         </p>
       )}
     </section>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { ChevronRight, Search, Users, X } from "lucide-react";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
 import { PeopleListSkeleton } from "@/components/ui/Skeleton";
 import { openDirectMessage } from "@/lib/messages/openDirectMessage";
@@ -16,16 +16,15 @@ import { supabase } from "@/lib/supabase";
 
 type Props = {
   currentUserId: string;
-  /** Peers already shown in the inbox list — omit so they only appear once */
-  excludePeerIds?: ReadonlySet<string>;
   onClose: () => void;
+  onCreateGroup: () => void;
   onOpened: () => void;
 };
 
 export function FollowingChatPicker({
   currentUserId,
-  excludePeerIds,
   onClose,
+  onCreateGroup,
   onOpened,
 }: Props) {
   const { tx } = useI18n();
@@ -51,19 +50,14 @@ export function FollowingChatPicker({
     };
   }, [currentUserId]);
 
-  const availablePeers = useMemo(() => {
-    if (!excludePeerIds || excludePeerIds.size === 0) return peers;
-    return peers.filter((u) => !excludePeerIds.has(u.id));
-  }, [peers, excludePeerIds]);
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return availablePeers;
-    return availablePeers.filter(
+    if (!q) return peers;
+    return peers.filter(
       (u) =>
         u.displayName.toLowerCase().includes(q) || u.username.toLowerCase().includes(q),
     );
-  }, [availablePeers, query]);
+  }, [peers, query]);
 
   async function openChat(peerId: string) {
     if (!supabase || openingId) return;
@@ -104,7 +98,7 @@ export function FollowingChatPicker({
       >
         <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
           <h2 id="following-chat-title" className="text-base font-semibold text-zinc-900">
-            {tx("フォロー中の人とチャット", "Chat with people you follow")}
+            {tx("新しいメッセージ", "New message")}
           </h2>
           <button
             type="button"
@@ -128,6 +122,20 @@ export function FollowingChatPicker({
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={onCreateGroup}
+          className="flex w-full items-center gap-3 border-b border-zinc-100 px-4 py-3 text-left transition hover:bg-zinc-50"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-700">
+            <Users className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900">
+            {tx("グループを作成", "Create a group")}
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-zinc-300" aria-hidden />
+        </button>
+
         <div className="min-h-0 flex-1 overflow-y-auto">
           {loading ? (
             <PeopleListSkeleton count={8} />
@@ -138,12 +146,7 @@ export function FollowingChatPicker({
                     "まだ誰もフォローしていません。探すタブから友達をフォローしてみましょう。",
                     "You’re not following anyone yet. Find friends in Discover.",
                   )
-                : availablePeers.length === 0
-                  ? tx(
-                      "フォロー中の人はすでにメッセージ一覧にいます。",
-                      "Everyone you follow is already in your message list.",
-                    )
-                  : tx("一致する人がいません", "No matches")}
+                : tx("一致する人がいません", "No matches")}
             </p>
           ) : (
             <ul className="divide-y divide-zinc-50">

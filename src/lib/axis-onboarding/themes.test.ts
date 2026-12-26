@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { emptyAxisState } from "@/lib/axis-onboarding/storage";
+import { axisRingBlurPx, scene12ContributionOverlap, scene23ChangeOverlap } from "@/lib/axis-onboarding/board";
+import { FORGIVE_OPTIONS, SCENE1_OPTIONS } from "@/lib/axis-onboarding/boardData";
 import {
   changeTags,
   contributionTags,
@@ -12,20 +14,19 @@ import { pickFixedWhatCandidates, formsAreMixed } from "@/lib/axis-onboarding/wh
 import { methodsForForm } from "@/lib/axis-onboarding/howFixed";
 
 describe("axis onboarding mechanics", () => {
-  it("counts contribution overlap across story1 and story2 only", () => {
+  it("counts contribution overlap across scene1 and scene2", () => {
     const state = emptyAxisState();
-    state.stories["1"].primaryOptionId = "act_teach";
-    state.stories["2"].primaryOptionId = "act_teach";
+    state.board.scene1.wordIds = ["teach"];
+    state.board.scene2.contributionId = "teach";
     const overlap = overlappingWords(contributionTags(state));
     assert.equal(overlap[0]?.wordId, "teach");
   });
 
-  it("shows mid overlap after story2 when action tags match", () => {
+  it("shows mid overlap after scene2 when action tags match", () => {
     const state = emptyAxisState();
-    state.stories["1"].primaryOptionId = "act_make";
-    state.stories["1"].secondaryOptionId = "out_ease";
-    state.stories["2"].primaryOptionId = "act_make";
-    state.stories["2"].secondaryOptionId = "out_smile";
+    state.board.scene1.wordIds = ["make"];
+    state.board.scene2.contributionId = "make";
+    state.board.scene2.changeWordId = "smile";
     const mid = midOverlapAfterStory2(state);
     assert.equal(mid?.wordId, "make");
   });
@@ -53,12 +54,49 @@ describe("axis onboarding mechanics", () => {
     }
   });
 
-  it("change tags use story2 outcome and story3 want", () => {
+  it("change tags overlap scene2 change and scene3 paired change", () => {
     const state = emptyAxisState();
-    state.stories["2"].secondaryOptionId = "out_ease";
-    state.stories["3"].secondaryOptionId = "want_ease";
-    const ease = changeTags(state).find((c) => c.wordId === "ease");
-    assert.ok(ease);
-    assert.ok(ease.count >= 2);
+    state.board.scene2.changeWordId = "respect";
+    state.board.scene3.forgiveOptionId = "fg_respect";
+    state.board.scene3.changeWordId = "respect";
+    const respect = changeTags(state).find((c) => c.wordId === "respect");
+    assert.ok(respect);
+    assert.ok((respect?.count ?? 0) >= 2);
+  });
+
+  it("keeps scene1 and forgive tag ids while labels change", () => {
+    assert.deepEqual(
+      SCENE1_OPTIONS.filter((o) => o.tag).map((o) => o.id),
+      ["teach", "make", "connect", "arrange", "research", "listen", "convey", "draw"],
+    );
+    assert.equal(SCENE1_OPTIONS.find((o) => o.id === "teach")?.label, "つい、人に教えてしまう");
+    assert.equal(
+      FORGIVE_OPTIONS.find((o) => o.id === "fg_respect")?.changeWordId,
+      "respect",
+    );
+    assert.equal(
+      FORGIVE_OPTIONS.find((o) => o.id === "fg_respect")?.label,
+      "人が軽く扱われているのを見ると、耐えられない",
+    );
+  });
+
+  it("preview overlap uses tag match only and ring blur drops with answers", () => {
+    const state = emptyAxisState();
+    assert.equal(axisRingBlurPx(state), 5);
+    state.beneficiaries.optionIds = ["children"];
+    state.board.scene1.wordIds = ["teach"];
+    state.board.scene2.whoOptionId = "children";
+    state.board.scene2.contributionId = "teach";
+    state.board.scene2.changeWordId = "respect";
+    assert.equal(scene12ContributionOverlap(state), true);
+    state.board.scene2.contributionId = "make";
+    assert.equal(scene12ContributionOverlap(state), false);
+    state.board.scene3.forgiveOptionId = "fg_respect";
+    state.board.scene3.changeWordId = "respect";
+    assert.equal(scene23ChangeOverlap(state), true);
+    assert.equal(axisRingBlurPx(state), 0.5);
+    state.theme.contributionWordId = "teach";
+    state.theme.changeWordId = "respect";
+    assert.equal(axisRingBlurPx(state), 0);
   });
 });

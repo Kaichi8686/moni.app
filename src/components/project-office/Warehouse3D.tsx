@@ -2,7 +2,8 @@
 
 /**
  * 起業したての「お金がない頃の作業場」倉庫。
- * 半開きのシャッターの中に、最初からある机と椅子が見える。
+ * 壁・ドア・窓は、部屋の中（WarehouseRoom3D・RoomEnclosure）と同じデザインにそろえる。
+ * ドアが開くと、最初からある机と椅子が見える。
  */
 import { useMemo } from "react";
 import { Block, Cyl } from "@/components/project-office/ToyPrimitives";
@@ -10,12 +11,17 @@ import {
   StarterChair,
   StarterDesk,
 } from "@/components/project-office/OfficeFurniture3D";
+import {
+  WAREHOUSE_TRIM,
+  WOOD_DOOR_H,
+  WOOD_DOOR_W,
+  WoodDoor,
+} from "@/components/project-office/WoodDoor";
 import * as THREE from "three";
 
 export const WAREHOUSE_COLORS = {
   wall: "#8fb8b0",
   rib: "#a6ccc3",
-  wallInside: "#c99f6f",
   roof: "#d9775a",
   roofRib: "#e89274",
   rust: "#a8603f",
@@ -39,6 +45,13 @@ const RISE = 0.46;
 const HALF = W / 2;
 const SLOPE = Math.atan2(RISE, HALF);
 const SLAB = Math.hypot(RISE, HALF) + 0.17;
+/** 部屋の中から外観への縮尺（ドアと窓の大きさに使う） */
+const ROOM_SCALE = 0.32;
+const FLOOR_Y = 0.115;
+/** 部屋の中のドアと同じ、正面から見て少し左 */
+const DOOR_X = -W * 0.15;
+const DOOR_TOP = FLOOR_Y + WOOD_DOOR_H * ROOM_SCALE;
+const RIBS_X = [-0.84, -0.66, -0.48, -0.3, -0.12, 0.06, 0.24, 0.42, 0.6, 0.78];
 
 function Gable({ z }: { z: number }) {
   const shape = useMemo(() => {
@@ -78,12 +91,74 @@ function RoofSide({ dir }: { dir: -1 | 1 }) {
   );
 }
 
+/** 割れたガラスをテープで留めた窓（部屋の中の大きさ） */
+export function TapedWindow({ x, z }: { x: number; z: number }) {
+  return (
+    <group position={[x, 1.42, z]}>
+      <Block p={[0, 0, 0]} s={[1.0, 0.72, 0.1]} c={C.cream} r={0.05} />
+      <Block p={[0, 0, 0.04]} s={[0.84, 0.56, 0.04]} c="#bfe3ff" glow={0.35} />
+      <Block p={[0, 0, 0.07]} s={[0.05, 0.56, 0.03]} c={C.cream} />
+      <Block
+        p={[0.22, 0.08, 0.09]}
+        s={[0.36, 0.07, 0.015]}
+        c={C.tape}
+        rot={[0, 0, 0.6]}
+      />
+      <Block
+        p={[0.22, 0.08, 0.09]}
+        s={[0.36, 0.07, 0.015]}
+        c={C.tape}
+        rot={[0, 0, -0.6]}
+      />
+    </group>
+  );
+}
+
+/** 正面の波板の壁。ドアの分だけ開いている */
+function FrontWall({ isDoorOpen }: { isDoorOpen?: () => boolean }) {
+  const shape = useMemo(() => {
+    const half = (WOOD_DOOR_W * ROOM_SCALE) / 2;
+    const s = new THREE.Shape();
+    s.moveTo(-HALF, 0);
+    s.lineTo(DOOR_X - half, 0);
+    s.lineTo(DOOR_X - half, DOOR_TOP);
+    s.lineTo(DOOR_X + half, DOOR_TOP);
+    s.lineTo(DOOR_X + half, 0);
+    s.lineTo(HALF, 0);
+    s.lineTo(HALF, H);
+    s.lineTo(-HALF, H);
+    s.closePath();
+    return s;
+  }, []);
+  const top = H - 0.03;
+  return (
+    <group>
+      <mesh position={[0, 0, D / 2 - T]} castShadow receiveShadow>
+        <extrudeGeometry args={[shape, { depth: T, bevelEnabled: false }]} />
+        <meshStandardMaterial color={C.wall} roughness={0.85} />
+      </mesh>
+      {[-0.95, ...RIBS_X, 0.95].map((x) => {
+        const bottom = Math.abs(x - DOOR_X) < 0.21 ? DOOR_TOP + 0.03 : 0.08;
+        return <Cyl key={x} p={[x, (top + bottom) / 2, D / 2]} r={0.028} h={top - bottom} c={C.rib} />;
+      })}
+      {/* 上端のさび縁 */}
+      <Block p={[0, H, D / 2]} s={[W + 0.04, 0.06, 0.1]} c={C.rust} r={0.02} />
+      <group position={[DOOR_X, FLOOR_Y, D / 2 - T / 2]} rotation={[0, Math.PI, 0]} scale={ROOM_SCALE}>
+        <WoodDoor trimColor={WAREHOUSE_TRIM} isOpen={isDoorOpen} frameDepth={0.4} leafZ={-0.08} />
+      </group>
+    </group>
+  );
+}
+
 function Interior() {
   return (
     <group>
       {/* 内壁と床 */}
-      <Block p={[0, 0.56, -0.6]} s={[1.78, 1.04, 0.04]} c={C.wallInside} />
-      <Block p={[0, 0.09, 0]} s={[1.8, 0.05, 1.26]} c={C.woodDark} />
+      <Block p={[0, 0.56, -0.6]} s={[1.78, 1.04, 0.04]} c={C.wall} />
+      <Block p={[0, 0.09, 0]} s={[1.8, 0.05, 1.26]} c={C.wood} />
+      <group position={[0, FLOOR_Y, -0.57]} scale={ROOM_SCALE}>
+        <TapedWindow x={(HALF * 0.55) / ROOM_SCALE} z={0} />
+      </group>
 
       {/* 最初からあるのは机と椅子だけ */}
       <group position={[-0.25, 0.09, -0.3]} scale={0.42}>
@@ -97,7 +172,8 @@ function Interior() {
         <StarterChair />
       </group>
 
-      {/* 裸電球 */}
+      {/* 机の上の裸電球 */}
+      <group position={[-0.55, 0, 0]}>
       <Cyl p={[0.3, 1.06, 0.12]} r={0.006} h={0.4} c={C.dark} />
       <Cyl p={[0.3, 0.87, 0.12]} r={0.03} h={0.05} c={C.metalDark} />
       <mesh position={[0.3, 0.81, 0.12]}>
@@ -119,42 +195,13 @@ function Interior() {
         intensity={0.9}
         distance={1.7}
       />
+      </group>
     </group>
   );
 }
 
-function SideWindow({ x }: { x: number }) {
-  const out = Math.sign(x);
-  return (
-    <group position={[x, 0.66, 0]}>
-      <Block p={[0, 0, 0]} s={[0.05, 0.42, 0.52]} c={C.cream} />
-      <Block
-        p={[out * 0.022, 0, 0]}
-        s={[0.02, 0.32, 0.42]}
-        c="#ffe7a3"
-        glow={0.35}
-      />
-      <Block p={[out * 0.036, 0, 0]} s={[0.015, 0.33, 0.03]} c={C.cream} />
-      {/* ひび割れを留めたテープ */}
-      <Block
-        p={[out * 0.042, 0.05, 0.1]}
-        s={[0.012, 0.05, 0.2]}
-        c={C.tape}
-        rot={[0.7, 0, 0]}
-      />
-      <Block
-        p={[out * 0.044, 0.05, 0.1]}
-        s={[0.012, 0.05, 0.2]}
-        c={C.tape}
-        rot={[-0.7, 0, 0]}
-      />
-    </group>
-  );
-}
-
-export function Warehouse3D() {
-  const ribsZ = [-0.56, -0.4, -0.24, 0.24, 0.4, 0.56];
-  const ribsX = [-0.84, -0.66, -0.48, -0.3, -0.12, 0.06, 0.24, 0.42, 0.6, 0.78];
+export function Warehouse3D({ isDoorOpen }: { isDoorOpen?: () => boolean }) {
+  const ribsZ = [-0.56, -0.4, -0.24, -0.08, 0.08, 0.24, 0.4, 0.56];
   return (
     <group>
       {/* コンクリの土台 */}
@@ -179,17 +226,9 @@ export function Warehouse3D() {
               c={C.rib}
             />
           ))}
-          <SideWindow x={d * (HALF + 0.015)} />
-          {/* 正面の柱 */}
-          <Block
-            p={[d * 0.93, H / 2, D / 2 - 0.02]}
-            s={[0.13, H, 0.13]}
-            c={C.woodDark}
-            r={0.04}
-          />
         </group>
       ))}
-      {ribsX.map((x) => (
+      {RIBS_X.map((x) => (
         <Cyl
           key={x}
           p={[x, H / 2 + 0.03, -D / 2]}
@@ -228,20 +267,7 @@ export function Warehouse3D() {
         c={C.dark}
       />
 
-      {/* 巻き上げたシャッター */}
-      <Cyl
-        p={[0, H - 0.02, D / 2 + 0.03]}
-        r={0.09}
-        h={1.78}
-        c={C.metal}
-        rot={[0, 0, Math.PI / 2]}
-      />
-      <Block
-        p={[0, H - 0.115, D / 2 + 0.06]}
-        s={[1.74, 0.05, 0.035]}
-        c={C.metalDark}
-        r={0.015}
-      />
+      <FrontWall isDoorOpen={isDoorOpen} />
 
       {/* 丸窓 */}
       <group position={[0, H + 0.19, D / 2 + 0.005]}>

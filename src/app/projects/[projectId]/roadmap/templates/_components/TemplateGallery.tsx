@@ -173,7 +173,7 @@ export function TemplateGallery({ projectId }: Props) {
   const handleApply = async () => {
     if (!selected || !roadmap.canEdit) return;
     if (applyMode === "replace" && roadmap.phases.length > 0) {
-      const ok = window.confirm("既存のフェーズとタスクをすべて削除して、このテンプレートで置き換えます。よろしいですか？");
+      const ok = window.confirm("既存のステップとタスクをすべて削除して、このテンプレートで置き換えます。よろしいですか？");
       if (!ok) return;
     }
 
@@ -202,7 +202,7 @@ export function TemplateGallery({ projectId }: Props) {
         issuesCreated = r.issuesCreated;
       }
       if (issuesCreated > 0) {
-        setMessage(`適用しました。課題を ${issuesCreated} 件作成しました（各課題に解決ステップ付き）。`);
+        setMessage(`適用しました。ミッションを ${issuesCreated} 件作成しました（各ミッションに解決ステップ付き）。`);
       }
       setSelected(null);
       router.push(`/projects/${projectId}/roadmap`);
@@ -227,7 +227,7 @@ export function TemplateGallery({ projectId }: Props) {
       return;
     }
     if (roadmap.phases.length === 0) {
-      setMessage("公開するフェーズがありません");
+      setMessage("公開するステップがありません");
       return;
     }
     setPublishing(true);
@@ -340,7 +340,7 @@ export function TemplateGallery({ projectId }: Props) {
 
       {roadmap.canEdit && roadmap.phases.length > 0 ? (
         <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50/60 px-4 py-3">
-          <p className="text-xs font-medium text-rose-900">いまのロードマップ（{roadmap.phases.length} フェーズ）</p>
+          <p className="text-xs font-medium text-rose-900">いまのロードマップ（{roadmap.phases.length} ステップ）</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <fieldset className="flex flex-wrap gap-3 text-xs text-gray-700">
               <label className="flex items-center gap-1.5">
@@ -367,7 +367,7 @@ export function TemplateGallery({ projectId }: Props) {
               onClick={() => setClearConfirmOpen(true)}
               className="rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-50"
             >
-              フェーズをすべて削除
+              ステップをすべて削除
             </button>
           </div>
         </div>
@@ -462,7 +462,7 @@ export function TemplateGallery({ projectId }: Props) {
             <section className="rounded-xl border border-gray-200 bg-gray-50 p-4">
               <h2 className="text-sm font-semibold text-gray-900">いまのロードマップを型として保存</h2>
               <p className="mt-1 text-xs text-gray-500">
-                別プロジェクトや次の挑戦で再利用できます（{roadmap.phases.length} フェーズ）。
+                別プロジェクトや次の挑戦で再利用できます（{roadmap.phases.length} ステップ）。
               </p>
               {projectSchemaMissing ? (
                 <p className="mt-2 text-xs text-amber-800">
@@ -470,7 +470,7 @@ export function TemplateGallery({ projectId }: Props) {
                 </p>
               ) : null}
               {roadmap.phases.length === 0 ? (
-                <p className="mt-3 text-sm text-gray-500">フェーズを追加してから保存できます。</p>
+                <p className="mt-3 text-sm text-gray-500">ステップを追加してから保存できます。</p>
               ) : (
                 <form className="mt-4 space-y-3" onSubmit={(e) => void handleSaveProjectTemplate(e)}>
                   <input

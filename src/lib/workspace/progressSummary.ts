@@ -119,15 +119,15 @@ function resolveHealth(input: {
   if (input.totalCount === 0) {
     return {
       health: "empty",
-      healthLabel: "課題未登録",
-      healthDetail: "課題を追加すると、完了率や予測がここに表示されます。",
+      healthLabel: "ミッション未登録",
+      healthDetail: "ミッションを追加すると、完了率や予測がここに表示されます。",
     };
   }
   if (input.openCount === 0) {
     return {
       health: "complete",
       healthLabel: "すべて完了",
-      healthDetail: "未完了の課題はありません。次のフェーズや新しい課題を検討できます。",
+      healthDetail: "未完了のミッションはありません。次のフェーズや新しいミッションを検討できます。",
     };
   }
 
@@ -155,7 +155,7 @@ function resolveHealth(input: {
     return {
       health: "behind",
       healthLabel: "ペース不足",
-      healthDetail: "目標日が近いのに、ここ2週間の完了が少なめです。小さな課題から片付けると良いです。",
+      healthDetail: "目標日が近いのに、ここ2週間の完了が少なめです。小さなミッションから片付けると良いです。",
     };
   }
 

@@ -1,3 +1,5 @@
+import type { TaskGenre } from "@/lib/workspace/types";
+
 export type MessageContentType =
   | "text"
   | "image"
@@ -33,21 +35,44 @@ export interface FileMetadata {
 
 export interface CollabRequestMetadata {
   title: string;
+  message?: string;
   project_name: string;
+  /** 空ならプロジェクトなしの依頼 */
   project_id: string;
   skill_needed: string;
   duration: string;
+  weekly_time?: string;
   compensation: string;
-  status: "pending" | "accepted" | "declined";
+  /** 返事の期限 YYYY-MM-DD */
+  reply_by?: string;
+  status: "pending" | "accepted" | "declined" | "withdrawn";
+  /** 返事した人ごとの結果（グループでは複数人が返事する） */
+  responses?: Record<string, "accepted" | "declined">;
 }
 
+/** チャットで送るミッション（content_type は互換のため task_card のまま） */
 export interface TaskCardMetadata {
+  /** ミッションタブに登録したときの project_issues.id */
   task_id?: string;
-  title: string;
+  project_id?: string;
+  project_name?: string;
   phase_id?: string;
-  assignee_id?: string;
+  title: string;
+  description?: string;
+  genre?: TaskGenre;
+  /** 自分で追加したジャンルは id だけでは名前がわからないので、送ったときの名前を残す */
+  genre_name?: string;
+  /** 大きさ（日数） */
+  size?: number;
+  /** YYYY-MM-DD */
+  begin_at?: string;
+  assignees?: Array<{ id: string; name: string }>;
+  /** YYYY-MM-DD（前の版は時刻つきの ISO もある） */
   due_date?: string;
-  status: "pending_create" | "created";
+  priority?: "high" | "medium" | "low";
+  checklist?: Array<{ id: string; text: string; done: boolean }>;
+  status: "pending_create" | "created" | "done";
+  done_by_name?: string;
 }
 
 export interface MilestoneShareMetadata {

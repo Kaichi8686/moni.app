@@ -3,11 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { formatDistanceToNow } from "date-fns";
-import { ja, enUS } from "date-fns/locale";
-import { ChevronRight, FolderKanban, Search, Users } from "lucide-react";
-import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
-import { FollowingChatEntry } from "@/app/messages/_components/FollowingChatEntry";
+import { Search, SquarePen, X } from "lucide-react";
+import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
 import { FollowingChatPicker } from "@/app/messages/_components/FollowingChatPicker";
 import { GroupCreatePicker } from "@/app/messages/_components/GroupCreatePicker";
 import { InboxVoteCards } from "@/app/messages/_components/InboxVoteCards";
@@ -18,6 +15,8 @@ import {
   fetchInboxConversations,
 } from "@/lib/messages/api";
 import { ensureRealtimeAuth } from "@/lib/messages/ensureRealtimeAuth";
+import { formatInboxTime } from "@/lib/messages/formatTime";
+import { messageSummary } from "@/lib/messages/messageSummary";
 import { navigateToDirectMessage } from "@/lib/messages/openDirectMessage";
 import {
   clearMailProjectScope,
@@ -29,8 +28,7 @@ import {
   subscribeOpenedDirectConversations,
 } from "@/lib/messages/openedDirectConversations";
 import { closeProjectCluster, openProjectCluster } from "@/lib/navigation/projectCluster";
-import { loadFollowingIds, loadFollowingListRecent } from "@/lib/profile/followActions";
-import type { FollowListUser } from "@/lib/profile/types";
+import { loadFollowingIds } from "@/lib/profile/followActions";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
 import type { InboxConversation } from "@/lib/types/messages";
@@ -43,29 +41,33 @@ function getOpenedDirectServerSnapshot(): string {
   return "";
 }
 
-function safeTimeAgo(iso: string, locale: "ja" | "en"): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  try {
-    return formatDistanceToNow(d, { locale: locale === "en" ? enUS : ja, addSuffix: false });
-  } catch {
-    return "";
-  }
-}
-
 function lastMessagePreview(conv: InboxConversation, locale: "ja" | "en"): string {
-  const m = conv.lastMessage;
-  const en = locale === "en";
-  if (!m) return en ? "Send a message" : "メッセージを送ってみましょう";
-  if (m.isDeleted) return en ? "Message deleted" : "メッセージを取り消しました";
-  if (m.contentType === "voice") return en ? "🎤 Voice message" : "🎤 ボイスメッセージ";
-  if (m.contentType === "image") return en ? "📷 Photo" : "📷 写真";
-  if (m.contentType === "collab_request") return en ? "🤝 Collab request" : "🤝 コラボ依頼";
-  if (m.contentType === "task_card") return en ? "✅ Task" : "✅ タスク";
-  return m.content?.trim() || "";
+  if (!conv.lastMessage) return locale === "en" ? "Say hello" : "メッセージを送ってみましょう";
+  return messageSummary(conv.lastMessage, locale);
 }
 
 const PROJECT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function InboxHeader({ onCompose }: { onCompose?: () => void }) {
+  const { tx } = useI18n();
+  return (
+    <header className="sticky top-0 z-10 bg-[#ffffff] pt-[env(safe-area-inset-top,0px)]">
+      <div className="flex h-[52px] items-center justify-between pl-4 pr-2">
+        <h1 className="text-[22px] font-bold text-zinc-900">{tx("メッセージ", "Messages")}</h1>
+        {onCompose ? (
+          <button
+            type="button"
+            onClick={onCompose}
+            className="flex h-11 w-11 items-center justify-center rounded-full text-zinc-900 active:bg-zinc-100"
+            aria-label={tx("新しいメッセージ", "New message")}
+          >
+            <SquarePen className="h-6 w-6" strokeWidth={1.75} />
+          </button>
+        ) : null}
+      </div>
+    </header>
+  );
+}
 
 export function InboxList() {
   const router = useRouter();
@@ -78,7 +80,6 @@ export function InboxList() {
   const [loading, setLoading] = useState(true);
   const [showFollowingPicker, setShowFollowingPicker] = useState(false);
   const [showGroupCreate, setShowGroupCreate] = useState(false);
-  const [recentFollowing, setRecentFollowing] = useState<FollowListUser[]>([]);
   const [followingIds, setFollowingIds] = useState<Set<string>>(() => new Set());
   const [projectPeerIds, setProjectPeerIds] = useState<Set<string>>(new Set());
   const [scopedMemberOk, setScopedMemberOk] = useState(false);
@@ -99,7 +100,10 @@ export function InboxList() {
   })();
 
   const load = useCallback(async (opts?: { syncPeers?: boolean }) => {
-    if (!supabase) return;
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
     const client = supabase;
     setLoadError(null);
     try {
@@ -111,23 +115,14 @@ export function InboxList() {
         return;
       }
 
-      // First paint: inbox list (+ following chips). Ensure/sync runs after loading clears.
+      // First paint: inbox list (+ following ids). Ensure/sync runs after loading clears.
       const inboxPromise = fetchInboxConversations(client, uid);
       const followingPromise = scopedProjectId
-        ? Promise.resolve({
-            recent: [] as FollowListUser[],
-            ids: new Set<string>(),
-          })
-        : Promise.all([
-            loadFollowingListRecent(client, uid, 40).catch((e) => {
-              console.warn("loadFollowingListRecent", e);
-              return [] as FollowListUser[];
-            }),
-            loadFollowingIds(client, uid).catch((e) => {
-              console.warn("loadFollowingIds", e);
-              return new Set<string>();
-            }),
-          ]).then(([recent, ids]) => ({ recent, ids }));
+        ? Promise.resolve(new Set<string>())
+        : loadFollowingIds(client, uid).catch((e) => {
+            console.warn("loadFollowingIds", e);
+            return new Set<string>();
+          });
       const scopedMetaPromise = scopedProjectId
         ? Promise.all([
             client.from("projects").select("id, name, owner_id").eq("id", scopedProjectId).maybeSingle(),
@@ -144,13 +139,7 @@ export function InboxList() {
 
       const [rows, following] = await Promise.all([inboxPromise, followingPromise]);
       setConversations(rows);
-      if (scopedProjectId) {
-        setRecentFollowing([]);
-        setFollowingIds(new Set());
-      } else {
-        setRecentFollowing(following.recent);
-        setFollowingIds(following.ids);
-      }
+      setFollowingIds(following);
 
       if (scopedMetaPromise) {
         const [{ data: project }, { data: ownedCheck }, { data: memCheck }, { data: memberRows }] =
@@ -336,25 +325,6 @@ export function InboxList() {
     followingIds,
   ]);
 
-  /** Peers already listed as DMs — keep them out of 「フォロー中の人とチャット」 */
-  const inboxListedPeerIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (scopedProjectId) return ids;
-    for (const c of conversations) {
-      if (c.type !== "direct" || !c.otherUser?.id) continue;
-      const peerId = c.otherUser.id;
-      if (c.lastMessage || openedDirectIds.has(c.id) || followingIds.has(peerId)) {
-        ids.add(peerId);
-      }
-    }
-    return ids;
-  }, [conversations, scopedProjectId, openedDirectIds, followingIds]);
-
-  const followingForEntry = useMemo(
-    () => recentFollowing.filter((u) => !inboxListedPeerIds.has(u.id)),
-    [recentFollowing, inboxListedPeerIds],
-  );
-
   const emptyHint = (() => {
     if (scopedProjectId && scopedMemberOk) {
       return tx(
@@ -362,9 +332,10 @@ export function InboxList() {
         "Group chat and member DMs appear here.",
       );
     }
+    if (searchQuery.trim()) return tx("一致するトークがありません", "No matching chats");
     return tx(
-      "まだトークがありません。上の「フォロー中の人とチャット」から始められます。",
-      "No chats yet. Start from “Chat with people you follow” above.",
+      "まだトークがありません。右上のボタンから始められます。",
+      "No chats yet. Tap the button at the top right to start one.",
     );
   })();
 
@@ -375,28 +346,44 @@ export function InboxList() {
         （iOS でタブバーが浮く原因になる）。
       */}
       <div className="min-h-[100dvh] w-full pb-bottom-nav">
-        <div className="sticky top-0 z-10 border-b border-zinc-100 bg-[#ffffff] px-4 py-2">
-          <div className="flex items-center gap-2 rounded-xl bg-zinc-100 px-3 py-2">
-            <Search className="h-4 w-4 shrink-0 text-zinc-400" />
+        <InboxHeader
+          onCompose={userId && !scopedProjectId ? () => setShowFollowingPicker(true) : undefined}
+        />
+        <div className="px-4 pb-2">
+          <div className="flex h-10 items-center gap-2 rounded-[10px] bg-zinc-100 px-3">
+            <Search className="h-[18px] w-[18px] shrink-0 text-zinc-400" aria-hidden />
             <input
               placeholder={
                 scopedProjectId
                   ? tx("メンバー・グループを検索", "Search members or group")
                   : tx("検索", "Search")
               }
-              className="flex-1 bg-transparent text-sm outline-none"
+              aria-label={tx("メッセージを検索", "Search messages")}
+              className="min-w-0 flex-1 bg-transparent text-base text-zinc-900 outline-none placeholder:text-zinc-400"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="-mr-3 flex h-10 w-10 items-center justify-center text-zinc-400"
+                aria-label={tx("検索をクリア", "Clear search")}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
           </div>
         </div>
 
         {scopedProjectId && scopedMemberOk ? <InboxVoteCards projectId={scopedProjectId} /> : null}
 
         <div>
-          {!userId ? (
+          {loading ? (
+            <InboxListSkeleton />
+          ) : !userId ? (
             <p className="px-4 py-8 text-center text-sm text-zinc-500">
-              <Link href="/" className="font-medium text-violet-600 underline">
+              <Link href="/" className="font-medium text-[#B85C00] underline">
                 {tx("ログイン", "Log in")}
               </Link>
               {tx("するとメッセージが表示されます", " to see your messages")}
@@ -412,36 +399,8 @@ export function InboxList() {
                   ? tx("読み込みに失敗しました", "Failed to load")
                   : loadError}
             </p>
-          ) : loading ? (
-            <InboxListSkeleton />
           ) : (
             <>
-              {!scopedProjectId ? (
-                <FollowingChatEntry
-                  recentFollowing={followingForEntry}
-                  onOpen={() => setShowFollowingPicker(true)}
-                />
-              ) : null}
-              {!scopedProjectId ? (
-                <button
-                  type="button"
-                  onClick={() => setShowGroupCreate(true)}
-                  className="flex w-full items-center px-4 py-3 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100"
-                >
-                  <span className="mr-3 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700">
-                    <Users className="h-6 w-6" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-zinc-900">
-                      {tx("グループを作成", "Create a group")}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-zinc-500">
-                      {tx("フォロー中の人を選んでグループチャット", "Group chat with people you follow")}
-                    </span>
-                  </span>
-                  <ChevronRight className="ml-2 h-5 w-5 shrink-0 text-zinc-300" aria-hidden />
-                </button>
-              ) : null}
               {filtered.length === 0 ? (
                 <p className="px-4 py-8 text-center text-sm text-zinc-500">{emptyHint}</p>
               ) : (
@@ -461,8 +420,11 @@ export function InboxList() {
       {showFollowingPicker && userId ? (
         <FollowingChatPicker
           currentUserId={userId}
-          excludePeerIds={inboxListedPeerIds}
           onClose={() => setShowFollowingPicker(false)}
+          onCreateGroup={() => {
+            setShowFollowingPicker(false);
+            setShowGroupCreate(true);
+          }}
           onOpened={() => {
             setShowFollowingPicker(false);
             void load({ syncPeers: false });
@@ -492,7 +454,14 @@ function ConversationRow({
   projectId?: string | null;
 }) {
   const { locale, tx } = useI18n();
-  const isUnread = conversation.unreadCount > 0;
+  const unread = conversation.unreadCount;
+  const isUnread = unread > 0;
+  const shownCount = unread > 99 ? "99+" : String(unread);
+  // 1件なら中身を見せ、たまっているときは件数を見せる
+  const preview =
+    unread > 1
+      ? tx(`新しいメッセージ${shownCount}件`, `${shownCount} new messages`)
+      : lastMessagePreview(conversation, locale);
   const title =
     conversation.type === "direct"
       ? (conversation.otherUser?.displayName ?? tx("ユーザー", "User"))
@@ -501,72 +470,42 @@ function ConversationRow({
   return (
     <Link
       href={conversationHref(conversation.id, projectId)}
-      className="flex w-full items-center px-4 py-3 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100"
+      className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100"
     >
-      <div className="relative mr-3 shrink-0">
-        {conversation.type === "direct" && conversation.otherUser ? (
-          <MemberAvatarBubble
-            userId={conversation.otherUser.id}
-            name={conversation.otherUser.displayName}
-            avatarUrl={conversation.otherUser.avatarUrl}
-            size="md"
-          />
-        ) : conversation.type === "project" ? (
-          conversation.thumbnailUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- remote project thumbs; matches workspace img usage
-            <img
-              src={conversation.thumbnailUrl}
-              alt=""
-              className="h-14 w-14 rounded-full bg-zinc-100 object-cover"
-            />
-          ) : (
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
-              {conversation.iconEmoji && conversation.iconEmoji !== "📁" ? (
-                <span className="text-2xl">{conversation.iconEmoji}</span>
-              ) : (
-                <FolderKanban className="h-6 w-6" aria-hidden />
-              )}
-            </div>
-          )
-        ) : (
-          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-sky-50 text-sky-700">
-            {conversation.iconEmoji && conversation.iconEmoji !== "💬" ? (
-              <span className="text-2xl">{conversation.iconEmoji}</span>
-            ) : (
-              <Users className="h-6 w-6" aria-hidden />
-            )}
-          </div>
-        )}
-        {isUnread ? (
-          <span
-            className="absolute -right-1 -top-1 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full border-2 border-white bg-red-500 px-1 text-[11px] font-bold leading-none text-white"
-            aria-label={tx(`未読 ${conversation.unreadCount}件`, `${conversation.unreadCount} unread`)}
-          >
-            {conversation.unreadCount > 99 ? "99+" : conversation.unreadCount}
-          </span>
-        ) : null}
-      </div>
+      <ConversationAvatar
+        type={conversation.type}
+        user={conversation.otherUser}
+        thumbnailUrl={conversation.thumbnailUrl}
+        iconEmoji={conversation.iconEmoji}
+      />
 
       <div className="min-w-0 flex-1">
-        <div className="mb-0.5 flex items-center justify-between gap-2">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-base font-semibold tracking-tight text-zinc-900">
-              {title}
-            </span>
-            {conversation.type === "project" ? (
-              <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                {tx("プロジェクト", "Project")}
-              </span>
-            ) : null}
+        <div className="flex items-baseline gap-2">
+          <span
+            className={`min-w-0 truncate text-base text-zinc-900 ${isUnread ? "font-bold" : "font-medium"}`}
+          >
+            {title}
           </span>
-          <span className="ml-2 shrink-0 text-xs text-zinc-400">
-            {safeTimeAgo(conversation.lastMessageAt, locale)}
+          {conversation.type !== "direct" && conversation.memberCount ? (
+            <span className="shrink-0 text-sm text-zinc-400">{conversation.memberCount}</span>
+          ) : null}
+          <span className="ml-auto shrink-0 text-xs tabular-nums text-zinc-400">
+            {conversation.lastMessage ? formatInboxTime(conversation.lastMessageAt, locale) : ""}
           </span>
         </div>
-        <div className="flex items-center justify-between">
-          <span className={`truncate text-xs ${isUnread ? "font-medium text-zinc-900" : "text-zinc-500"}`}>
-            {lastMessagePreview(conversation, locale)}
+        <div className="mt-0.5 flex h-5 items-center gap-3">
+          <span
+            className={`min-w-0 flex-1 truncate text-sm ${isUnread ? "font-bold text-zinc-900" : "text-zinc-500"}`}
+          >
+            {preview}
           </span>
+          {isUnread ? (
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-500"
+              role="img"
+              aria-label={tx(`未読 ${conversation.unreadCount}件`, `${conversation.unreadCount} unread`)}
+            />
+          ) : null}
         </div>
       </div>
     </Link>

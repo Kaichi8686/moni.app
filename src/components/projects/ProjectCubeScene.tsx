@@ -7,6 +7,17 @@ import { useDrag } from "@use-gesture/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import * as THREE from "three";
 import { OfficeBuilding3D } from "@/components/project-office/OfficeBuilding3D";
+import { NYC_BUILDING_HEIGHT } from "@/components/project-office/NycBuildings3D";
+import {
+  CAM_FOV,
+  Clouds,
+  GROUND_Y,
+  RENDER_RANGE,
+  Taxi,
+  Town,
+  WALKER_LOOKS,
+  Walker,
+} from "@/components/project-office/StreetTown";
 import { projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
 import { projectHashIndex } from "@/lib/projects/projectCardVisual";
@@ -19,8 +30,6 @@ import { EXPANSION_STAGES } from "@/lib/project-office/constants";
 import { loadLocalOffice, loadProjectOffice } from "@/lib/project-office/store";
 import { supabase } from "@/lib/supabase";
 
-/** 建物の底と地面の高さ */
-const GROUND_Y = -0.66;
 /** 通りに並ぶ区画の最小の間隔（建物の横幅は約2.5まで） */
 const MIN_LOT_SPACING = 3.1;
 /** 選んだ建物の左右に見せる幅（この外側に、となりの建物が少しだけのぞく） */
@@ -29,13 +38,6 @@ const VIEW_HALF_WIDTH = 2.2;
 const NEIGHBOR_PEEK = 0.5;
 /** 建物の横幅の半分（目安） */
 const BUILDING_HALF = 1.2;
-/** 通り（建物の前）の位置 */
-const SIDEWALK_Z = 1.2;
-const ROAD_Z0 = 1.5;
-const ROAD_Z1 = 2.9;
-/** 選んでいる建物の前後いくつ分を描くか */
-const RENDER_RANGE = 3;
-const CAM_FOV = 34;
 
 type Props = {
   projects: ProjectRow[];
@@ -143,26 +145,33 @@ function StreetBuilding({
           onClick={handleClick}
         />
       </group>
-      {/* 玄関から歩道までの飛び石 */}
-      {[0.98, 1.1].map((z, i) => (
-        <mesh key={z} position={[i ? 0.08 : -0.06, 0.012, z]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <circleGeometry args={[0.1, 14]} />
-          <meshStandardMaterial color="#d8cfc0" roughness={1} />
-        </mesh>
-      ))}
     </group>
   );
 }
 
-/** 選んだ区画の正面へカメラをすべらせる。縦長の画面では少し引いて両どなりも見せる */
-function CameraRig({ targetX, dist }: { targetX: number; dist: number }) {
-  useFrame(({ camera }, dt) => {
+/**
+ * 選んだ区画の正面へカメラをすべらせる。縦長の画面では少し引いて両どなりも見せる。
+ * 高いビルのときは、てっぺんまで入るように引いて見上げる。
+ */
+function CameraRig({ targetX, dist, height }: { targetX: number; dist: number; height: number }) {
+  useFrame(({ camera, scene }, dt) => {
     const step = Math.min(dt, 0.1);
+    const tanV = Math.tan(THREE.MathUtils.degToRad(CAM_FOV / 2));
+    const fitDist = (height + 1.6) / (2 * tanV);
+    const d = Math.max(dist, fitDist);
+    // 少し見下ろして、建物の前の歩道と道路も画面に入れる
+    const lift = 0.7 + d * 0.14;
+    const lookY = GROUND_Y + Math.max(0.75, height * 0.44);
     const pos = camera.position;
     pos.x = THREE.MathUtils.damp(pos.x, targetX, 5, step);
-    pos.y = THREE.MathUtils.damp(pos.y, 1.5 + dist * 0.17, 5, step);
-    pos.z = THREE.MathUtils.damp(pos.z, dist, 5, step);
-    camera.lookAt(pos.x, 0.45, 0.6);
+    pos.y = THREE.MathUtils.damp(pos.y, lookY + lift, 4, step);
+    pos.z = THREE.MathUtils.damp(pos.z, d, 4, step);
+    camera.lookAt(pos.x, pos.y - lift, 0.9);
+    // 奥のビル群はかすませて、手前のプロジェクトのビルを目立たせる
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.near = pos.z + 1.5;
+      scene.fog.far = pos.z + 17;
+    }
   });
   return null;
 }
@@ -174,222 +183,6 @@ function FollowCamera({ children }: { children: ReactNode }) {
     if (ref.current) ref.current.position.x = camera.position.x;
   });
   return <group ref={ref}>{children}</group>;
-}
-
-function useTileTexture(draw: (ctx: CanvasRenderingContext2D, size: number) => void, repeat: [number, number]) {
-  const [rx, ry] = repeat;
-  return useMemo(() => {
-    const size = 128;
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = size;
-    const ctx = canvas.getContext("2d")!;
-    draw(ctx, size);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(rx, ry);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- draw is a stable module-level painter
-  }, [rx, ry]);
-}
-
-function paintGrass(ctx: CanvasRenderingContext2D, size: number) {
-  ctx.fillStyle = "#8ccb62";
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#81c157";
-  for (const [x, y] of [
-    [8, 10],
-    [72, 10],
-    [40, 74],
-    [104, 74],
-  ]) {
-    ctx.beginPath();
-    ctx.moveTo(x!, y! + 34);
-    ctx.lineTo(x! + 18, y!);
-    ctx.lineTo(x! + 36, y! + 34);
-    ctx.fill();
-  }
-}
-
-/** れんがの道 */
-function paintBricks(ctx: CanvasRenderingContext2D, size: number) {
-  ctx.fillStyle = "#c9b394";
-  ctx.fillRect(0, 0, size, size);
-  const tones = ["#e2cfae", "#dcc6a2", "#e8d7b8", "#d6c09b"];
-  const bh = size / 4;
-  const bw = size / 2;
-  for (let r = 0; r < 4; r += 1) {
-    const off = r % 2 ? bw / 2 : 0;
-    for (let c = -1; c < 3; c += 1) {
-      ctx.fillStyle = tones[(r + c + 4) % 4]!;
-      ctx.beginPath();
-      ctx.roundRect(c * bw + off + 3, r * bh + 3, bw - 6, bh - 6, 6);
-      ctx.fill();
-    }
-  }
-}
-
-function Puff({ p, r, c }: { p: [number, number, number]; r: number; c: string }) {
-  return (
-    <mesh position={p}>
-      <sphereGeometry args={[r, 16, 12]} />
-      <meshStandardMaterial color={c} roughness={1} />
-    </mesh>
-  );
-}
-
-function RoundTree({ x, z, s = 1 }: { x: number; z: number; s?: number }) {
-  return (
-    <group position={[x, GROUND_Y, z]} scale={s}>
-      <mesh position={[0, 0.3, 0]}>
-        <cylinderGeometry args={[0.09, 0.13, 0.6, 10]} />
-        <meshStandardMaterial color="#9a6a3c" />
-      </mesh>
-      <Puff p={[0, 0.88, 0]} r={0.45} c="#5fa84a" />
-      <Puff p={[-0.28, 0.7, 0.12]} r={0.3} c="#6cb553" />
-      <Puff p={[0.28, 0.74, 0.1]} r={0.31} c="#56a044" />
-    </group>
-  );
-}
-
-function StreetLamp({ x }: { x: number }) {
-  return (
-    <group position={[x, GROUND_Y, SIDEWALK_Z + 0.05]}>
-      <mesh position={[0, 0.06, 0]}>
-        <cylinderGeometry args={[0.09, 0.11, 0.12, 12]} />
-        <meshStandardMaterial color="#3f5560" />
-      </mesh>
-      <mesh position={[0, 0.62, 0]}>
-        <cylinderGeometry args={[0.03, 0.04, 1.1, 10]} />
-        <meshStandardMaterial color="#3f5560" />
-      </mesh>
-      <mesh position={[0, 1.24, 0]}>
-        <sphereGeometry args={[0.13, 16, 14]} />
-        <meshStandardMaterial color="#fff2c4" emissive="#ffd86b" emissiveIntensity={0.55} />
-      </mesh>
-      <mesh position={[0, 1.38, 0]}>
-        <coneGeometry args={[0.15, 0.12, 12]} />
-        <meshStandardMaterial color="#3f5560" />
-      </mesh>
-    </group>
-  );
-}
-
-/** 区画のすき間を埋める生け垣と花 */
-function Hedge({ x }: { x: number }) {
-  return (
-    <group position={[x, GROUND_Y, 0.55]}>
-      {[-0.12, 0.12].map((dx, i) => (
-        <mesh key={dx} position={[dx, 0.14, i * -0.25]}>
-          <sphereGeometry args={[0.18, 14, 12]} />
-          <meshStandardMaterial color={i ? "#6cb553" : "#5fa84a"} roughness={1} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.3, 0.02]}>
-        <sphereGeometry args={[0.05, 10, 10]} />
-        <meshStandardMaterial color="#ef7d9a" />
-      </mesh>
-    </group>
-  );
-}
-
-/** 通り：芝・歩道・れんがの道・向かいの歩道、奥の丘と木 */
-/** 芝（1.3）とれんが（0.9）の模様がどちらも切れ目なくつながる長さ */
-const TILE_PERIOD = 11.7;
-const GROUND_LEN = TILE_PERIOD * 6;
-
-function Town({ centerIndex, spacing }: { centerIndex: number; spacing: number }) {
-  // 通りはループするので、地面は今いる場所のまわりだけに敷き、模様の周期ごとに付け替える
-  const mid = Math.round((centerIndex * spacing) / TILE_PERIOD) * TILE_PERIOD;
-  const len = GROUND_LEN;
-  const grass = useTileTexture(paintGrass, [len / 1.3, 30 / 1.3]);
-  const bricks = useTileTexture(paintBricks, [len / 0.9, (ROAD_Z1 - ROAD_Z0) / 0.9]);
-
-  const slots: number[] = [];
-  for (let i = centerIndex - RENDER_RANGE - 1; i <= centerIndex + RENDER_RANGE + 1; i += 1) slots.push(i);
-
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[mid, GROUND_Y - 0.01, -6]} receiveShadow>
-        <planeGeometry args={[len, 30]} />
-        <meshStandardMaterial map={grass} roughness={1} />
-      </mesh>
-      {/* 歩道 */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[mid, GROUND_Y + 0.005, (SIDEWALK_Z + ROAD_Z0) / 2 - 0.15]} receiveShadow>
-        <planeGeometry args={[len, ROAD_Z0 - SIDEWALK_Z + 0.3]} />
-        <meshStandardMaterial color="#e9e1d2" roughness={1} />
-      </mesh>
-      {/* れんがの通り */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[mid, GROUND_Y + 0.008, (ROAD_Z0 + ROAD_Z1) / 2]} receiveShadow>
-        <planeGeometry args={[len, ROAD_Z1 - ROAD_Z0]} />
-        <meshStandardMaterial map={bricks} roughness={1} />
-      </mesh>
-      {[ROAD_Z0, ROAD_Z1].map((z) => (
-        <mesh key={z} position={[mid, GROUND_Y + 0.03, z]}>
-          <boxGeometry args={[len, 0.06, 0.08]} />
-          <meshStandardMaterial color="#cfc6b6" />
-        </mesh>
-      ))}
-      {/* 向かいの歩道と植え込み */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[mid, GROUND_Y + 0.005, ROAD_Z1 + 0.25]}>
-        <planeGeometry args={[len, 0.45]} />
-        <meshStandardMaterial color="#e9e1d2" roughness={1} />
-      </mesh>
-
-      {slots.map((i) => {
-        const x = i * spacing;
-        return (
-          <group key={i}>
-            <StreetLamp x={x + spacing / 2} />
-            {/* 区画の間が広いときは木を足して、すき間を埋める */}
-            {spacing > 3.7 ? (
-              <>
-                <RoundTree x={x + spacing / 2 - 0.55} z={0.15} s={0.85} />
-                <RoundTree x={x + spacing / 2 + 0.6} z={-0.35} s={1.0} />
-              </>
-            ) : null}
-            <Hedge x={x + spacing / 2} />
-            {/* 建物の裏の木 */}
-            <RoundTree x={x + spacing / 2} z={-1.35} s={1.1} />
-            <RoundTree x={x - 0.6} z={-2.6} s={0.9} />
-            <RoundTree x={x + 0.9} z={-3.1} s={1.2} />
-          </group>
-        );
-      })}
-
-      {/* 遠くの丘 */}
-      {slots
-        .filter((i) => ((i % 2) + 2) % 2 === 0)
-        .map((i) => (
-          <mesh key={`h${i}`} position={[i * spacing + 1, GROUND_Y - 0.6, -7.5]} scale={[1, 0.55, 0.6]}>
-            <sphereGeometry args={[3.4, 24, 16]} />
-            <meshStandardMaterial color={((i % 4) + 4) % 4 === 0 ? "#7fbf55" : "#8fca63"} roughness={1} />
-          </mesh>
-        ))}
-    </group>
-  );
-}
-
-function Clouds() {
-  const ref = useRef<THREE.Group>(null);
-  useFrame(({ clock, camera }) => {
-    if (ref.current) ref.current.position.x = camera.position.x * 0.7 + Math.sin(clock.elapsedTime * 0.05) * 0.6;
-  });
-  return (
-    <group ref={ref}>
-      {[
-        [-3.4, 2.6, -8],
-        [2.8, 3.1, -9],
-        [7, 2.4, -8.5],
-      ].map(([x, y, z]) => (
-        <group key={x} position={[x!, y!, z!]} scale={[1.3, 0.75, 0.75]}>
-          <Puff p={[0, 0, 0]} r={0.42} c="#ffffff" />
-          <Puff p={[-0.45, -0.1, 0]} r={0.3} c="#ffffff" />
-          <Puff p={[0.47, -0.08, 0]} r={0.32} c="#ffffff" />
-        </group>
-      ))}
-    </group>
-  );
 }
 
 /** 負の数でも 0〜n-1 に収める余り */
@@ -413,6 +206,10 @@ function SceneBuildings({
 }) {
   const size = useThree((st) => st.size);
   const { dist, spacing } = streetLayout(size.width, size.height);
+  const activeItem = items.length > 0 ? items[wrapIndex(activeIndex, items.length)] : undefined;
+  const activeLevel =
+    activeItem?.kind === "project" ? Math.min(4, expansionByProject[activeItem.project.id] ?? 0) : 0;
+  const activeHeight = activeItem?.kind === "create" ? 1.4 : NYC_BUILDING_HEIGHT[activeLevel] ?? 2;
   const visible = useMemo(() => {
     const out: { item: CubeItem; index: number }[] = [];
     if (items.length === 0) return out;
@@ -424,16 +221,20 @@ function SceneBuildings({
 
   return (
     <>
-      {/* どうぶつの森風のやわらかい昼光 */}
-      <fog attach="fog" args={["#d6efff", 14, 30]} />
+      {/* 午後の街のやわらかい光 */}
+      <fog attach="fog" args={["#d9ebf7", 14, 34]} />
       <ambientLight intensity={0.85} />
-      <hemisphereLight args={["#fff6dc", "#8fbf6a", 0.55]} />
+      <hemisphereLight args={["#fff6dc", "#b8b0a2", 0.55]} />
       <directionalLight position={[5, 8, 6]} intensity={1.15} color="#fff1d6" />
       <directionalLight position={[-4, 3, -2]} intensity={0.35} color="#a8d4ff" />
 
-      <CameraRig targetX={activeIndex * spacing} dist={dist} />
+      <CameraRig targetX={activeIndex * spacing} dist={dist} height={activeHeight} />
       <Clouds />
       <Town centerIndex={activeIndex} spacing={spacing} />
+      {WALKER_LOOKS.map((look, i) => (
+        <Walker key={i} look={look} seed={i} />
+      ))}
+      <Taxi />
 
       {visible.map(({ item, index }) => {
         const level = item.kind === "project" ? (expansionByProject[item.project.id] ?? 0) : 0;
@@ -459,7 +260,7 @@ function SceneBuildings({
           blur={2.2}
           far={4}
           resolution={512}
-          color="#3f5a2e"
+          color="#4a4440"
         />
       </FollowCamera>
     </>
@@ -595,7 +396,7 @@ export function ProjectCubeCarousel({
     if (!loading) return null;
     return (
       <div className="relative h-full min-h-0 w-full flex-1" aria-busy>
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-sky-200 via-sky-100 to-stone-100">
           <div className="h-[min(36vmin,300px)] w-[min(36vmin,300px)] animate-pulse rounded-[2rem] bg-white/40" />
           <p className="mt-4 text-xs text-zinc-500">オフィスを準備中…</p>
         </div>
@@ -606,7 +407,7 @@ export function ProjectCubeCarousel({
   return (
     <div className="relative h-full min-h-0 w-full flex-1 overflow-hidden">
       <div
-        className="absolute inset-0 touch-none overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-lime-100"
+        className="absolute inset-0 touch-none overflow-hidden bg-gradient-to-b from-sky-200 via-sky-100 to-stone-100"
         {...bind()}
         style={{ touchAction: "none" }}
       >
@@ -640,7 +441,7 @@ export function ProjectCubeCarousel({
           </button>
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-lime-50 via-white/90 to-transparent px-4 pb-3 pt-16 text-center">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-stone-50 via-white/90 to-transparent px-4 pb-3 pt-16 text-center">
           <p className="text-2xl font-bold tracking-tight text-zinc-900 drop-shadow-sm sm:text-3xl">
             {meta ? meta.name : "新規プロジェクト"}
           </p>

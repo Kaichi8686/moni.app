@@ -17,6 +17,7 @@ import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { ageFromBirthday } from "@/lib/profile/birthday";
 import { toggleFollowRelation } from "@/lib/profile/followActions";
 import { fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
+import { profilesOverlapOrFilter } from "@/lib/discover/serverMatch";
 import {
   hasAnySimilarityTags,
   rankBySimilarity,
@@ -303,13 +304,14 @@ export function ExploreSearchApp() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 10_000);
     try {
-      const loadCandidates = async (): Promise<{ rows: Array<Record<string, unknown>> } | { error: string }> => {
+      const loadCandidates = async (
+        orFilter?: string | null,
+      ): Promise<{ rows: Array<Record<string, unknown>> } | { error: string }> => {
         let lastError = "";
         for (const sel of RECOMMEND_SELECTS) {
-          const { data, error } = await client
-            .from("profiles")
-            .select(sel)
-            .neq("id", myId)
+          let q = client.from("profiles").select(sel).neq("id", myId);
+          if (orFilter) q = q.or(orFilter);
+          const { data, error } = await q
             .order("created_at", { ascending: false })
             .limit(RECOMMEND_POOL_SIZE)
             .abortSignal(controller.signal);
@@ -329,9 +331,12 @@ export function ExploreSearchApp() {
         return new Set(((data ?? []) as Array<{ following_id: string }>).map((r) => r.following_id));
       };
 
-      const [myTags, candidates, following] = await Promise.all([
-        fetchMySimilarityTags(client, myId, controller.signal),
+      const myTags = await fetchMySimilarityTags(client, myId, controller.signal);
+      const overlapFilter = profilesOverlapOrFilter(myTags);
+      const [candidates, overlapping, following] = await Promise.all([
         loadCandidates(),
+        // 興味分野・社会課題が重なる人は、登録が古くても全員の中から拾う
+        overlapFilter ? loadCandidates(overlapFilter) : Promise.resolve({ rows: [] }),
         loadFollowingIds(),
       ]);
 
@@ -344,7 +349,15 @@ export function ExploreSearchApp() {
       }
 
       // すでにフォロー中の人はおすすめから外す
-      const pool = candidates.rows.map(rowToMatchMember).filter((m) => !m.id || !following.has(m.id));
+      const overlapRows = "rows" in overlapping ? overlapping.rows : [];
+      const seen = new Set<string>();
+      const pool = [...candidates.rows, ...overlapRows]
+        .map(rowToMatchMember)
+        .filter((m) => {
+          if (m.id && (following.has(m.id) || seen.has(m.id))) return false;
+          if (m.id) seen.add(m.id);
+          return true;
+        });
       const ranked = hasAnySimilarityTags(myTags)
         ? rankBySimilarity(myTags, pool, similarityTagsOf).map(({ item, result }) => ({
             ...item,

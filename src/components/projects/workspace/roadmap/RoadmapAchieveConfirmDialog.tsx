@@ -105,7 +105,7 @@ export function RoadmapAchieveConfirmDialog({
         <div className="space-y-3 px-4 py-4">
           <div className="rounded-xl border border-orange-100 bg-orange-50/70 px-3 py-2.5">
             <p className="text-[11px] font-bold text-orange-900">
-              {tx("この到達状態の目印", "How you’ll know it’s done")}
+              {tx("できたの目印", "How you’ll know it’s done")}
             </p>
             {goalText ? (
               <p className="mt-1 whitespace-pre-wrap text-sm font-semibold leading-relaxed text-zinc-900">
@@ -124,14 +124,14 @@ export function RoadmapAchieveConfirmDialog({
               role="status"
             >
               {tx(
-                `この中間地点の課題がまだ ${unfinishedIssueCount} 件終わっていません。それでも達成してよいですか？`,
+                `ミッションがまだ ${unfinishedIssueCount} 件終わっていません。それでも達成してよいですか？`,
                 `${unfinishedIssueCount} issue${unfinishedIssueCount === 1 ? "" : "s"} on this waypoint are still unfinished. Mark as achieved anyway?`,
               )}
             </p>
           ) : (
             <p className="text-sm leading-relaxed text-zinc-600">
               {tx(
-                "達成するとこの中間地点が進みます。内容を確認してから進めてください。",
+                "達成するとロードマップが進みます。内容を確認してから進めてください。",
                 "Confirming will advance this waypoint. Double-check before continuing.",
               )}
             </p>

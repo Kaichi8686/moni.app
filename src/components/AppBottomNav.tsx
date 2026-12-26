@@ -37,7 +37,7 @@ import {
   mailInboxHref,
   writeMailProjectScope,
 } from "@/lib/messages/mailScope";
-import { fetchInboxUnreadCount } from "@/lib/messages/unreadCount";
+import { fetchInboxUnreadCount, INBOX_READ_EVENT } from "@/lib/messages/unreadCount";
 import { supabase } from "@/lib/supabase";
 import { LAST_PROJECT_CHANGE_EVENT, readLastProject } from "@/lib/workspace/lastProject";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -373,7 +373,7 @@ function NavLink({
       <span className="app-bottom-nav-item-icon" aria-hidden>
         {item.icon}
         {badgeCount > 0 ? (
-          <span className="app-bottom-nav-badge">{badgeCount > 99 ? "99+" : badgeCount}</span>
+          <span className="app-bottom-nav-dot" />
         ) : null}
       </span>
     </Link>
@@ -623,7 +623,10 @@ function AppBottomNavInner({ className }: { className?: string }) {
     });
   }, [pathname]);
 
+  const unreadRequestRef = useRef(0);
   const refreshMailUnread = useCallback(async () => {
+    // 先に始めた古い集計が後から返っても、読んだあとの結果を上書きしない
+    const request = ++unreadRequestRef.current;
     if (!supabase) {
       setMailUnread(0);
       return;
@@ -636,9 +639,9 @@ function AppBottomNavInner({ className }: { className?: string }) {
         return;
       }
       const count = await fetchInboxUnreadCount(supabase, uid);
-      setMailUnread(count);
+      if (request === unreadRequestRef.current) setMailUnread(count);
     } catch {
-      setMailUnread(0);
+      if (request === unreadRequestRef.current) setMailUnread(0);
     }
   }, []);
 
@@ -671,6 +674,8 @@ function AppBottomNavInner({ className }: { className?: string }) {
       if (document.visibilityState === "visible") void refreshMailUnread();
     };
     document.addEventListener("visibilitychange", onVisible);
+    const onRead = () => void refreshMailUnread();
+    window.addEventListener(INBOX_READ_EVENT, onRead);
     const poll = window.setInterval(() => {
       if (document.visibilityState === "visible") void refreshMailUnread();
     }, 45000);
@@ -679,6 +684,7 @@ function AppBottomNavInner({ className }: { className?: string }) {
       sub.subscription.unsubscribe();
       void client.removeChannel(channel);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(INBOX_READ_EVENT, onRead);
       window.clearInterval(poll);
     };
   }, [refreshMailUnread]);
@@ -686,9 +692,9 @@ function AppBottomNavInner({ className }: { className?: string }) {
   const projectLabel = t(PROJECT_ITEM.labelKey);
   const profileLabel = t(PROFILE_ITEM.labelKey);
   const expandLabel =
-    locale === "ja" ? "メッセージ・課題・AIを表示" : "Show messages, issues, and AI";
+    locale === "ja" ? "メッセージ・ミッション・AIを表示" : "Show messages, missions, and AI";
   const collapseLabel =
-    locale === "ja" ? "メッセージ・課題・AIを隠す" : "Hide messages, issues, and AI";
+    locale === "ja" ? "メッセージ・ミッション・AIを隠す" : "Hide messages, missions, and AI";
 
   const keyboardOpen = useVirtualKeyboardOpen();
   const [aiChatImmersive, setAiChatImmersive] = useState(false);

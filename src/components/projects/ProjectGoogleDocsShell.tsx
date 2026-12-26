@@ -12,6 +12,7 @@ import {
   FileText,
   ImagePlus,
   Italic,
+  LayoutTemplate,
   Link2,
   List,
   ListOrdered,
@@ -35,18 +36,53 @@ import {
   type ReactNode,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import { DocumentFormatPicker } from "@/components/projects/DocumentFormatPicker";
 import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
 import { a4MinHeightForWidth } from "@/lib/projects/documents";
+import {
+  applyDocumentMarkdownShortcut,
+  firstWritableBlock,
+  placeCaretForContinuedWriting,
+} from "@/lib/projects/documentEditor";
+import {
+  documentHasWriting,
+  documentHtmlFromStored,
+  isBlankDocumentContent,
+  isDefaultDocumentTitle,
+  parseDocumentLayout,
+  serializeDocumentTemplate,
+  DOCUMENT_TEMPLATES,
+  type DocumentTemplate,
+} from "@/lib/projects/documentTemplates";
 
 const PAGE_MAX_WIDTH = 680;
 const PAGE_MIN_HEIGHT = a4MinHeightForWidth(PAGE_MAX_WIDTH);
 const AUTOSAVE_MS = 800;
-/** 本文 11pt 相当（作業スペースのサイズバーと同じ px 単位） */
-const DEFAULT_DOC_FONT_SIZE_PX = 15;
+/** 本文の初期サイズ。スマホでも読みやすい 16px */
+const DEFAULT_DOC_FONT_SIZE_PX = 16;
 const MIN_DOC_FONT_SIZE_PX = 8;
 const MAX_DOC_FONT_SIZE_PX = 96;
 
-const TEXT_COLORS = ["#000000", "#434343", "#666666", "#d93025", "#e37400", "#188038", "#1a73e8", "#a142f4"] as const;
+const TEXT_COLORS = [
+  "#000000",
+  "#434343",
+  "#666666",
+  "#9aa0a6",
+  "#d93025",
+  "#e37400",
+  "#f9ab00",
+  "#188038",
+  "#007b83",
+  "#1a73e8",
+  "#174ea6",
+  "#a142f4",
+  "#d01884",
+  "#ffffff",
+] as const;
+
+const HIGHLIGHT_COLORS = ["#fff475", "#ccff90", "#a7ffeb", "#cbf0f8", "#aecbfa", "#d7aefb", "#fdcfe8", "#f28b82"] as const;
+
+const FONT_SIZE_PRESETS = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64] as const;
 
 function escapeHtml(s: string): string {
   return s
@@ -57,13 +93,14 @@ function escapeHtml(s: string): string {
 }
 
 export function initialHtmlFromStored(content: string): string {
-  const t = content.trim();
+  const source = documentHtmlFromStored(content);
+  const t = source.trim();
   if (!t) return "<p><br /></p>";
   if (t.startsWith("<")) {
     const sample = t.slice(0, 80).toLowerCase();
-    if (/<(p|div|h[1-6]|ul|ol|span|br|img)\b/.test(sample)) return content;
+    if (/<(p|div|h[1-6]|ul|ol|span|br|img|li)\b/.test(sample)) return source;
   }
-  const paragraphs = content.split(/\n\n+/);
+  const paragraphs = source.split(/\n\n+/);
   const body = paragraphs.map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br />")}</p>`).join("");
   return body || "<p><br /></p>";
 }
@@ -91,7 +128,7 @@ function sanitizeHtml(html: string): string {
       "a",
       "img",
     ],
-    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height"],
+    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot", "data-doc-hint"],
   });
 }
 
@@ -189,6 +226,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
 ) {
   const shellRef = useRef<HTMLElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const formatBarRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const documentsRef = useRef(documents);
   const flushDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -204,10 +242,11 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const discardOnLeaveRef = useRef(false);
   const savedRangeRef = useRef<Range | null>(null);
   const suppressEditUntilRef = useRef(0);
-  const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
   const editModeRef = useRef(false);
   const keyboardWasOpenRef = useRef(false);
   const pendingCaretAtEndRef = useRef(false);
+  /** フォーマット適用後は、最初の空欄へキャレットを置く */
+  const pendingCaretModeRef = useRef<"end" | "firstBlank">("end");
   const pinchRef = useRef<{
     startDist: number;
     startZoom: number;
@@ -219,10 +258,11 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const [saveHint, setSaveHint] = useState("保存済み");
   const [leaving, setLeaving] = useState(false);
-  /** 編集セッション（チェック・書式バー表示）。入力自体はダブルタップで開始 */
+  /** 編集セッション（チェック・書式バー表示）。編集中はタップですぐ書ける */
   const [editMode, setEditMode] = useState(() => Boolean(autoSave));
   /** エディタにフォーカスして文字入力中 */
   const [typingActive, setTypingActive] = useState(false);
+  const composingRef = useRef(false);
   editModeRef.current = editMode;
   const [zoomUnlocked, setZoomUnlocked] = useState(false);
   const [docZoom, setDocZoom] = useState(1);
@@ -234,21 +274,22 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [imageBusy, setImageBusy] = useState(false);
   const [imageErr, setImageErr] = useState("");
   const [colorOpen, setColorOpen] = useState(false);
+  const [highlightOpen, setHighlightOpen] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const [sizeDraft, setSizeDraft] = useState(String(DEFAULT_DOC_FONT_SIZE_PX));
   const [alignOpen, setAlignOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
+  const [activeHighlight, setActiveHighlight] = useState("");
   const [insertOpen, setInsertOpen] = useState(false);
+  const [docBlank, setDocBlank] = useState(() => {
+    const row = documents.find((d) => d.id === activeDocId);
+    const html = initialHtmlFromStored(row?.content ?? "");
+    return isBlankDocumentContent(html);
+  });
+  const [formatPickerOpen, setFormatPickerOpen] = useState(false);
   const [formatState, setFormatState] = useState({ bold: false, italic: false, underline: false });
   const [activeTextColor, setActiveTextColor] = useState<string>("#000000");
   const [activeFontSize, setActiveFontSize] = useState(DEFAULT_DOC_FONT_SIZE_PX);
-  /** マウス／トラックパッド環境（ソフトキーボードが出ない）。用紙モードでは書式バーを常時出す */
-  const [finePointer, setFinePointer] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const sync = () => setFinePointer(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
   const activeFontSizeRef = useRef(DEFAULT_DOC_FONT_SIZE_PX);
   activeFontSizeRef.current = activeFontSize;
   const fontSizeRepeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -345,6 +386,16 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       const px = Math.round(Number.parseFloat(getComputedStyle(el).fontSize));
       if (Number.isFinite(px) && px > 0) {
         setActiveFontSize(Math.min(MAX_DOC_FONT_SIZE_PX, Math.max(MIN_DOC_FONT_SIZE_PX, px)));
+      }
+      const bg = getComputedStyle(el).backgroundColor;
+      const bgMatch = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+      if (!bgMatch || (bgMatch[4] !== undefined && Number(bgMatch[4]) === 0)) {
+        setActiveHighlight("");
+      } else {
+        const hex = `#${[bgMatch[1], bgMatch[2], bgMatch[3]]
+          .map((n) => Number(n).toString(16).padStart(2, "0"))
+          .join("")}`;
+        setActiveHighlight(hex === "#ffffff" ? "" : hex);
       }
     } catch {
       /* noop */
@@ -608,6 +659,66 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     ],
   );
 
+  const applyHighlight = useCallback(
+    (color: string | null) => {
+      ensureEditorReadyForFormat();
+      const sel = window.getSelection();
+      const collapsed = !sel || sel.rangeCount === 0 || sel.getRangeAt(0).collapsed;
+      try {
+        document.execCommand("styleWithCSS", false, "true");
+        if (color) {
+          if (collapsed) {
+            wrapSelectionOrCaret(() => {
+              const span = document.createElement("span");
+              span.style.backgroundColor = color;
+              return span;
+            });
+          } else {
+            const ok =
+              document.execCommand("hiliteColor", false, color) || document.execCommand("backColor", false, color);
+            if (!ok) {
+              wrapSelectionOrCaret(() => {
+                const span = document.createElement("span");
+                span.style.backgroundColor = color;
+                return span;
+              });
+            }
+          }
+          setActiveHighlight(color);
+        } else if (sel && sel.rangeCount > 0) {
+          document.execCommand("hiliteColor", false, "transparent");
+          document.execCommand("backColor", false, "transparent");
+          const range = sel.getRangeAt(0);
+          const clear = (node: HTMLElement | null | undefined) => {
+            if (!node || node === editorRef.current) return;
+            if (!node.style.backgroundColor) return;
+            node.style.backgroundColor = "";
+            if (!node.getAttribute("style")?.trim()) node.removeAttribute("style");
+          };
+          const clearAncestors = (node: Node | null) => {
+            let current: Node | null = node;
+            while (current && current !== editorRef.current) {
+              if (current instanceof HTMLElement) clear(current);
+              current = current.parentNode;
+            }
+          };
+          clearAncestors(range.startContainer);
+          clearAncestors(range.endContainer);
+          editorRef.current?.querySelectorAll<HTMLElement>("[style]").forEach((node) => {
+            if (range.intersectsNode(node)) clear(node);
+          });
+          setActiveHighlight("");
+        }
+      } catch {
+        /* noop */
+      }
+      rememberSelection();
+      refreshHistoryState();
+      refreshFormatState();
+    },
+    [ensureEditorReadyForFormat, rememberSelection, refreshFormatState, refreshHistoryState, wrapSelectionOrCaret],
+  );
+
   const bumpFontSize = useCallback(
     (delta: number) => {
       const next = Math.min(
@@ -745,6 +856,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       setTypingActive(false);
       setZoomUnlocked(true);
       setColorOpen(false);
+      setHighlightOpen(false);
+      setSizeOpen(false);
       setAlignOpen(false);
       setStyleOpen(false);
       setInsertOpen(false);
@@ -778,15 +891,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     onBack();
   }, [leaving, onBack]);
 
-  const isDoubleTap = useCallback((x: number, y: number) => {
-    const now = Date.now();
-    const prev = lastTapRef.current;
-    const doubled =
-      !!prev && now - prev.t < 380 && Math.hypot(x - prev.x, y - prev.y) < 28;
-    lastTapRef.current = { t: now, x, y };
-    return doubled;
-  }, []);
-
   const placeCaretAtEnd = useCallback((el: HTMLElement) => {
     const sel = window.getSelection();
     if (!sel) return;
@@ -813,7 +917,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     savedRangeRef.current = range.cloneRange();
   }, []);
 
-  /** ダブルタップで編集セッション＋文字入力を開始（キャレットは末尾＝右端） */
+  /** 編集セッション＋文字入力を開始。空白なら最初の行、それ以外は末尾 */
   const beginTyping = useCallback(() => {
     if (!autoSave || activeDocId === null) return;
     if (Date.now() < suppressEditUntilRef.current) return;
@@ -821,14 +925,37 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       clearTimeout(blurTypingTimerRef.current);
       blurTypingTimerRef.current = null;
     }
-    lastTapRef.current = null;
     editModeRef.current = true;
     pendingCaretAtEndRef.current = true;
     setEditMode(true);
     setTypingActive(true);
+    setFormatPickerOpen(false);
     setDocZoom(1);
     setDocPan({ x: 0, y: 0 });
   }, [activeDocId, autoSave]);
+
+  const placeCaretAtFirstBlank = useCallback(
+    (el: HTMLElement) => {
+      const block = firstWritableBlock(el);
+      if (!block) {
+        placeCaretAtEnd(el);
+        return;
+      }
+      const sel = window.getSelection();
+      if (!sel) return;
+      const range = document.createRange();
+      const br = block.querySelector("br");
+      if (br) range.setStartBefore(br);
+      else {
+        range.selectNodeContents(block);
+        range.collapse(true);
+      }
+      sel.removeAllRanges();
+      sel.addRange(range);
+      savedRangeRef.current = range.cloneRange();
+    },
+    [placeCaretAtEnd],
+  );
 
   /** contentEditable 有効化後にフォーカスし、末尾（右端）へキャレットを置く */
   useLayoutEffect(() => {
@@ -837,10 +964,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     const el = editorRef.current;
     if (!el) return;
     el.focus({ preventScroll: true });
-    placeCaretAtEnd(el);
+    if (pendingCaretModeRef.current === "firstBlank") placeCaretAtFirstBlank(el);
+    else placeCaretAtEnd(el);
+    pendingCaretModeRef.current = "end";
     refreshHistoryState();
     refreshFormatState();
-  }, [typingActive, placeCaretAtEnd, refreshFormatState, refreshHistoryState]);
+  }, [typingActive, placeCaretAtEnd, placeCaretAtFirstBlank, refreshFormatState, refreshHistoryState]);
 
   const canBrowseZoom = zoomUnlocked && !editMode;
 
@@ -979,7 +1108,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     };
   }, [fullscreen]);
 
-  /** キーボードが閉じたら入力終了（書式バー消去・再度ダブルタップが必要） */
+  /** キーボードが閉じたら書式バーをしまう。次のタップですぐ書き続けられる */
   useEffect(() => {
     if (!fullscreen) return;
     if (keyboardOpen) {
@@ -990,9 +1119,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     keyboardWasOpenRef.current = false;
     setTypingActive(false);
     setColorOpen(false);
+    setHighlightOpen(false);
+    setSizeOpen(false);
     setAlignOpen(false);
     setStyleOpen(false);
-    editorRef.current?.blur();
   }, [fullscreen, keyboardOpen, typingActive]);
 
   /** iOS の選択ハンドル操作中も選択範囲を保持（書式ボタンで消えないように） */
@@ -1010,25 +1140,39 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     const el = editorRef.current;
     if (!el || activeDocId === null) return;
     const row = documentsRef.current.find((d) => d.id === activeDocId);
-    const html = initialHtmlFromStored(row?.content ?? "");
+    const stored = row?.content ?? "";
+    const html = initialHtmlFromStored(stored);
+    const convertedLayout = Boolean(parseDocumentLayout(stored));
     el.innerHTML = html;
     contentRef.current = sanitizeHtml(html);
-    dirtyRef.current = false;
+    dirtyRef.current = convertedLayout && Boolean(autoSave);
     editModeRef.current = Boolean(autoSave);
     setEditMode(Boolean(autoSave));
     setTypingActive(false);
+    setDocBlank(isBlankDocumentContent(stored || html));
+    setFormatPickerOpen(false);
+    pendingCaretModeRef.current = isBlankDocumentContent(stored || html) ? "firstBlank" : "end";
     setZoomUnlocked(false);
     setDocZoom(1);
     setDocPan({ x: 0, y: 0 });
-    lastTapRef.current = null;
     discardOnLeaveRef.current = false;
+    try {
+      document.execCommand("defaultParagraphSeparator", false, "p");
+    } catch {
+      /* noop */
+    }
     queueMicrotask(() => {
-      setSaveHint("保存済み");
+      setSaveHint(convertedLayout && autoSave ? "編集中…" : "保存済み");
       refreshHistoryState();
-      // 開いた直後はフォーカスしない。ダブルタップで入力開始
-      el.blur();
+      if (autoSave) {
+        pendingCaretAtEndRef.current = true;
+        setTypingActive(true);
+        if (convertedLayout) scheduleAutoSave();
+      } else {
+        el.blur();
+      }
     });
-  }, [activeDocId, autoSave, refreshHistoryState]);
+  }, [activeDocId, autoSave, refreshHistoryState, scheduleAutoSave]);
 
   useEffect(() => {
     const el = editorRef.current;
@@ -1040,16 +1184,62 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     if (visuallyEmpty) {
       el.innerHTML = initialHtmlFromStored(row.content);
       contentRef.current = sanitizeHtml(el.innerHTML);
+      setDocBlank(isBlankDocumentContent(contentRef.current));
     }
   }, [documents, activeDocId]);
 
   const onEditorInput = useCallback(() => {
+    if (composingRef.current) return;
     rememberSelection();
     scheduleFlush();
+    setDocBlank(isBlankDocumentContent(readEditorHtml()));
     setSaveHint("編集中…");
     refreshHistoryState();
     refreshFormatState();
-  }, [refreshFormatState, refreshHistoryState, rememberSelection, scheduleFlush]);
+  }, [readEditorHtml, refreshFormatState, refreshHistoryState, rememberSelection, scheduleFlush]);
+
+  const applyDocumentTemplate = useCallback(
+    (template: DocumentTemplate) => {
+      if (!autoSave || activeDocIdRef.current === null) return;
+      const current = readEditorHtml();
+      if (documentHasWriting(current)) {
+        const ok = window.confirm("いまの本文を、選んだテンプレートに置き換えますか？");
+        if (!ok) return;
+      }
+      const html = serializeDocumentTemplate(template);
+      if (editorRef.current) editorRef.current.innerHTML = html;
+      contentRef.current = html;
+      onDocContentChange(html);
+      setDocBlank(true);
+      setFormatPickerOpen(false);
+      setInsertOpen(false);
+      pendingCaretModeRef.current = "firstBlank";
+      beginTyping();
+      if (isDefaultDocumentTitle(titleRef.current)) {
+        titleRef.current = template.label;
+        onDocTitleChange(template.label);
+      }
+      dirtyRef.current = true;
+      setSaveHint("編集中…");
+      scheduleAutoSave();
+    },
+    [autoSave, beginTyping, onDocContentChange, onDocTitleChange, readEditorHtml, scheduleAutoSave],
+  );
+
+  const startBlankWriting = useCallback(() => {
+    const current = readEditorHtml();
+    if (documentHasWriting(current)) {
+      const ok = window.confirm("いまの内容を消して、白紙にしますか？");
+      if (!ok) return;
+    }
+    if (editorRef.current) editorRef.current.innerHTML = "<p><br /></p>";
+    contentRef.current = "<p><br /></p>";
+    onDocContentChange("<p><br /></p>");
+    setFormatPickerOpen(false);
+    setDocBlank(true);
+    pendingCaretModeRef.current = "end";
+    beginTyping();
+  }, [beginTyping, onDocContentChange, readEditorHtml]);
 
   const onTitleChange = useCallback(
     (value: string) => {
@@ -1087,27 +1277,16 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       blurTypingTimerRef.current = null;
       const el = editorRef.current;
       if (el && document.activeElement === el) return;
+      if (formatBarRef.current?.contains(document.activeElement)) return;
       // キーボード下降＝入力終了。書式バーも一緒に消す
       setTypingActive(false);
       setColorOpen(false);
+      setHighlightOpen(false);
+      setSizeOpen(false);
       setAlignOpen(false);
       setStyleOpen(false);
     }, 80);
   }, [flushToParent, refreshHistoryState, rememberSelection]);
-
-  const tryBeginTypingFromTap = useCallback(
-    (x: number, y: number) => {
-      // 編集セッション中かつ入力中のみスキップ。閲覧中の誤 focus 残留は無視
-      if (editModeRef.current && typingActive) return;
-      if (Date.now() < suppressEditUntilRef.current) return;
-      if (docZoom > 1.02) return;
-      // ピンチ中のみ拒否。単指の pointerdown 残余でダブルタップを落とさない
-      if (pointersRef.current.size >= 2 || pinchRef.current) return;
-      if (!isDoubleTap(x, y)) return;
-      beginTyping();
-    },
-    [beginTyping, docZoom, isDoubleTap, typingActive],
-  );
 
   useEffect(
     () => () => {
@@ -1165,6 +1344,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           const url = await onUploadImage(file);
           insertImageAtCursor(url);
         }
+        setDocBlank(false);
       } catch (e) {
         setImageErr(e instanceof Error ? e.message : "画像の追加に失敗しました。");
       } finally {
@@ -1183,24 +1363,24 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const showSidebar = !hideSidebar && sidebar && !fullscreen;
   const canEditDoc = activeDocId !== null && autoSave;
   const editing = canEditDoc && editMode;
-  const showTypingShield = editing && !typingActive;
-  /** フルスクリーンはキーボード実表示中のみ。デスクトップ埋め込みは入力中なら出す */
+  /** 編集中は、タッチ端末でも色と文字サイズをすぐ変えられるように書式バーを出す */
   const paper = fullscreen && appearance === "paper";
-  const showFormatBar = editing && typingActive && (!fullscreen || keyboardOpen || (paper && finePointer));
-  /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始（ダブルタップも従来どおり） */
-  const showEditFab = paper && canEditDoc && !typingActive;
+  const showFormatBar = editing;
+  const showBlankStarters =
+    canEditDoc && editing && docBlank && !/<h[12]\b/i.test(contentRef.current) && !formatPickerOpen;
+  /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始 */
+  const showEditFab = paper && canEditDoc && !editing;
   const statusText =
     activeDocId === null
       ? ""
       : editing
-        ? typingActive
-          ? saveHint
-          : "ダブルタップで入力"
+        ? saveHint
         : canEditDoc
           ? zoomUnlocked
-            ? "ピンチで拡大 · ダブルタップで編集"
-            : "ダブルタップで編集"
+            ? "ピンチで拡大 · タップで編集"
+            : "タップして編集"
           : saveHint;
+  const headerStatus = statusText;
 
   return (
     <section
@@ -1278,10 +1458,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               className={`flex min-w-0 items-center gap-1 truncate text-[#5f6368] ${paper ? "text-[12px]" : "text-[11px]"}`}
               aria-live="polite"
             >
-              {paper && statusText === saveHint && statusText ? (
+              {paper && headerStatus === saveHint && headerStatus ? (
                 <CloudCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
               ) : null}
-              <span className="truncate">{statusText}</span>
+              <span className="truncate">{headerStatus}</span>
             </p>
           </div>
 
@@ -1301,6 +1481,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     rememberSelection();
                     setInsertOpen((v) => !v);
                     setColorOpen(false);
+                    setHighlightOpen(false);
+                    setSizeOpen(false);
                     setAlignOpen(false);
                     setStyleOpen(false);
                   }}
@@ -1312,7 +1494,18 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 {insertOpen ? (
                   <>
                     <button type="button" className="fixed inset-0 z-40" aria-label="閉じる" onClick={() => setInsertOpen(false)} />
-                    <div className="absolute right-0 top-full z-50 mt-1 min-w-[160px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
+                    <div className="absolute right-0 top-full z-50 mt-1 min-w-[188px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] text-[#202124] hover:bg-[#f1f3f4]"
+                        onClick={() => {
+                          setInsertOpen(false);
+                          setFormatPickerOpen(true);
+                        }}
+                      >
+                        <LayoutTemplate className="h-4 w-4 text-[#5f6368]" />
+                        テンプレート
+                      </button>
                       <button
                         type="button"
                         className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] text-[#202124] hover:bg-[#f1f3f4] disabled:opacity-40"
@@ -1354,6 +1547,28 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           <p className="border-b border-[#e8f0fe] bg-[#e8f0fe] px-3 py-1.5 text-[12px] text-[#174ea6]">写真を追加中…</p>
         ) : null}
 
+        {showBlankStarters ? (
+          <div className="flex gap-2 overflow-x-auto border-b border-[#e8eaed] bg-white px-3 py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <button
+              type="button"
+              onClick={() => setFormatPickerOpen(true)}
+              className="shrink-0 rounded-full border border-[#dadce0] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#1a73e8] hover:bg-[#e8f0fe]"
+            >
+              テンプレート
+            </button>
+            {DOCUMENT_TEMPLATES.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                onClick={() => applyDocumentTemplate(template)}
+                className="shrink-0 rounded-full bg-[#f1f3f4] px-3 py-1.5 text-[13px] font-medium text-[#3c4043] hover:bg-[#e8eaed]"
+              >
+                {template.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         <div
           className={`relative z-0 min-h-0 flex-1 ${
             canBrowseZoom && docZoom > 1.01 ? "overflow-auto" : "overflow-y-auto overflow-x-hidden"
@@ -1390,12 +1605,13 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 role="textbox"
                 aria-multiline
                 aria-readonly={!editing}
-                tabIndex={editing && typingActive ? 0 : -1}
-                contentEditable={editing && typingActive}
+                tabIndex={editing ? 0 : -1}
+                contentEditable={editing}
                 suppressContentEditableWarning
-                autoCorrect="off"
+                autoCorrect="on"
                 autoCapitalize="off"
-                spellCheck={false}
+                spellCheck
+                lang="ja"
                 data-form-type="other"
                 data-lpignore="true"
                 data-1p-ignore="true"
@@ -1403,6 +1619,23 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 onInput={onEditorInput}
                 onFocus={onEditorFocus}
                 onBlur={onEditorBlur}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={() => {
+                  composingRef.current = false;
+                  onEditorInput();
+                }}
+                onKeyDown={(event) => {
+                  if (!editing || composingRef.current || event.nativeEvent.isComposing) return;
+                  if (event.key !== " " && event.key !== "Enter") return;
+                  const el = editorRef.current;
+                  if (!el) return;
+                  if (event.key === " " && applyDocumentMarkdownShortcut(el)) {
+                    event.preventDefault();
+                    onEditorInput();
+                  }
+                }}
                 onMouseUp={() => {
                   rememberSelection();
                   refreshHistoryState();
@@ -1419,60 +1652,44 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   refreshFormatState();
                 }}
                 onClick={(event) => {
-                  // 一部環境で contentEditable=false 時に onDoubleClick が欠けるため detail でも拾う
-                  if (showTypingShield) return;
-                  if (editMode && typingActive) return;
-                  if (event.detail < 2) return;
-                  beginTyping();
+                  if (!editing) {
+                    beginTyping();
+                    return;
+                  }
+                  const el = editorRef.current;
+                  if (!el) return;
+                  if (placeCaretForContinuedWriting(el, event.clientY)) {
+                    rememberSelection();
+                    onEditorInput();
+                  }
                 }}
-                onDoubleClick={() => {
-                  if (editMode && typingActive) return;
-                  beginTyping();
-                }}
-                onTouchEnd={(event) => {
-                  if (showTypingShield) return;
-                  if (editMode && typingActive) return;
-                  const touch = event.changedTouches[0];
-                  if (!touch) return;
-                  tryBeginTypingFromTap(touch.clientX, touch.clientY);
-                }}
-                className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"}`}
+                className={`gdocs-editor-body w-full flex-1 outline-none ${editing ? "" : "cursor-text"} ${
+                  docBlank && !/<h[12]\b/i.test(contentRef.current) ? "is-blank" : ""
+                }`}
                 style={{
                   minHeight: fullscreen ? "100%" : PAGE_MIN_HEIGHT,
                   // 用紙モードは下に余白（右下の編集ボタン・書式バーに本文が隠れないように）
                   padding: paper
                     ? "clamp(1.25rem, 4vw, 3rem) clamp(1.25rem, 6vw, 4.5rem) 7rem"
                     : fullscreen
-                      ? "1rem 1.25rem 1.5rem"
+                      ? "1.25rem 1.25rem 2rem"
                       : "clamp(1.5rem, 4vw, 3.5rem) clamp(1.25rem, 5vw, 4rem)",
                   boxSizing: "border-box",
-                  // iOS のダブルタップズームを抑えつつ、ダブルタップ入力と両立
                   touchAction: canBrowseZoom ? "none" : "manipulation",
                 }}
               />
-              {showTypingShield ? (
-                <div
-                  className="absolute inset-0 z-10 touch-pan-y"
-                  aria-hidden
-                  onClick={(event) => {
-                    if (event.detail < 2) return;
-                    event.preventDefault();
-                    beginTyping();
-                  }}
-                  onDoubleClick={(event) => {
-                    event.preventDefault();
-                    beginTyping();
-                  }}
-                  onTouchEnd={(event) => {
-                    const touch = event.changedTouches[0];
-                    if (!touch) return;
-                    tryBeginTypingFromTap(touch.clientX, touch.clientY);
-                  }}
-                />
-              ) : null}
             </div>
           )}
         </div>
+
+        {formatPickerOpen && canEditDoc ? (
+          <DocumentFormatPicker
+            variant="sheet"
+            onPick={applyDocumentTemplate}
+            onBlank={startBlankWriting}
+            onClose={() => setFormatPickerOpen(false)}
+          />
+        ) : null}
 
         {paper && canBrowseZoom && docZoom > 1.01 ? (
           <button
@@ -1498,13 +1715,14 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           </button>
         ) : null}
 
-        {/* キーボード表示中だけ文字設定バーを出す（閉じたら消える）。
+        {/* 編集中は色と文字サイズを変えられる書式バーを出す。
             色などは上方向 absolute だとドキュメント面の下に回るので、バー内の行で開く */}
         {showFormatBar ? (
           <div
+            ref={formatBarRef}
             className={`z-50 ${
               paper
-                ? "absolute bottom-2 left-2 right-2 overflow-hidden rounded-2xl border border-[#e3e6ea] bg-white shadow-[0_6px_24px_rgba(60,64,67,0.18)] sm:bottom-4 sm:left-1/2 sm:right-auto sm:w-fit sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2"
+                ? "absolute left-2 right-2 overflow-hidden rounded-2xl border border-[#e3e6ea] bg-white shadow-[0_6px_24px_rgba(60,64,67,0.18)] sm:left-1/2 sm:right-auto sm:w-fit sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2"
                 : "relative shrink-0 border-t border-[#dadce0] bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.08)]"
             } ${
               paper
@@ -1513,6 +1731,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 ? "pb-[max(0.25rem,env(safe-area-inset-bottom))]"
                 : "pb-1"
             }`}
+            style={paper ? { bottom: keyboardInset + 8 } : undefined}
             role="toolbar"
             aria-label="文字の書式"
             onPointerDown={(e) => {
@@ -1522,7 +1741,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             }}
           >
             {colorOpen ? (
-              <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[#e8eaed] px-2 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
                 {TEXT_COLORS.map((c) => (
                   <button
                     key={c}
@@ -1541,6 +1760,147 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     }}
                   />
                 ))}
+                <label className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[#dadce0]" title="好きな色">
+                  <span className="sr-only">好きな文字色</span>
+                  <input
+                    type="color"
+                    aria-label="好きな文字色"
+                    value={/^#[0-9a-fA-F]{6}$/.test(activeTextColor) ? activeTextColor : "#000000"}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    onChange={(event) => {
+                      applyTextFormat("foreColor", event.target.value);
+                      scheduleAutoSave();
+                    }}
+                  />
+                  <span
+                    className="pointer-events-none absolute inset-1 rounded-full"
+                    style={{
+                      background:
+                        "conic-gradient(#d93025, #f9ab00, #188038, #1a73e8, #a142f4, #d93025)",
+                    }}
+                    aria-hidden
+                  />
+                </label>
+              </div>
+            ) : null}
+            {highlightOpen ? (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
+                <button
+                  type="button"
+                  aria-label="蛍光ペンなし"
+                  className={`h-8 shrink-0 rounded-full border px-2 text-[12px] font-semibold text-[#3c4043] ${
+                    activeHighlight ? "border-[#dadce0]" : "border-[#1a73e8] ring-2 ring-[#1a73e8]/40"
+                  }`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    applyHighlight(null);
+                    setHighlightOpen(false);
+                    scheduleAutoSave();
+                  }}
+                >
+                  なし
+                </button>
+                {HIGHLIGHT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`蛍光ペン ${c}`}
+                    className={`h-8 w-8 shrink-0 rounded-full border ${
+                      activeHighlight.toLowerCase() === c ? "border-[#1a73e8] ring-2 ring-[#1a73e8]/40" : "border-[#dadce0]"
+                    }`}
+                    style={{ background: c }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      applyHighlight(c);
+                      setHighlightOpen(false);
+                      scheduleAutoSave();
+                    }}
+                  />
+                ))}
+                <label className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[#dadce0]" title="好きな蛍光ペン">
+                  <span className="sr-only">好きな蛍光ペン</span>
+                  <input
+                    type="color"
+                    aria-label="好きな蛍光ペン"
+                    value={/^#[0-9a-fA-F]{6}$/.test(activeHighlight) ? activeHighlight : "#fff475"}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    onChange={(event) => {
+                      applyHighlight(event.target.value);
+                      scheduleAutoSave();
+                    }}
+                  />
+                  <span
+                    className="pointer-events-none absolute inset-1 rounded-full"
+                    style={{
+                      background:
+                        "conic-gradient(#fff475, #ccff90, #aecbfa, #fdcfe8, #fff475)",
+                    }}
+                    aria-hidden
+                  />
+                </label>
+              </div>
+            ) : null}
+            {sizeOpen ? (
+              <div className="border-b border-[#e8eaed] px-2 py-1.5">
+                <div className="flex items-center gap-2 pb-1.5">
+                  <label className="text-[11px] font-semibold text-[#80868b]" htmlFor="doc-font-size">
+                    文字サイズ
+                  </label>
+                  <input
+                    id="doc-font-size"
+                    inputMode="numeric"
+                    aria-label="文字サイズを入力"
+                    value={sizeDraft}
+                    onChange={(event) => setSizeDraft(event.target.value.replace(/[^\d]/g, "").slice(0, 2))}
+                    onBlur={() => {
+                      const next = Number(sizeDraft);
+                      if (Number.isFinite(next) && next > 0) {
+                        applyFontSizePx(next);
+                        scheduleAutoSave();
+                      } else {
+                        setSizeDraft(String(activeFontSize));
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      const next = Number(sizeDraft);
+                      if (Number.isFinite(next) && next > 0) {
+                        applyFontSizePx(next);
+                        scheduleAutoSave();
+                      }
+                      setSizeOpen(false);
+                      editorRef.current?.focus({ preventScroll: true });
+                    }}
+                    className="h-8 w-14 rounded-md border border-[#dadce0] text-center text-[14px] font-semibold tabular-nums text-[#202124] outline-none focus:border-[#1a73e8]"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {FONT_SIZE_PRESETS.map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      aria-label={`文字サイズ ${size}`}
+                      className={`min-w-[2.25rem] rounded-md border px-2 py-1.5 text-[12px] font-semibold ${
+                        activeFontSize === size
+                          ? "border-[#1a73e8] bg-[#e8f0fe] text-[#174ea6]"
+                          : "border-[#dadce0] text-[#202124] hover:bg-[#f1f3f4]"
+                      }`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        applyFontSizePx(size);
+                        setSizeDraft(String(size));
+                        setSizeOpen(false);
+                        scheduleAutoSave();
+                      }}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
             {alignOpen ? (
@@ -1579,25 +1939,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             ) : null}
             {styleOpen ? (
               <div className="border-b border-[#e8eaed] px-2 py-1.5">
-                <p className="pb-1 text-[11px] font-semibold text-[#80868b]">文字サイズ</p>
-                <div className="flex flex-wrap gap-1 pb-2">
-                  {[12, 14, 16, 18, 24, 32].map((size) => (
-                    <button
-                      key={size}
-                      type="button"
-                      className="min-w-[2.25rem] rounded-md border border-[#dadce0] px-2 py-1.5 text-[12px] font-semibold text-[#202124] hover:bg-[#f1f3f4]"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onPointerDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        applyFontSizePx(size);
-                        setStyleOpen(false);
-                        scheduleAutoSave();
-                      }}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
                 <p className="pb-1 text-[11px] font-semibold text-[#80868b]">スタイル</p>
                 <div className="flex flex-wrap gap-1">
                   {(
@@ -1667,6 +2008,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 onClick={() => {
                   rememberSelection();
                   setColorOpen((v) => !v);
+                  setHighlightOpen(false);
+                  setSizeOpen(false);
                   setAlignOpen(false);
                   setStyleOpen(false);
                 }}
@@ -1676,6 +2019,29 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   <span
                     className="mt-0.5 h-[3px] w-4 rounded-sm"
                     style={{ background: activeTextColor || "#d93025" }}
+                    aria-hidden
+                  />
+                </span>
+              </ToolBtn>
+
+              <ToolBtn
+                title="蛍光ペン"
+                active={highlightOpen || Boolean(activeHighlight)}
+                disabled={!editing}
+                onClick={() => {
+                  rememberSelection();
+                  setHighlightOpen((v) => !v);
+                  setColorOpen(false);
+                  setSizeOpen(false);
+                  setAlignOpen(false);
+                  setStyleOpen(false);
+                }}
+              >
+                <span className="flex flex-col items-center leading-none">
+                  <span className="text-[13px] font-semibold">ab</span>
+                  <span
+                    className="mt-0.5 h-[3px] w-4 rounded-sm"
+                    style={{ background: activeHighlight || "#fff475" }}
                     aria-hidden
                   />
                 </span>
@@ -1705,12 +2071,28 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 >
                   <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </button>
-                <span
-                  className="inline-flex h-8 min-w-[1.75rem] items-center justify-center px-0.5 text-[14px] font-semibold tabular-nums text-[#202124]"
+                <button
+                  type="button"
+                  className={`inline-flex h-8 min-w-[1.75rem] items-center justify-center rounded-md px-0.5 text-[14px] font-semibold tabular-nums ${
+                    sizeOpen ? "bg-[#e8f0fe] text-[#174ea6]" : "text-[#202124]"
+                  }`}
                   aria-label={`文字サイズ ${activeFontSize}`}
+                  aria-expanded={sizeOpen}
+                  disabled={!editing}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    rememberSelection();
+                    setSizeDraft(String(activeFontSize));
+                    setSizeOpen((v) => !v);
+                    setColorOpen(false);
+                    setHighlightOpen(false);
+                    setAlignOpen(false);
+                    setStyleOpen(false);
+                  }}
                 >
                   {activeFontSize}
-                </span>
+                </button>
                 <button
                   type="button"
                   className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
@@ -1743,6 +2125,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   rememberSelection();
                   setAlignOpen((v) => !v);
                   setColorOpen(false);
+                  setHighlightOpen(false);
+                  setSizeOpen(false);
                   setStyleOpen(false);
                 }}
               >
@@ -1778,6 +2162,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   rememberSelection();
                   setStyleOpen((v) => !v);
                   setColorOpen(false);
+                  setHighlightOpen(false);
+                  setSizeOpen(false);
                   setAlignOpen(false);
                 }}
               >

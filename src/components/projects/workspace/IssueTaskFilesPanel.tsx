@@ -11,6 +11,7 @@ function subscribeNever() {
 
 import {
   ArrowLeft,
+  CalendarDays,
   ExternalLink,
   FileText,
   Image as ImageIcon,
@@ -28,6 +29,7 @@ import {
 } from "@/components/projects/ProjectGoogleDocsShell";
 import { IssuePhotoViewer } from "@/components/projects/workspace/IssuePhotoViewer";
 import { appendImageToBoard, IssueWorkspaceCanvas } from "@/components/projects/workspace/IssueWorkspaceCanvas";
+import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { wordCountFromDocContent } from "@/lib/projects/documents";
 import { uploadProjectImage } from "@/lib/projects/uploadProjectImage";
@@ -74,10 +76,16 @@ type Props = {
   canEdit: boolean;
   onBack: () => void;
   onSaveWork: (patch: Partial<IssueWork>) => Promise<void>;
+  /** 期限（YYYY-MM-DD）。空なら期限なし */
+  onSaveDueDate?: (dueKey: string) => Promise<void>;
   onDelete?: () => Promise<void>;
   registerBackHandler: (handler: (() => boolean) | null) => void;
   /** memo: 課題メタ（期限・提出など）なしのジャンルメモ */
   variant?: "issue" | "memo";
+  /** ミッションのファイルを、課題タブのメモへ残す */
+  onSaveFilesToMemo?: (files: IssueWorkFile[]) => Promise<void>;
+  /** false のとき、ドキュメント／ボード本体は消さない（メモ側が同じ実体を使っている） */
+  shouldDeleteStoredFile?: (file: IssueWorkFile) => boolean;
 };
 
 function DocIcon() {
@@ -215,9 +223,12 @@ export function IssueTaskFilesPanel({
   canEdit,
   onBack,
   onSaveWork,
+  onSaveDueDate,
   onDelete,
   registerBackHandler,
   variant = "issue",
+  onSaveFilesToMemo,
+  shouldDeleteStoredFile,
 }: Props) {
   const { tx, locale } = useI18n();
   const isMemo = variant === "memo";
@@ -225,8 +236,12 @@ export function IssueTaskFilesPanel({
   const [fabOpen, setFabOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [savingToMemo, setSavingToMemo] = useState(false);
+  const [keepFilesInMemo, setKeepFilesInMemo] = useState(true);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [issueMenuOpen, setIssueMenuOpen] = useState(false);
+  const [dueEditOpen, setDueEditOpen] = useState(false);
   const [confirmDeleteIssue, setConfirmDeleteIssue] = useState(false);
   const [deletingIssue, setDeletingIssue] = useState(false);
   const [openFileId, setOpenFileId] = useState<string | null>(() => {
@@ -278,6 +293,7 @@ export function IssueTaskFilesPanel({
     setDocTitle("");
     setDocContent("");
     setError("");
+    setDueEditOpen(false);
     const remembered = readIssueWorkOpen(issue.projectId, issue.id);
     if (!remembered) {
       setOpenFileId(null);
@@ -679,10 +695,11 @@ export function IssueTaskFilesPanel({
     setMenuId(null);
     setError("");
     try {
-      if (file.kind === "doc" && supabase) {
+      const dropStored = shouldDeleteStoredFile ? shouldDeleteStoredFile(file) : true;
+      if (dropStored && file.kind === "doc" && supabase) {
         await supabase.from("project_documents").delete().eq("id", file.refId);
       }
-      if (file.kind === "board") {
+      if (dropStored && file.kind === "board") {
         await deleteProjectBoard(file.refId);
       }
       const next = removeWorkFile(files, file.id);
@@ -690,6 +707,23 @@ export function IssueTaskFilesPanel({
       if (openFileId === file.id) closeEditor();
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("削除に失敗しました", "Couldn’t delete"));
+    }
+  }
+
+  async function saveFilesToMemo(nextFiles: IssueWorkFile[]) {
+    if (!canEdit || !onSaveFilesToMemo || nextFiles.length === 0 || savingToMemo) return;
+    setMenuId(null);
+    setIssueMenuOpen(false);
+    setSavingToMemo(true);
+    setError("");
+    setNotice("");
+    try {
+      await onSaveFilesToMemo(nextFiles);
+      setNotice(tx("メモに保存しました", "Saved to the memo"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tx("メモに保存できませんでした", "Couldn’t save to the memo"));
+    } finally {
+      setSavingToMemo(false);
     }
   }
 
@@ -1202,7 +1236,7 @@ export function IssueTaskFilesPanel({
             <button
               type="button"
               className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50"
-              aria-label={tx("課題の操作", "Issue options")}
+              aria-label={tx("ミッションの操作", "Mission options")}
               aria-expanded={issueMenuOpen}
               onClick={() => setIssueMenuOpen((open) => !open)}
             >
@@ -1230,14 +1264,26 @@ export function IssueTaskFilesPanel({
                     <Pin className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden strokeWidth={2.25} />
                     {issue.pinnedAt
                       ? tx("ピン留めを解除", "Unpin")
-                      : tx("この課題をピン留め", "Pin this task")}
+                      : tx("このミッションをピン留め", "Pin this mission")}
                   </button>
+                  {onSaveFilesToMemo && files.length > 0 ? (
+                    <button
+                      type="button"
+                      disabled={savingToMemo}
+                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[14px] font-medium text-zinc-600 hover:bg-zinc-50 disabled:opacity-50"
+                      onClick={() => void saveFilesToMemo(files)}
+                    >
+                      <StickyNote className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden strokeWidth={2.25} />
+                      {tx("ファイルをメモに保存", "Save files to memo")}
+                    </button>
+                  ) : null}
                   {onDelete ? (
                     <button
                       type="button"
                       className="block w-full px-4 py-2.5 text-left text-[14px] font-bold text-[#d93025] hover:bg-[#fce8e6]"
                       onClick={() => {
                         setIssueMenuOpen(false);
+                        setKeepFilesInMemo(files.length > 0);
                         setConfirmDeleteIssue(true);
                       }}
                     >
@@ -1252,30 +1298,60 @@ export function IssueTaskFilesPanel({
       </div>
 
       {!isMemo ? (
-        <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm text-zinc-700">
-          <p>
-            <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
-            <span className="mx-2 text-zinc-300">·</span>
-            {dueText}
-          </p>
-          <p className="mt-1 text-[13px] text-zinc-500">
-            {[
-              assignee,
-              issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        </div>
+        canEdit && onSaveDueDate ? (
+          <button
+            type="button"
+            onClick={() => setDueEditOpen(true)}
+            className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left text-sm text-zinc-700 hover:bg-zinc-100 active:bg-zinc-100"
+            aria-label={tx(`期限：${dueText}。日にちを変える`, `${dueText}. Change the date`)}
+          >
+            <p className="flex items-center">
+              <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
+              <span className="mx-2 text-zinc-300">·</span>
+              <span className="min-w-0 flex-1">{dueText}</span>
+              <CalendarDays className="ml-2 h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
+            </p>
+            <p className="mt-1 text-[13px] text-zinc-500">
+              {[
+                assignee,
+                issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </button>
+        ) : (
+          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm text-zinc-700">
+            <p>
+              <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
+              <span className="mx-2 text-zinc-300">·</span>
+              {dueText}
+            </p>
+            <p className="mt-1 text-[13px] text-zinc-500">
+              {[
+                assignee,
+                issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        )
       ) : (
         <p className="text-[13px] font-semibold text-zinc-500">
           {tx(
-            "このステップ用のメモです。ドキュメントや写真などを自由に置けます。",
-            "Notes for this step — add docs, photos, and more freely.",
+            "課題タブのメモです。ステップが変わっても残ります。ミッションで使ったドキュメントや写真なども置けます。",
+            "Notes for the issues tab. They stay when the step changes, including files from missions.",
           )}
         </p>
       )}
       </div>
+
+      {notice ? (
+        <p className="mt-3 rounded-xl bg-[#E8F5E9] px-3 py-2 text-center text-[13px] font-semibold text-[#2E7D32]">
+          {notice}
+        </p>
+      ) : null}
 
       {/* 下：ファイル一覧から画面下端まで真っ白（親の pb-4 も打ち消す） */}
       <div
@@ -1291,7 +1367,7 @@ export function IssueTaskFilesPanel({
             <span className="min-w-0 flex-1 truncate text-[14px] text-[#5f6368]">
               {isMemo
                 ? tx("メモのファイル", "Files in this memo")
-                : tx("この課題のファイル", "Files in this task")}
+                : tx("このミッションのファイル", "Files in this mission")}
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between px-1">
@@ -1400,6 +1476,17 @@ export function IssueTaskFilesPanel({
                           ? tx("ピン留めを解除", "Unpin")
                           : tx("ピン留め", "Pin")}
                       </button>
+                      {!isMemo && onSaveFilesToMemo ? (
+                        <button
+                          type="button"
+                          disabled={savingToMemo}
+                          className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-[14px] font-medium text-zinc-600 hover:bg-[#f8f9fa] disabled:opacity-50"
+                          onClick={() => void saveFilesToMemo([file])}
+                        >
+                          <StickyNote className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden strokeWidth={2.25} />
+                          {tx("メモに保存", "Save to memo")}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
@@ -1690,7 +1777,7 @@ export function IssueTaskFilesPanel({
             className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
           >
             <h3 id="issue-delete-title" className="text-base font-semibold text-[#202124]">
-              {tx("課題を削除しますか？", "Delete this task?")}
+              {tx("ミッションを削除しますか？", "Delete this mission?")}
             </h3>
             <p className="mt-2 text-sm text-[#5f6368]">
               {tx(
@@ -1698,6 +1785,24 @@ export function IssueTaskFilesPanel({
                 `“${issue.title}” will be deleted. This can’t be undone.`,
               )}
             </p>
+            {onSaveFilesToMemo && files.length > 0 ? (
+              <label className="mt-4 flex items-start gap-2 text-sm text-[#202124]">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[#FF9600]"
+                  checked={keepFilesInMemo}
+                  disabled={deletingIssue}
+                  onChange={(event) => setKeepFilesInMemo(event.target.checked)}
+                />
+                <span>
+                  {tx(
+                    "ドキュメントや資料をメモに残す",
+                    "Keep documents and files in the memo",
+                  )}
+                </span>
+              </label>
+            ) : null}
+            {error && confirmDeleteIssue ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
@@ -1717,10 +1822,12 @@ export function IssueTaskFilesPanel({
                     try {
                       setDeletingIssue(true);
                       setError("");
+                      if (keepFilesInMemo && onSaveFilesToMemo && files.length > 0) {
+                        await onSaveFilesToMemo(files);
+                      }
                       await onDelete();
                     } catch (err) {
                       setError(err instanceof Error ? err.message : tx("削除に失敗しました", "Failed to delete"));
-                      setConfirmDeleteIssue(false);
                       setDeletingIssue(false);
                     }
                   })();
@@ -1731,6 +1838,19 @@ export function IssueTaskFilesPanel({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {dueEditOpen && onSaveDueDate ? (
+        <MissionDueSheet
+          key={`${issue.id}-${issue.dueDate ?? ""}`}
+          title={issue.title}
+          dueKey={isoToDateInput(issue.dueDate)}
+          onClose={() => setDueEditOpen(false)}
+          onSave={async (dueKey) => {
+            await onSaveDueDate(dueKey);
+            setDueEditOpen(false);
+          }}
+        />
       ) : null}
     </div>
   );

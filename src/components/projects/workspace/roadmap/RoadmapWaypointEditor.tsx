@@ -91,7 +91,7 @@ export function RoadmapWaypointEditor({
           </h2>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
             {tx(
-              "ゴールへ向かう途中の「到達状態」だけ置きます。方法は書かず、地点のあいだは霧のままにします。",
+              "ゴールへ向かう途中の「どうなっていたいか」だけ置きます。方法は書かず、地点のあいだは霧のままにします。",
               "Place arrival states on the way to the goal. Don’t write methods — keep the gaps foggy.",
             )}
           </p>

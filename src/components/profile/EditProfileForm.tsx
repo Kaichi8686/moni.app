@@ -17,6 +17,7 @@ import { sortedCountries } from "@/lib/profile/countries";
 import { GENDER_OPTIONS, isProfileGender, type ProfileGender } from "@/lib/profile/gender";
 import { normalizeTagList, parseStringTagArray } from "@/lib/profile/skillsTraits";
 import { parseInterestFields } from "@/lib/profile/interestFields";
+import { resolveProfileBio } from "@/lib/profile/resolveBio";
 import { parseSocialIssues } from "@/lib/profile/socialIssues";
 import { supabase } from "@/lib/supabase";
 
@@ -34,6 +35,10 @@ export function EditProfileForm() {
     gender: "" as ProfileGender | "",
     country: "",
     avatarUrl: null as string | null,
+    bio: "",
+    website: "",
+    school: "",
+    location: "",
     skills: [] as string[],
     traits: [] as string[],
     interestFields: [] as string[],
@@ -60,6 +65,8 @@ export function EditProfileForm() {
       setUserId(uid);
       let data: Record<string, unknown> | null = null;
       for (const sel of [
+        "display_name,goal,avatar_url,bio,website,school,location,skills,traits,interest_fields,social_issues,birthday,age,gender,country,is_private",
+        "display_name,goal,avatar_url,bio,website,school,location,skills,traits,social_issues,birthday,age,gender,country,is_private",
         "display_name,avatar_url,skills,traits,interest_fields,social_issues,birthday,age,gender,country,is_private",
         "display_name,avatar_url,skills,traits,social_issues,birthday,age,gender,country,is_private",
         "display_name,avatar_url,skills,traits,birthday,age,gender,country,is_private",
@@ -86,6 +93,13 @@ export function EditProfileForm() {
         gender: isProfileGender(data?.gender) ? data.gender : ("" as const),
         country: ((data?.country as string | null) ?? "").toUpperCase(),
         avatarUrl: (data?.avatar_url as string | null) ?? null,
+        bio: resolveProfileBio({
+          bio: typeof data?.bio === "string" ? data.bio : null,
+          goal: typeof data?.goal === "string" ? data.goal : null,
+        }),
+        website: typeof data?.website === "string" ? data.website : "",
+        school: typeof data?.school === "string" ? data.school : "",
+        location: typeof data?.location === "string" ? data.location : "",
         skills: parseStringTagArray(data?.skills),
         traits: parseStringTagArray(data?.traits),
         interestFields: parseInterestFields(data?.interest_fields),
@@ -152,6 +166,10 @@ export function EditProfileForm() {
     const ageNum = birthday ? ageFromBirthday(birthday) : null;
     const payload: Record<string, string | number | string[] | boolean | null> = {
       display_name: form.displayName.trim() || "ユーザー",
+      bio: form.bio.trim(),
+      website: form.website.trim() || null,
+      school: form.school.trim() || null,
+      location: form.location.trim() || null,
       skills,
       traits,
       interest_fields: interestFields,
@@ -175,6 +193,10 @@ export function EditProfileForm() {
       delete withoutExtra.interest_fields;
       delete withoutExtra.social_issues;
       delete withoutExtra.is_private;
+      delete withoutExtra.bio;
+      delete withoutExtra.website;
+      delete withoutExtra.school;
+      delete withoutExtra.location;
       let fallback = await supabase.from("profiles").update(withoutExtra).eq("id", userId);
       if (fallback.error) {
         const withoutSkills = { ...withoutExtra };
@@ -256,7 +278,7 @@ export function EditProfileForm() {
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="absolute -bottom-1 -right-1 flex h-9 w-9 items-center justify-center rounded-full shadow-md disabled:opacity-50"
+              className="absolute -bottom-1 -right-1 flex h-11 w-11 items-center justify-center rounded-full shadow-md disabled:opacity-50"
               style={{ background: "var(--color-accent)" }}
               aria-label={tx("写真を変更", "Change photo")}
             >
@@ -268,7 +290,7 @@ export function EditProfileForm() {
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-semibold text-zinc-700 disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-semibold text-zinc-700 disabled:opacity-50"
             >
               <ImagePlus className="h-3 w-3" aria-hidden />
               {tx("写真", "Photos")}
@@ -277,7 +299,7 @@ export function EditProfileForm() {
               type="button"
               disabled={uploading}
               onClick={() => cameraRef.current?.click()}
-              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-semibold text-zinc-700 disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-semibold text-zinc-700 disabled:opacity-50"
             >
               <Camera className="h-3 w-3" aria-hidden />
               {tx("カメラ", "Camera")}
@@ -286,7 +308,7 @@ export function EditProfileForm() {
               type="button"
               disabled={uploading}
               onClick={() => fileRef.current?.click()}
-              className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-semibold text-zinc-700 disabled:opacity-50"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-1.5 text-[11px] font-semibold text-zinc-700 disabled:opacity-50"
             >
               <Upload className="h-3 w-3" aria-hidden />
               {tx("ファイル", "Files")}
@@ -343,6 +365,59 @@ export function EditProfileForm() {
               "You can change this anytime — pick something for now.",
             )}
           </p>
+        </div>
+
+        <div className={fieldCard}>
+          <div className={`${fieldRow} items-start`}>
+            <label className={`${fieldLabel} sm:pt-1`} htmlFor="edit-bio">
+              {tx("自己紹介", "Bio")}
+            </label>
+            <textarea
+              id="edit-bio"
+              className={`${fieldInput} min-h-[88px] resize-y py-1`}
+              placeholder={tx("いま考えていることや、大切にしていること", "What you care about right now")}
+              value={form.bio}
+              maxLength={280}
+              onChange={(e) => setForm((f) => ({ ...f, bio: e.target.value }))}
+            />
+          </div>
+          <div className={`${fieldRow} border-t border-zinc-100`}>
+            <label className={fieldLabel} htmlFor="edit-website">
+              {tx("リンク", "Link")}
+            </label>
+            <input
+              id="edit-website"
+              className={fieldInput}
+              placeholder="https://"
+              value={form.website}
+              maxLength={200}
+              onChange={(e) => setForm((f) => ({ ...f, website: e.target.value }))}
+            />
+          </div>
+          <div className={`${fieldRow} border-t border-zinc-100`}>
+            <label className={fieldLabel} htmlFor="edit-school">
+              {tx("学校", "School")}
+            </label>
+            <input
+              id="edit-school"
+              className={fieldInput}
+              value={form.school}
+              maxLength={80}
+              onChange={(e) => setForm((f) => ({ ...f, school: e.target.value }))}
+            />
+          </div>
+          <div className={`${fieldRow} border-t border-zinc-100`}>
+            <label className={fieldLabel} htmlFor="edit-location">
+              {tx("場所", "Location")}
+            </label>
+            <input
+              id="edit-location"
+              className={fieldInput}
+              value={form.location}
+              maxLength={80}
+              onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+            />
+          </div>
         </div>
 
         <div className={fieldCard}>

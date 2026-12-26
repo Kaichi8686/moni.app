@@ -28,7 +28,7 @@ export function InboxListSkeleton({ count = 8, className = "" }: CountProps) {
     >
       <span className="sr-only">Loading…</span>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="flex items-center px-4 py-3">
+        <div key={i} className="flex items-center px-4 py-2.5">
           <Skeleton className="mr-3 h-14 w-14 shrink-0 rounded-full" />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -86,29 +86,18 @@ export function ProfileSkeleton({ className = "" }: SkeletonProps) {
   return (
     <div role="status" aria-busy="true" aria-label="Loading" className={`w-full ${className}`}>
       <span className="sr-only">Loading…</span>
-      <Skeleton className="h-36 w-full rounded-none" />
-      <div className="relative px-4 pb-8">
-        <Skeleton className="-mt-10 h-20 w-20 rounded-full border-4 border-white" />
-        <Skeleton className="mt-4 h-6 w-40" />
-        <Skeleton className="mt-2 h-4 w-56 max-w-full" />
-        <div className="mt-4 flex gap-6">
-          <Skeleton className="h-8 w-14" />
-          <Skeleton className="h-8 w-14" />
-          <Skeleton className="h-8 w-14" />
+      <div className="mx-auto w-full max-w-[960px] px-4 py-6 sm:px-6">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-12 w-12 rounded-full" />
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="mt-2 h-3 w-24" />
+          </div>
         </div>
-        <div className="mt-6 flex gap-2">
-          <Skeleton className="h-10 flex-1 rounded-lg" />
-          <Skeleton className="h-10 flex-1 rounded-lg" />
-        </div>
-        <div className="mt-6 space-y-2">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-64 max-w-[90%]" />
-          <Skeleton className="h-4 w-48 max-w-[70%]" />
-        </div>
-        <div className="mt-6 flex flex-wrap gap-2">
-          <Skeleton className="h-7 w-16 rounded-full" />
-          <Skeleton className="h-7 w-20 rounded-full" />
-          <Skeleton className="h-7 w-14 rounded-full" />
+        <Skeleton className="mt-6 h-56 w-full rounded-sm" />
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Skeleton className="h-40 w-full rounded-xl" />
+          <Skeleton className="h-40 w-full rounded-xl" />
         </div>
       </div>
     </div>

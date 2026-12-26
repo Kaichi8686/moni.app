@@ -122,7 +122,7 @@ export function IssueModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
-          <h2 className="text-base font-semibold">{tx("課題", "Issue")}</h2>
+          <h2 className="text-base font-semibold">{tx("ミッション", "Mission")}</h2>
           <button type="button" className="rounded-md p-2 text-[#6B7280] hover:bg-[#F7F8F8]" onClick={onClose} aria-label={tx("閉じる", "Close")}>
             ×
           </button>

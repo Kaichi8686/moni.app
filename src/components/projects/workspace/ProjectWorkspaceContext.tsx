@@ -1,5 +1,7 @@
 "use client";
 
+import { missionSizeFromLabels, withMissionSizeLabel, type MissionSize } from "@/lib/workspace/missionSize";
+import { insertMission } from "@/lib/workspace/insertMission";
 import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Trash2, UserPlus, Users, Radio } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -51,7 +53,6 @@ import {
   type IssueWork,
   type TaskGenre,
 } from "@/lib/workspace/issueWork";
-import { serializeIssueWorkFiles } from "@/lib/workspace/issueWorkFiles";
 import { assigneeWriteFields, withAssigneeLabels } from "@/lib/workspace/issueAssignees";
 import { simplifyIssueText } from "@/lib/workspace/issuePlainLanguage";
 import {
@@ -182,7 +183,15 @@ type Ctx = {
     phaseId?: string | null;
     genre?: TaskGenre;
     workFiles?: IssueWork["workFiles"];
+    /** 大きさ（2日・3日・1週間） */
+    size?: MissionSize | null;
+    /** 期限なしのまま作る（ステップの期間から自動で入れない） */
+    noDueDate?: boolean;
+    /** 続けていくつも作るとき、最後にまとめて reload するために使う */
+    skipReload?: boolean;
   }) => Promise<string | null>;
+  /** ほかのメンバーが変えたミッションだけを取り直す。画面は読み込み中にしない */
+  refreshIssues: () => Promise<void>;
   saveIssueWork: (issueId: string, patch: Partial<IssueWork>) => Promise<void>;
   deleteIssue: (issueId: string) => Promise<void>;
   saveCoachingContext: (patch: Partial<CoachingContext>) => Promise<void>;
@@ -426,6 +435,35 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
     void reload();
   }, [reload]);
 
+  const issuesRef = useRef(issues);
+  useEffect(() => {
+    issuesRef.current = issues;
+  }, [issues]);
+
+  const refreshIssues = useCallback(async () => {
+    if (!supabase || !isValidProjectUuid(projectId)) return;
+    const before = issuesRef.current;
+    const { data } = await supabase.from("project_issues").select("id,updated_at").eq("project_id", projectId);
+    const heads = (data ?? []) as Pick<IssueRowDb, "id" | "updated_at">[];
+    // ログインが切れたときなどは空で返る。消えたとは考えない
+    if (heads.length === 0) return;
+    const known = new Map(before.map((issue) => [issue.id, Date.parse(issue.updatedAt)]));
+    const changed = heads.filter((head) => known.get(head.id) !== Date.parse(head.updated_at)).map((head) => head.id);
+    const alive = new Set(heads.map((head) => head.id));
+    if (changed.length === 0 && before.every((issue) => alive.has(issue.id))) return;
+    const fresh = new Map<string, Issue>();
+    if (changed.length > 0) {
+      const { data: rows, error: err } = await supabase.from("project_issues").select("*").in("id", changed);
+      if (err) return;
+      for (const row of (rows ?? []) as IssueRowDb[]) fresh.set(row.id, mapIssueRow(row));
+    }
+    // 取っているあいだに自分の操作で変わっていたら、古い内容で上書きしない
+    if (issuesRef.current !== before) return;
+    const kept = before.filter((issue) => alive.has(issue.id)).map((issue) => fresh.get(issue.id) ?? issue);
+    const added = [...fresh.values()].filter((issue) => !known.has(issue.id));
+    setIssues([...kept, ...added]);
+  }, [projectId]);
+
   useEffect(() => {
     if (!isModerator || !uid) {
       setPendingJoinRequestCount(0);
@@ -514,7 +552,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           projectId,
           userId: uid,
           kind: "issue_done",
-          body: `課題を完了: ${issue.title}`,
+          body: `ミッションを完了: ${issue.title}`,
         });
         void recordUserActivity(supabase, uid).catch(() => undefined);
         void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
@@ -536,7 +574,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   const seedPhasesFromSituation = useCallback(
     async (situation: UserSituation) => {
       if (!supabase || !canEdit) return;
-      if (phases.length > 0) throw new Error("すでにフェーズがあります。");
+      if (phases.length > 0) throw new Error("すでにステップがあります。");
       const rows = buildSituationWorkspacePhaseRows(projectId, situation);
       const { error: err } = await supabase.from("project_phases").insert(rows);
       if (err) throw new Error(err.message);
@@ -559,16 +597,18 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       phaseId?: string | null;
       genre?: TaskGenre;
       workFiles?: IssueWork["workFiles"];
+      size?: MissionSize | null;
+      noDueDate?: boolean;
+      skipReload?: boolean;
     }): Promise<string | null> => {
       if (!supabase || !canEdit || !uid) return null;
       const phase = input.phaseId ? phases.find((p) => p.id === input.phaseId) : undefined;
-      const title = simplifyIssueText(input.title.trim());
-      const genre = input.genre ?? "think";
-      const workFiles = serializeIssueWorkFiles(input.workFiles ?? []);
 
       let dueDate = input.dueDate ?? null;
       if (
         !dueDate &&
+        !input.size &&
+        !input.noDueDate &&
         project &&
         phase &&
         hasMeaningfulTargetDate(project.targetDate, project.startDate)
@@ -590,82 +630,22 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         });
       }
 
-      const assignees =
-        input.assigneeIds !== undefined
-          ? assigneeWriteFields(input.assigneeIds)
-          : assigneeWriteFields(input.assigneeId ? [input.assigneeId] : []);
-
-      const baseLabels = withBeginLabel(withGenreLabel(input.phaseId ? ["roadmap"] : [], genre), input.beginAt ?? null);
-      const workspaceText = (input.description ?? "").trim();
-      const workForPack: IssueWork = {
-        genre,
-        workspaceText,
-        workspaceBoard: null,
-        workFiles,
-        attachments: [],
-        submittedAt: null,
-        pinnedAt: null,
-      };
-      // 列が無い環境でも復元できるよう、作成時ファイルは description にも二重保存する
-      const packedDescription =
-        workFiles.length > 0 ? packWorkDescription(workForPack) : workspaceText;
-
-      const row: Record<string, unknown> = {
-        project_id: projectId,
-        phase_id: input.phaseId ?? null,
-        title,
-        description: packedDescription,
+      const id = await insertMission(supabase, {
+        projectId,
+        phaseId: input.phaseId,
+        title: input.title,
+        description: input.description,
         status: input.status,
         priority: input.priority,
-        assignee_id: assignees.assignee_id,
-        assignee_ids: assignees.assignee_ids,
-        due_date: dueDate,
-        begin_at: input.beginAt ?? null,
-        labels: withAssigneeLabels(baseLabels, assignees.assignee_ids),
-        genre,
-        workspace_text: workspaceText,
-        work_files_json: workFiles,
-        attachment_urls: [],
-      };
-
-      async function insertReturningId(payload: Record<string, unknown>): Promise<{ id: string | null; error: Error | null }> {
-        const { data, error: err } = await supabase!.from("project_issues").insert(payload).select("id").maybeSingle();
-        if (err) return { id: null, error: new Error(err.message) };
-        const id = data && typeof (data as { id?: unknown }).id === "string" ? (data as { id: string }).id : null;
-        return { id, error: null };
-      }
-
-      let payload: Record<string, unknown> = { ...row };
-      let result = await insertReturningId(payload);
-      if (result.error && /assignee_ids|schema cache|42703/i.test(result.error.message)) {
-        payload = { ...payload };
-        delete payload.assignee_ids;
-        result = await insertReturningId(payload);
-      }
-      if (result.error && /work_files_json|schema cache|42703/i.test(result.error.message)) {
-        payload = { ...payload, description: packedDescription };
-        delete payload.work_files_json;
-        result = await insertReturningId(payload);
-      }
-      if (
-        result.error &&
-        /genre|workspace_text|attachment_urls|begin_at|schema cache|42703/i.test(result.error.message)
-      ) {
-        // 任意列だけ外す。作成時ファイルは work_files_json か packed description で残す
-        payload = { ...payload };
-        delete payload.genre;
-        delete payload.workspace_text;
-        delete payload.attachment_urls;
-        delete payload.begin_at;
-        delete payload.assignee_ids;
-        if (!payload.work_files_json) {
-          payload.description = packedDescription;
-        }
-        result = await insertReturningId(payload);
-      }
-      if (result.error) throw result.error;
-      await reload();
-      return result.id;
+        assigneeIds: input.assigneeIds !== undefined ? input.assigneeIds : input.assigneeId ? [input.assigneeId] : [],
+        genre: input.genre,
+        size: input.size,
+        beginAt: input.beginAt,
+        dueDate,
+        workFiles: input.workFiles,
+      });
+      if (!input.skipReload) await reload();
+      return id;
     },
     [canEdit, issues, phases, project, projectId, reload, schedules, uid],
   );
@@ -804,6 +784,13 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         row.labels = withAssigneeLabels(issue?.labels ?? [], assignees.assignee_ids);
       }
       if (patch.dueDate !== undefined) row.due_date = patch.dueDate;
+      // 始める前に日にちを自分で決めたら、大きさから数えるのをやめてその日を期限にする
+      const target = issues.find((item) => item.id === issueId);
+      const nextStatus = patch.status ?? target?.status;
+      if (patch.dueDate && target && (nextStatus === "todo" || nextStatus === "backlog")) {
+        const labels = (row.labels as string[] | undefined) ?? target.labels;
+        if (missionSizeFromLabels(labels) !== null) row.labels = withMissionSizeLabel(labels, null);
+      }
       if (patch.beginAt !== undefined) row.begin_at = patch.beginAt;
       let { error: err } = await supabase.from("project_issues").update(row).eq("id", issueId);
       if (err && /assignee_ids|schema cache|42703/i.test(err.message)) {
@@ -891,7 +878,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           projectId,
           userId: uid,
           kind: "issue_done",
-          body: `課題を完了: ${issue.title}`,
+          body: `ミッションを完了: ${issue.title}`,
         });
         void recordUserActivity(supabase, uid).catch(() => undefined);
         void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
@@ -1065,7 +1052,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         void notifyProjectMembers(supabase, {
           projectId,
           type: "issue_submitted",
-          body: `課題「${issue.title}」が提出されました。`,
+          body: `ミッション「${issue.title}」が提出されました。`,
           excludeUserId: uid,
         });
       }
@@ -1189,6 +1176,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         resizePhase,
         updateIssueStatus,
         createIssue,
+        refreshIssues,
         saveIssueWork,
         deleteIssue,
         saveCoachingContext,
@@ -1229,6 +1217,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       resizePhase,
       updateIssueStatus,
       createIssue,
+      refreshIssues,
       saveIssueWork,
       deleteIssue,
       saveCoachingContext,
@@ -1254,6 +1243,13 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   const isVoteCreatePage = Boolean(pathname?.match(/^\/projects\/[^/]+\/ideas\/new\/?$/));
   /** 課題タブはヘッダーなし */
   const isIssuesPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/issues(?:\/|$)/));
+  /**
+   * 概要とミッションは、保存後の再読み込み中も画面を残す。
+   * 消して作り直すと、達成のお祝いや「次のステップを決める」などのシートが出る前に消えてしまう。
+   */
+  const keepWhileReloading =
+    project?.id === projectId &&
+    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/overview)?\/?$/)));
   /** 活動（オーバーフローメニュー）はヘッダー・タブなし（戻るは画面側） */
   const isActivityPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/activity\/?$/));
   const isMembersPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/members\/?$/));
@@ -1302,7 +1298,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       <div
         className={`min-h-[100dvh] text-[#1A1A1A] ${
           isIssuesPage
-            ? "bg-gradient-to-br from-white to-[#E3F2FD]"
+            ? "bg-[#FAFAFA]"
             : isImmersivePage
               ? "bg-white"
               : "bg-[#FAFAFA]"
@@ -1501,7 +1497,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           <main
             className={`project-workspace-main min-w-0 ${
               isIssuesPage
-                ? "bg-gradient-to-br from-white to-[#E3F2FD]"
+                ? "bg-[#FAFAFA]"
                 : "bg-white"
             } ${
               isCoachChat
@@ -1533,8 +1529,8 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
                   {error}
                 </div>
               ) : null}
-              {loading && !error && !isCoachChat && !isOverflowPanelPage ? <WorkspacePageSkeleton /> : null}
-              {!loading || isCoachChat || isOverflowPanelPage || error ? children : null}
+              {loading && !error && !isCoachChat && !isOverflowPanelPage && !keepWhileReloading ? <WorkspacePageSkeleton /> : null}
+              {!loading || isCoachChat || isOverflowPanelPage || keepWhileReloading || error ? children : null}
             </div>
           </main>
         </div>

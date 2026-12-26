@@ -112,7 +112,7 @@ export default function PortfolioPage() {
                     <p className="font-semibold">{p.name}</p>
                     {p.description ? <p className="mt-1 text-xs text-gray-500 line-clamp-2">{p.description}</p> : null}
                     <p className="mt-2 text-[11px] text-gray-400">
-                      {tx("マイルストーン", "Milestones")} {p.milestoneCount} · {tx("未完了課題", "Open issues")}{" "}
+                      {tx("マイルストーン", "Milestones")} {p.milestoneCount} · {tx("未完了のミッション", "Open issues")}{" "}
                       {p.openIssueCount}
                     </p>
                   </Link>
