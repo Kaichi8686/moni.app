@@ -28,7 +28,6 @@ import {
   isMissionDoing,
   missionStreakDays,
   projectGoalDateKey,
-  sortDoingMissions,
   sortTodoMissions,
   suggestGenreFromTitle,
 } from "@/lib/workspace/missionHelpers";
@@ -381,10 +380,8 @@ export function useStepFlow({
           cleared={gateMissions
             .filter((issue) => isIssueSubmitted(issue))
             .sort((a, b) => (b.submittedAt ?? b.updatedAt).localeCompare(a.submittedAt ?? a.updatedAt))}
-          remaining={[
-            ...sortDoingMissions(gateMissions.filter(isMissionDoing), uid),
-            ...sortTodoMissions(gateMissions.filter((issue) => !isIssueSubmitted(issue) && !isMissionDoing(issue))),
-          ].map((issue) => ({ id: issue.id, title: issue.title, doing: isMissionDoing(issue) }))}
+          doingCount={gateMissions.filter(isMissionDoing).length}
+          untouched={sortTodoMissions(gateMissions.filter((issue) => !isIssueSubmitted(issue) && !isMissionDoing(issue)))}
           busy={gateBusy}
           error={gateError}
           onClose={() => setGateId(null)}

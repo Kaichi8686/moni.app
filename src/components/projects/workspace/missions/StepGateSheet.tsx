@@ -10,9 +10,9 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 /** はじめに見せる数。やってきたことと、まだのことが、どちらも最初から見えるようにする */
 const MAX_SHOWN = 3;
 
-export type GateMission = { id: string; title: string; doing?: boolean };
+export type GateMission = { id: string; title: string };
 
-/** 「やってきたこと」「まだできていないこと」のひとまとまり。4件目からは「ほか◯件」を押すと下に出る */
+/** 「やったこと」「未着手」のひとまとまり。見るだけで、ミッションは押せない。4件目からは「ほか◯件」を押すと下に出る */
 function GateList({ label, empty, missions, done }: { label: string; empty: string; missions: GateMission[]; done: boolean }) {
   const { tx } = useI18n();
   const [open, setOpen] = useState(false);
@@ -30,12 +30,9 @@ function GateList({ label, empty, missions, done }: { label: string; empty: stri
             {done ? (
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#FF9600]" strokeWidth={3} aria-hidden />
             ) : (
-              <span className={`mt-0.5 h-4 w-4 shrink-0 rounded-full border-2 bg-white ${mission.doing ? "border-[#FF9600]" : "border-[#d5d8dc]"}`} aria-hidden />
+              <span className="mt-0.5 h-4 w-4 shrink-0 rounded-full border-2 border-[#d5d8dc] bg-white" aria-hidden />
             )}
             <span className={`min-w-0 flex-1 ${open ? "" : "truncate"}`}>{mission.title}</span>
-            {mission.doing ? (
-              <span className="sr-only">{tx("いまやってる", "Doing now")}</span>
-            ) : null}
           </li>
         ))}
       </ul>
@@ -61,8 +58,10 @@ type Props = {
   mark: string;
   /** やってきたこと。最近クリアした順 */
   cleared: GateMission[];
-  /** まだできていないこと */
-  remaining: GateMission[];
+  /** いまやってる数。未着手には入れない */
+  doingCount: number;
+  /** まだ始めていないこと */
+  untouched: GateMission[];
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -77,7 +76,8 @@ export function StepGateSheet({
   title,
   mark,
   cleared,
-  remaining,
+  doingCount,
+  untouched,
   busy,
   error,
   onClose,
@@ -113,7 +113,7 @@ export function StepGateSheet({
       </div>
       {/* 題名とボタンは動かさず、ここだけ上下にスライドする */}
       <div className="-mx-[18px] mt-2.5 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-[18px] pb-3">
-        {cleared.length + remaining.length > 0 ? (
+        {cleared.length + doingCount + untouched.length > 0 ? (
           <>
             <GateList
               done
@@ -121,11 +121,20 @@ export function StepGateSheet({
               empty={tx("まだないよ", "Nothing yet")}
               missions={cleared}
             />
+            {doingCount > 0 ? (
+              <p className="flex items-center gap-2.5 px-3.5 text-[14px] font-extrabold text-[#202124]">
+                <span className="h-4 w-4 shrink-0 rounded-full border-2 border-[#FF9600] bg-white" aria-hidden />
+                <span>
+                  {tx("いまやってる", "Doing now")}
+                  <span className="ml-2 font-semibold tabular-nums text-[#5f6368]">{doingCount}</span>
+                </span>
+              </p>
+            ) : null}
             <GateList
               done={false}
-              label={tx("まだのこと", "Not yet")}
-              empty={tx("ぜんぶ終わったよ！", "All done!")}
-              missions={remaining}
+              label={tx("未着手", "Not started")}
+              empty={tx("もうないよ", "None left")}
+              missions={untouched}
             />
           </>
         ) : null}
