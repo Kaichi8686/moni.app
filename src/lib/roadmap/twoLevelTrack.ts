@@ -27,6 +27,8 @@ export type OverviewSegment = {
   from: number;
   /** segments[] の何番目の区間か。⋯をはさむところは null（押せない） */
   segmentIndex: number | null;
+  /** ここを押したときに開く区間。⋯の隣は、見えている地点側の区間にする */
+  opensSegment: number;
   /** 道の長さの重み（いまの区間を広く） */
   weight: number;
   isActive: boolean;
@@ -102,6 +104,7 @@ export function buildOverviewTrack(
     segs.push({
       from: i,
       segmentIndex,
+      opensSegment: a ?? (b ?? 1) - 1,
       weight: isActive ? 2.6 : segmentIndex === null ? 1 : 1.2,
       isActive,
     });

@@ -127,7 +127,8 @@ function Line({ solid, className = "" }: { solid: boolean; className?: string })
  * 概要画面の道。スタート・旗・ゴールと「いまここ」を1本で見せる。
  * 下の吹き出しは2種類で、指している場所と中身をそろえる。
  * - ふだん: 「いまここ」を指して、いまの区間（地点 → 地点）のステップを出す
- * - 旗・ゴールを押したとき: その旗を指して、到達状態と詳細を出す。もう一度押すと区間に戻る
+ * - 旗・ゴールを押したとき: その旗を指して、到達状態と詳細を出す。もう一度押すといまの区間に戻る
+ * - 地点のあいだを押したとき: そこを指して、その区間のステップを出す。「いまここ」を押すといまの区間に戻る
  */
 export function RoadmapTwoLevelTrack({
   waypoints,
@@ -139,8 +140,11 @@ export function RoadmapTwoLevelTrack({
 }: Props) {
   const { tx } = useI18n();
   const reduceMotion = useReducedMotion();
-  /** 押した旗（k = 中間地点 k、waypoints.length = ゴール）。null ならいまの区間を出す */
-  const [selected, setSelected] = useState<number | null>(null);
+  /**
+   * 押した場所。null ならいまの区間を出す。
+   * place: k = 中間地点 k、waypoints.length = ゴール / section: 区間の番号
+   */
+  const [selected, setSelected] = useState<{ kind: "place" | "section"; index: number } | null>(null);
 
   const overview = useMemo(
     () => buildOverviewTrack(waypoints, segments, currentStepId),
@@ -150,9 +154,15 @@ export function RoadmapTwoLevelTrack({
   const clearedCount = waypoints.filter((wp) => wp.completed).length;
   const active = activeSegmentOf(waypoints);
 
+  /** 省略などで道から消えた区間は、いまの区間に戻す */
+  const selectedGap =
+    selected?.kind === "section"
+      ? overview.segments.find((seg) => seg.opensSegment === selected.index) ?? null
+      : null;
+  const sectionIndex = selectedGap ? selectedGap.opensSegment : active;
   const section = useMemo(
-    () => buildZoomTrack(waypoints, segments, active, currentStepId),
-    [active, currentStepId, segments, waypoints],
+    () => buildZoomTrack(waypoints, segments, sectionIndex, currentStepId),
+    [currentStepId, sectionIndex, segments, waypoints],
   );
 
   const placeName = (place: "start" | "goal" | number) =>
@@ -178,10 +188,14 @@ export function RoadmapTwoLevelTrack({
   };
   /** 省略などで道から消えた旗は、選んでいない扱いにする */
   const selectedAt =
-    selected === null ? -1 : overview.items.findIndex((_, i) => placeOfItem(i) === selected);
+    selected?.kind === "place" ? overview.items.findIndex((_, i) => placeOfItem(i) === selected.index) : -1;
   const selectedItem = selectedAt >= 0 ? overview.items[selectedAt]! : null;
 
-  const caretAt = selectedItem ? positions[selectedAt]! : markerLeft;
+  const caretAt = selectedItem
+    ? positions[selectedAt]!
+    : selectedGap && !selectedGap.isActive
+      ? (positions[selectedGap.from]! + positions[selectedGap.from + 1]!) / 2
+      : markerLeft;
   /** 端の地点でも、矢印が吹き出しの角丸からはみ出さないようにする */
   const caretLeft =
     caretAt !== null ? `clamp(24px, 11px + (100% - 22px) * ${(caretAt / 100).toFixed(4)}, 100% - 24px)` : null;
@@ -241,7 +255,9 @@ export function RoadmapTwoLevelTrack({
     /** 「いまここ」までは実線。いまのステップがなければ、終わったところまで */
     const nowAt = section.items.findIndex((it) => it.kind === "step" && it.status === "current");
     const solidUntil =
-      nowAt >= 0
+      section.tone === "past"
+        ? section.items.length
+        : nowAt >= 0
         ? nowAt
         : section.items.filter((it) => (it.kind === "fold" ? it.side === "past" : it.status === "done")).length - 1;
     const from = section.left.kind === "start" ? placeName("start") : placeName(section.left.waypointIndex);
@@ -274,7 +290,7 @@ export function RoadmapTwoLevelTrack({
                   ) : null}
                 </span>
               ))}
-              <Line solid={false} className="min-w-1 flex-1" />
+              <Line solid={section.tone === "past"} className="min-w-1 flex-1" />
             </span>
           )}
           {section.right.kind === "goal" ? (
@@ -363,6 +379,30 @@ export function RoadmapTwoLevelTrack({
           </span>
         ) : null}
 
+        {/* 地点のあいだ。見た目は道のまま、押すとその区間が開く（旗のボタンはこの上に重なる） */}
+        {overview.segments.map((seg) => {
+          const to = seg.opensSegment;
+          const fromName = placeName(to === 0 ? "start" : to - 1);
+          const toName = placeName(to >= waypoints.length ? "goal" : to);
+          return (
+            <button
+              key={`g-${seg.from}`}
+              type="button"
+              aria-label={
+                seg.isActive
+                  ? tx("いまここの区間を見る", "Show the section you are in")
+                  : tx(`${fromName}から${toName}の区間を見る`, `Show the section from ${fromName} to ${toName}`)
+              }
+              onClick={() => setSelected(seg.isActive ? null : { kind: "section", index: to })}
+              className="absolute -top-2 h-[64px] rounded-[10px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF9600]"
+              style={{
+                left: pct(positions[seg.from]!),
+                width: pct(positions[seg.from + 1]! - positions[seg.from]!),
+              }}
+            />
+          );
+        })}
+
         {overview.items.map((item, i) => {
           const place = placeOfItem(i);
           if (place === null) return null;
@@ -378,12 +418,12 @@ export function RoadmapTwoLevelTrack({
                   ? tx(`${label}の詳しい内容を閉じる`, `Close details for ${label}`)
                   : tx(`${label}の詳しい内容を見る`, `Show details for ${label}`)
               }
-              onClick={() => setSelected(isOpen ? null : place)}
-              className="absolute -top-2 flex h-[46px] w-11 -translate-x-1/2 items-center justify-center rounded-full active:scale-[0.98] active:brightness-[0.85] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF9600]"
+              onClick={() => setSelected(isOpen ? null : { kind: "place", index: place })}
+              className="absolute -top-2 flex h-[46px] w-[30px] -translate-x-1/2 items-center justify-center rounded-full active:scale-[0.98] active:brightness-[0.85] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF9600]"
               style={{ left: pct(positions[i]!) }}
             >
               <span
-                className={`h-[34px] w-[34px] rounded-full ${isOpen ? "shadow-[0_0_0_3px_#FFB74D]" : ""}`}
+                className={`h-[34px] w-[34px] shrink-0 rounded-full ${isOpen ? "shadow-[0_0_0_3px_#FFB74D]" : ""}`}
                 aria-hidden
               />
             </button>
@@ -400,7 +440,7 @@ export function RoadmapTwoLevelTrack({
                   ? tx(`クリアした中間地点${item.count}つを一覧で見る`, `See ${item.count} cleared waypoints in the list`)
                   : tx(`この先の中間地点${item.count}つを一覧で見る`, `See ${item.count} upcoming waypoints in the list`)
               }
-              className="absolute -top-2 flex h-[46px] w-11 -translate-x-1/2 items-center justify-center active:scale-[0.98] active:brightness-[0.85]"
+              className="absolute -top-2 flex h-[46px] w-[30px] -translate-x-1/2 items-center justify-center active:scale-[0.98] active:brightness-[0.85]"
               style={{ left: pct(positions[i]!) }}
             >
               <FoldPill side={item.side} />
@@ -409,7 +449,8 @@ export function RoadmapTwoLevelTrack({
         )}
       </div>
 
-      <div className="relative mx-[11px] mt-1.5 h-4 text-[11px] text-[#5F6368]">
+      {/* 文字の上でも、下の区間ボタンが押せるようにする */}
+      <div className="pointer-events-none relative mx-[11px] mt-1.5 h-4 text-[11px] text-[#5F6368]">
         <span className="absolute left-0 -translate-x-1/2 whitespace-nowrap">{tx("スタート", "Start")}</span>
         {markerLeft !== null ? (
           <span
@@ -423,7 +464,7 @@ export function RoadmapTwoLevelTrack({
       </div>
 
       <motion.div
-        key={selectedItem ? `place-${selected}` : "section"}
+        key={selectedItem ? `place-${selected?.index}` : `section-${sectionIndex}`}
         initial={reduceMotion ? false : { opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
