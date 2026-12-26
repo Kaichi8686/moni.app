@@ -233,6 +233,9 @@ export default function WorkspaceOverview() {
     return (
       <>
       <div className="mx-auto max-w-3xl pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pt-3">
+        <div className="-mx-4 -mt-7 mb-7 md:-mx-6 md:-mt-8">
+          <ProjectOfficePreview projectId={projectId} userId={uid} displayName={selfName} />
+        </div>
         <ProjectDeletionVoteBanner />
         <StarterRoad
           projectName={project.name}

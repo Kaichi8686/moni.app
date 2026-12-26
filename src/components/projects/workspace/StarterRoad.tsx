@@ -97,9 +97,13 @@ export function StarterRoad({ projectName, states, values, stepReady, onSave, on
                   done || current
                     ? "bg-[#FF9600] text-white shadow-[0_5px_0_#D97706]"
                     : "bg-[#e9ebee] text-[#80868b] shadow-[0_4px_0_#d5d8dc]"
-                } ${current ? "outline-[4px] outline-offset-[4px] outline-[#FFD84D] outline-solid" : ""}`}
+                }`}
                 aria-hidden
               >
+                {/* 丸の下の厚み（5px）も含めた真ん中に、輪の中心を合わせる */}
+                {current ? (
+                  <span className="absolute left-1/2 top-[calc(50%+2.5px)] h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[4px] border-[#FFD84D]" />
+                ) : null}
                 {done ? (
                   <Check className="h-6 w-6" strokeWidth={3.5} />
                 ) : last ? (
