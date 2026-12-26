@@ -29,9 +29,14 @@ import { buildStepJourney, roadmapProgressPct } from "@/lib/roadmap/stepJourney"
 import { promptsAfterStep, type StepPrompt } from "@/lib/roadmap/stepPrompts";
 import type { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { isIssueSubmitted } from "@/lib/workspace/issueWork";
-import { missionStreakDays, projectGoalDateKey, suggestGenreFromTitle } from "@/lib/workspace/missionHelpers";
+import {
+  isMissionDoing,
+  missionStreakDays,
+  projectGoalDateKey,
+  sortTodoMissions,
+  suggestGenreFromTitle,
+} from "@/lib/workspace/missionHelpers";
 import type { MissionIdea, MissionIdeaContext } from "@/lib/workspace/missionIdeas";
-import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
 import { listStepTaskGenres } from "@/lib/workspace/taskGenres";
 
 type PhaseKind = "step" | "side" | "waypoint";
@@ -61,7 +66,7 @@ type Achieved = {
 
 /**
  * ロードマップとミッションをつなぐ1つの流れ。概要とミッションタブの両方で使う。
- * ステップを決める → ミッションを決める → こなす → 「できた？」 → 達成 → 次のステップ
+ * ステップを決める → ミッションを決める → こなす → 「ここまでをふり返る」 → 達成 → 次のステップ
  */
 export function useStepFlow({
   roadmap,
@@ -470,10 +475,11 @@ export function useStepFlow({
           kind={kindOf(gatePhase)}
           title={gatePhase.title}
           mark={gatePhase.goal?.trim() ?? ""}
-          clearedTitles={sortIssuesByDueDate(gateMissions.filter((issue) => isIssueSubmitted(issue))).map(
-            (issue) => issue.title,
-          )}
-          openCount={gateMissions.filter((issue) => !isIssueSubmitted(issue)).length}
+          key={gatePhase.id}
+          cleared={gateMissions
+            .filter((issue) => isIssueSubmitted(issue))
+            .sort((a, b) => (b.submittedAt ?? b.updatedAt).localeCompare(a.submittedAt ?? a.updatedAt))}
+          untouched={sortTodoMissions(gateMissions.filter((issue) => !isIssueSubmitted(issue) && !isMissionDoing(issue)))}
           busy={gateBusy}
           error={gateError}
           onClose={() => setGateId(null)}
