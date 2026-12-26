@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  dueLabel,
   hasMissionStartArrived,
   isMissionDoing,
   projectGoalDateKey,
@@ -9,6 +10,26 @@ import {
   sortTodoMissions,
 } from "@/lib/workspace/missionHelpers";
 import { mapIssueRow, type IssueRowDb } from "@/lib/workspace/mapRows";
+
+describe("dueLabel", () => {
+  const label = (days: number) => {
+    const due = new Date();
+    due.setDate(due.getDate() + days);
+    return dueLabel(due.toISOString(), (ja) => ja);
+  };
+
+  it("always counts the days left", () => {
+    assert.deepEqual(label(1), { text: "あと1日", urgent: true });
+    assert.deepEqual(label(2), { text: "あと2日", urgent: false });
+    assert.deepEqual(label(30), { text: "あと30日", urgent: false });
+  });
+
+  it("keeps today and overdue apart", () => {
+    assert.deepEqual(label(0), { text: "今日まで", urgent: true });
+    assert.deepEqual(label(-3), { text: "3日すぎてる", urgent: true });
+    assert.equal(dueLabel(null, (ja) => ja), null);
+  });
+});
 
 describe("hasMissionStartArrived", () => {
   it("allows clearing when no start date is set", () => {

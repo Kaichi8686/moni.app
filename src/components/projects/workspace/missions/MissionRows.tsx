@@ -13,23 +13,12 @@ import type { Issue } from "@/lib/workspace/types";
 /** 行のどこを押しても中が開くようにする（上に重なるボタンは z-[1] で前に出す） */
 export const MISSION_COVER = "text-left after:absolute after:inset-0 after:content-['']";
 
-/** 「つくる・あなた・2日」。最後は期限（なければ大きさ）で、始めたあとは押すと日にちを変えられる */
-function MissionMeta({
-  issue,
-  notes,
-  doing,
-  onEditDue,
-}: {
-  issue: Issue;
-  notes: string[];
-  doing: boolean;
-  onEditDue?: () => void;
-}) {
+/** 一覧の行の「つくる・ゆいと・あと2日」。最後は期限（始める前で決まっていなければ、かかる日数） */
+function MissionMeta({ issue, notes, doing }: { issue: Issue; notes: string[]; doing: boolean }) {
   const { tx } = useI18n();
   const due = dueLabel(issue.dueDate, tx);
   const size = missionSizeFromLabels(issue.labels);
   const when = due?.text ?? (doing ? tx("期限なし", "No due date") : size ? missionSizeLabel(size, tx) : "");
-  const tone = due?.urgent ? "font-bold text-[#d93025]" : "";
   return (
     <p className="flex min-w-0 flex-wrap items-center text-[12.5px] text-[#5f6368]">
       {notes.map((note, index) => (
@@ -38,20 +27,47 @@ function MissionMeta({
           {when || index < notes.length - 1 ? "・" : ""}
         </span>
       ))}
-      {doing && onEditDue ? (
-        <button
-          type="button"
-          onClick={onEditDue}
-          className={`relative z-[1] inline-flex items-center gap-1 whitespace-nowrap after:absolute after:-inset-x-2 after:-bottom-2.5 after:-top-1.5 after:content-[''] active:opacity-60 ${tone}`}
-          aria-label={tx(`期限：${when}。日にちを変える`, `${when}. Change the date`)}
-        >
-          {when}
-          <CalendarDays className="h-3 w-3 opacity-70" strokeWidth={2.4} aria-hidden />
-        </button>
-      ) : when ? (
-        <span className={`whitespace-nowrap ${tone}`}>{when}</span>
+      {when ? (
+        <span className={`whitespace-nowrap ${due?.urgent ? "font-bold text-[#d93025]" : ""}`}>{when}</span>
       ) : null}
     </p>
+  );
+}
+
+/** 大きいカードの右上の期限。始めたあとは、押すと日にちを変えられる */
+function CardDue({ issue, doing, onEditDue }: { issue: Issue; doing: boolean; onEditDue?: () => void }) {
+  const { tx } = useI18n();
+  const due = dueLabel(issue.dueDate, tx);
+  const size = missionSizeFromLabels(issue.labels);
+  // 日数だけだと「残り」に見えるので、始める前は、始めてから数えることも書く
+  const when =
+    due?.text ??
+    (doing
+      ? tx("期限なし", "No due date")
+      : size
+        ? tx(`始めてから${missionSizeLabel(size, tx)}`, `${missionSizeLabel(size, tx)} once started`)
+        : "");
+  if (!when) return null;
+  const className = `inline-flex min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[13.5px] font-bold tabular-nums max-[359px]:text-[12.5px] ${
+    due?.urgent ? "bg-[#FCE8E6] text-[#c5221f]" : due ? "bg-[#FFF3E0] text-[#9A5200]" : "bg-[#f1f3f4] text-[#5f6368]"
+  }`;
+  const content = (
+    <>
+      <CalendarDays className="h-[15px] w-[15px]" strokeWidth={2.4} aria-hidden />
+      {when}
+    </>
+  );
+  return doing && onEditDue ? (
+    <button
+      type="button"
+      onClick={onEditDue}
+      className={`relative z-[1] after:absolute after:-inset-x-2 after:-inset-y-[7px] after:content-[''] active:opacity-60 ${className}`}
+      aria-label={tx(`期限：${when}。日にちを変える`, `${when}. Change the date`)}
+    >
+      {content}
+    </button>
+  ) : (
+    <span className={className}>{content}</span>
   );
 }
 
@@ -84,7 +100,7 @@ type CardProps = {
   className?: string;
   issue: Issue;
   genre: GenreDisplayMeta;
-  /** ジャンル・担当・ステップなど、期限の前に出すひとこと */
+  /** ジャンル・担当など。大きいカードでは左上に出す */
   notes: string[];
   /** 始めているか。まだなら「はじめる」を出す */
   doing: boolean;
@@ -114,18 +130,19 @@ export function MissionCard({
   const { tx } = useI18n();
   return (
     <li
-      className={`relative flex flex-col rounded-[20px] border px-4 pb-[18px] pt-4 transition-colors duration-500 ${
+      className={`relative flex flex-col rounded-[20px] border px-4 pb-[18px] pt-3.5 transition-colors duration-500 ${
         isNew ? "border-[#FF9600] bg-[#FFFBF4] shadow-[inset_0_0_0_1px_#FF9600]" : "border-[#e8eaed] bg-white"
       } ${className}`}
     >
-      <div className="mb-3.5 flex items-center gap-3">
+      <div className="flex min-h-[30px] items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-[12.5px] text-[#5f6368]">{notes.join("・")}</p>
+        <CardDue issue={issue} doing={doing} onEditDue={onEditDue} />
+      </div>
+      <div className="mb-3.5 mt-2.5 flex items-center gap-3">
         <MissionGenreTile meta={genre} size="lg" />
-        <div className="min-w-0 flex-1">
-          <button type="button" onClick={onOpen} className={`block w-full ${MISSION_COVER}`}>
-            <span className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[#202124]">{issue.title}</span>
-          </button>
-          <MissionMeta issue={issue} notes={notes} doing={doing} onEditDue={onEditDue} />
-        </div>
+        <button type="button" onClick={onOpen} className={`min-w-0 flex-1 ${MISSION_COVER}`}>
+          <span className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[#202124]">{issue.title}</span>
+        </button>
       </div>
       <div className="mt-auto flex items-stretch gap-2.5">
         {doing ? (
