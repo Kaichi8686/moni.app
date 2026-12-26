@@ -10,7 +10,6 @@ import { STARTER_SQUARES, type StarterSquare, type StarterSquareState } from "@/
 type AskSquare = Exclude<StarterSquare, "step">;
 
 type Props = {
-  projectName: string;
   states: Record<StarterSquare, StarterSquareState>;
   /** すでに書いてある内容（マスの下に出し、書き直すときの初期値にする） */
   values: Record<AskSquare, string>;
@@ -40,7 +39,7 @@ const WHO: ReadonlyArray<readonly [string, string]> = [
  * はじめの道。空っぽの概要の代わりに、やることを順番に並べて、押していくだけで進められるようにする。
  * どのマスも先に押せて、質問は飛ばせる。
  */
-export function StarterRoad({ projectName, states, values, stepReady, onSave, onSkip, onDecideStep }: Props) {
+export function StarterRoad({ states, values, stepReady, onSave, onSkip, onDecideStep }: Props) {
   const { tx } = useI18n();
   const [asking, setAsking] = useState<AskSquare | null>(null);
 
@@ -62,10 +61,7 @@ export function StarterRoad({ projectName, states, values, stepReady, onSave, on
     <section>
       <h2 className="text-[26px] font-black leading-snug text-[#202124]">
         {!started ? (
-          <>
-            <span className="line-clamp-2 break-words">{projectName}</span>
-            {tx("始めよう！", "Let’s start!")}
-          </>
+          tx("さあ、ここからスタート！", "Here’s where it starts!")
         ) : left === 1 ? (
           tx("準備できた！あとは動くだけ", "You’re ready to move!")
         ) : (
@@ -73,7 +69,9 @@ export function StarterRoad({ projectName, states, values, stepReady, onSave, on
         )}
       </h2>
       <p className="mt-1.5 text-[14px] text-[#5F6368]">
-        {tx("上から順に押していくだけ。", "Just press them from the top.")}
+        {!started
+          ? tx("4つ押すだけで始められます。", "Four taps and you’re off.")
+          : tx("上から順に押していくだけ。", "Just press them from the top.")}
       </p>
 
       <ol className="mt-8">

@@ -238,7 +238,6 @@ export default function WorkspaceOverview() {
         </div>
         <ProjectDeletionVoteBanner />
         <StarterRoad
-          projectName={project.name}
           states={starterStates(starter)}
           values={{ idea, goal: projectGoal, who: starter.who || problemMotivation }}
           stepReady={roadmap.canEdit}
