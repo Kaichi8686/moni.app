@@ -1,3 +1,5 @@
+import { safeEqual } from "@/lib/auth/safeEqual";
+
 /** Vercel Cron / 手動 curl 用の秘密検証 */
 
 function normalizeSecret(raw: string | undefined): string {
@@ -35,7 +37,7 @@ export function verifyCronRequest(req: Request): { ok: true } | { ok: false; rea
     return { ok: false, reason: "Missing Authorization: Bearer … or x-cron-secret header" };
   }
 
-  if (candidate !== secret) {
+  if (!safeEqual(candidate, secret)) {
     return { ok: false, reason: "Secret mismatch" };
   }
 

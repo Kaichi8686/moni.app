@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/auth/safeEqual";
 import { assignShifts, formatAssignmentsForLine } from "@/lib/shift/assign";
 import { getBundle, saveAssignments } from "@/lib/shift/store";
 
@@ -22,7 +23,7 @@ export async function POST(req: Request, ctx: Ctx) {
   try {
     const bundle = await getBundle(code);
     if (!bundle) return bad("見つかりません", 404);
-    if (!body.adminKey || body.adminKey !== bundle.board.adminKey) {
+    if (!body.adminKey || !safeEqual(body.adminKey, bundle.board.adminKey)) {
       return bad("管理者キーが違います", 403);
     }
     if (bundle.responses.length === 0) {

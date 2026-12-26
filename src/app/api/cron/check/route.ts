@@ -9,6 +9,5 @@ export async function GET(req: Request) {
     configured,
     authorized: verified.ok,
     ...(verified.ok ? {} : { hint: verified.reason }),
-    secretLength: configured ? getCronSecretFromEnv().length : 0,
   });
 }

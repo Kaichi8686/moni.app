@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/auth/safeEqual";
 import { getBundle, updateBoard, upsertResponse } from "@/lib/shift/store";
 import type { Pref, UpdateBoardInput } from "@/lib/shift/types";
 
@@ -19,7 +20,7 @@ export async function GET(req: Request, ctx: Ctx) {
     const bundle = await getBundle(code);
     if (!bundle) return bad("シフト表が見つかりません", 404);
 
-    const isAdmin = Boolean(adminKey && adminKey === bundle.board.adminKey);
+    const isAdmin = safeEqual(adminKey, bundle.board.adminKey);
     const publicBoard = {
       id: bundle.board.id,
       code: bundle.board.code,

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { safeEqual } from "@/lib/auth/safeEqual";
 import { buildPortfolioData } from "@/lib/portfolio/buildPortfolioData";
 import { describeSupabaseAdminConfig, getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 export async function GET(req: Request, ctx: { params: Promise<{ userId: string }> }) {
   const apiKey = req.headers.get("x-moni-api-key")?.trim();
   const expected = process.env.MONI_API_KEY?.trim();
-  if (!expected || apiKey !== expected) {
+  if (!safeEqual(apiKey, expected)) {
     return NextResponse.json({ error: "Invalid API key" }, { status: 401 });
   }
 

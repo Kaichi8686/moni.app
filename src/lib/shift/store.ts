@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { safeEqual } from "@/lib/auth/safeEqual";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { makeAdminKey, makeId, makeShareCode } from "@/lib/shift/codes";
 import { generateSlotsFromSchedule } from "@/lib/shift/slots";
@@ -213,7 +214,7 @@ export async function updateBoard(
 ): Promise<ShiftBoard> {
   const bundle = await getBundle(code);
   if (!bundle) throw new Error("NOT_FOUND");
-  if (bundle.board.adminKey !== adminKey) throw new Error("FORBIDDEN");
+  if (!safeEqual(adminKey, bundle.board.adminKey)) throw new Error("FORBIDDEN");
 
   const now = new Date().toISOString();
   const next: ShiftBoard = { ...bundle.board, updatedAt: now, assignments: null };
@@ -291,7 +292,7 @@ export async function saveAssignments(
 ): Promise<ShiftBoard> {
   const bundle = await getBundle(code);
   if (!bundle) throw new Error("NOT_FOUND");
-  if (bundle.board.adminKey !== adminKey) throw new Error("FORBIDDEN");
+  if (!safeEqual(adminKey, bundle.board.adminKey)) throw new Error("FORBIDDEN");
 
   const now = new Date().toISOString();
   const nextBoard = { ...bundle.board, assignments, updatedAt: now };
@@ -300,7 +301,7 @@ export async function saveAssignments(
 }
 
 export function assertAdmin(board: ShiftBoard, adminKey: string | null | undefined): void {
-  if (!adminKey || adminKey !== board.adminKey) {
+  if (!safeEqual(adminKey, board.adminKey)) {
     throw new Error("FORBIDDEN");
   }
 }
