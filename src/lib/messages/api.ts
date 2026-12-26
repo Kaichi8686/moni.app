@@ -616,7 +616,8 @@ export async function fetchInboxConversations(
   // Only hit count queries for threads that might have unread (last msg after last_read).
   const unreadCandidates = convIds.filter((cid) => {
     const last = lastByConv.get(cid);
-    if (!last || last.sender_id === userId || last.is_deleted) return false;
+    // 最後の1通が取り消されていても、その前の未読は数える（件数の集計では取り消し分を除く）
+    if (!last || last.sender_id === userId) return false;
     const lastRead = readMap.get(cid);
     if (!lastRead) return true;
     return new Date(last.created_at).getTime() > new Date(lastRead).getTime();
