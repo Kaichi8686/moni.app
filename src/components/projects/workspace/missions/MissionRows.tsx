@@ -82,13 +82,11 @@ function ClearButton({
 
 type CardProps = {
   className?: string;
-  /** 何枚目か（「1/3」）。1枚だけのときは空 */
-  position?: string;
   issue: Issue;
   genre: GenreDisplayMeta;
   /** ジャンル・担当・ステップなど、期限の前に出すひとこと */
   notes: string[];
-  /** 始めているか。まだなら「次にやること」として出す */
+  /** 始めているか。まだなら「はじめる」を出す */
   doing: boolean;
   /** いま始めたばかり */
   isNew: boolean;
@@ -99,10 +97,9 @@ type CardProps = {
   onComplete?: () => void;
 };
 
-/** 大きいミッションカード */
+/** 大きいミッションカード。「いまやってる」などの見出しは、カードの外に出す */
 export function MissionCard({
   className = "",
-  position = "",
   issue,
   genre,
   notes,
@@ -117,15 +114,11 @@ export function MissionCard({
   const { tx } = useI18n();
   return (
     <li
-      className={`relative flex flex-col rounded-[20px] border px-4 pb-[18px] pt-3.5 transition-colors duration-500 ${
+      className={`relative flex flex-col rounded-[20px] border px-4 pb-[18px] pt-4 transition-colors duration-500 ${
         isNew ? "border-[#FF9600] bg-[#FFFBF4] shadow-[inset_0_0_0_1px_#FF9600]" : "border-[#e8eaed] bg-white"
       } ${className}`}
     >
-      <p className="text-[12px] font-bold text-[#C76F00]">
-        {doing ? tx("いまやってる", "Doing now") : tx("次にやること", "Up next")}
-        {position ? <span className="ml-1.5 font-semibold tabular-nums text-[#5f6368]">{position}</span> : null}
-      </p>
-      <div className="mb-3.5 mt-2 flex items-center gap-3">
+      <div className="mb-3.5 flex items-center gap-3">
         <MissionGenreTile meta={genre} size="lg" />
         <div className="min-w-0 flex-1">
           <button type="button" onClick={onOpen} className={`block w-full ${MISSION_COVER}`}>

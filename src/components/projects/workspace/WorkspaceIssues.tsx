@@ -853,12 +853,11 @@ export default function WorkspaceIssues() {
     ].filter(Boolean);
   }
 
-  function renderCard(issue: Issue, index = 0, count = 1) {
+  function renderCard(issue: Issue) {
     return (
       <MissionCard
         key={issue.id}
         className="w-full shrink-0 snap-start snap-always"
-        position={count > 1 ? `${index + 1}/${count}` : ""}
         issue={issue}
         genre={genreOf(issue)}
         notes={notesOf(issue, { genre: true, you: true })}
@@ -973,11 +972,18 @@ export default function WorkspaceIssues() {
 
             <div className="flex flex-col gap-5">
               {doing.length > 0 ? (
-                <DoingCarousel ids={doing.map((issue) => issue.id)}>
-                  {doing.map((issue, index) => renderCard(issue, index, doing.length))}
-                </DoingCarousel>
+                <section>
+                  <h2 className="mb-2.5 text-[15px] font-extrabold text-[#202124]">
+                    {tx("いまやってるミッション", "Doing now")}
+                    <span className="ml-2 text-[13px] font-semibold tabular-nums text-[#5f6368]">{doing.length}</span>
+                  </h2>
+                  <DoingCarousel ids={doing.map((issue) => issue.id)}>{doing.map(renderCard)}</DoingCarousel>
+                </section>
               ) : upNext ? (
-                <ul>{renderCard(upNext)}</ul>
+                <section>
+                  <h2 className="mb-2.5 text-[15px] font-extrabold text-[#202124]">{tx("次にやること", "Up next")}</h2>
+                  <ul>{renderCard(upNext)}</ul>
+                </section>
               ) : null}
 
               {stepMissions.length === 0 && !stepAchieved ? (
