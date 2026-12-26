@@ -9,7 +9,7 @@ import {
 } from "@/lib/projects/projectBrief";
 import { supabase } from "@/lib/supabase";
 
-/** きっかけ・ゴールを projects.description / coaching_context に保存 */
+/** ゴール（必須）ときっかけ（最初のステップのあとで書く）を projects.description / coaching_context に保存 */
 export async function persistProjectMotivationAndGoal(input: {
   projectId: string;
   coachingContext?: unknown | CoachingContext;
@@ -30,13 +30,22 @@ export async function persistProjectMotivationAndGoal(input: {
     projectGoal: input.projectGoal,
   };
   const trimmed = trimProjectBrief(nextBrief);
-  if (!trimmed.problemMotivation || !trimmed.projectGoal) {
+  if (!trimmed.projectGoal) {
     throw new Error("BRIEF_INCOMPLETE");
   }
 
+  /** 作業の途中でも保存するので、仲間の同時の書き込みを消さないよう DB の最新値に重ねる */
+  const { data: latest } = await supabase
+    .from("projects")
+    .select("coaching_context")
+    .eq("id", input.projectId)
+    .maybeSingle();
+  const latestContext =
+    (latest as { coaching_context?: unknown } | null)?.coaching_context ?? input.coachingContext;
+
   const descriptionText = composeProjectDescription(trimmed);
   const nextCoaching = applyBriefToCoachingContext(
-    parseCoachingContext(input.coachingContext),
+    parseCoachingContext(latestContext),
     trimmed,
   );
   const payload: Record<string, unknown> = {

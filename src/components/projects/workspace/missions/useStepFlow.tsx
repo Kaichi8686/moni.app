@@ -6,14 +6,18 @@ import { addDays } from "date-fns";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { MissionPlanSheet } from "@/components/projects/workspace/missions/MissionPlanSheet";
 import { StepAchievedSheet } from "@/components/projects/workspace/missions/StepAchievedSheet";
+import { ProjectWhySheet } from "@/components/projects/workspace/missions/ProjectWhySheet";
 import { StepGateSheet } from "@/components/projects/workspace/missions/StepGateSheet";
 import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
 import { RoadmapNextStepSheet } from "@/components/projects/workspace/roadmap/RoadmapNextStepSheet";
 import { RoadmapWaypointCheckDialog } from "@/components/projects/workspace/roadmap/RoadmapWaypointCheckDialog";
+import { RoadmapWaypointCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointCreateSheet";
 import { RoadmapWaypointReviewSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointReviewSheet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { resolveUserSituation } from "@/lib/projects/coachingContext";
+import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
+import { loadConfirmedProjectRoot } from "@/lib/projects/projectOverviewRoot";
 import { diffCalendarDaysFromTodayJapan } from "@/lib/projects/teamActivityStreak";
 import {
   firstOpenWaypoint,
@@ -22,6 +26,7 @@ import {
   resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
 import { buildStepJourney, roadmapProgressPct } from "@/lib/roadmap/stepJourney";
+import { promptsAfterStep, type StepPrompt } from "@/lib/roadmap/stepPrompts";
 import type { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { isIssueSubmitted } from "@/lib/workspace/issueWork";
 import { missionStreakDays, projectGoalDateKey, suggestGenreFromTitle } from "@/lib/workspace/missionHelpers";
@@ -36,6 +41,14 @@ type Plan = {
   context: MissionIdeaContext;
   justDecided: boolean;
   splitTitle?: string;
+};
+
+type NextStep = { id: string; title: string } | null;
+
+/** 達成のあとに聞いている途中のこと。概要から直接開いたときは after が null */
+type Asking = {
+  prompt: "why" | "waypoint";
+  after: { rest: StepPrompt[]; next: NextStep; completedCount: number; stepTitle: string } | null;
 };
 
 type Achieved = {
@@ -87,6 +100,9 @@ export function useStepFlow({
     completedCount: number;
     next: { id: string; title: string } | null;
   } | null>(null);
+
+  /** Why・中間地点を聞くシート */
+  const [asking, setAsking] = useState<Asking | null>(null);
 
   const phases = roadmap.phases.length > 0 ? roadmap.phases : workspacePhases;
   const waypointIds = coachingContext.roadmapWaypointIds;
@@ -166,11 +182,13 @@ export function useStepFlow({
   async function createStep(values: { title: string; goal?: string; description?: string; icon?: string }) {
     const start = new Date();
     const hasOpen = journey.nearSteps.some((phase) => !isPhaseCompleted(phase.status));
+    /** 最初の一歩は「今週できる大きさ」 */
+    const isFirst = !journey.nodes.some((node) => node.kind === "step");
     const id = await roadmap.createPhase({
       ...values,
       icon: values.icon ?? resolveRoadmapMarkId(undefined, journey.nearSteps.length),
       startDate: start.toISOString(),
-      endDate: addDays(start, 14).toISOString(),
+      endDate: addDays(start, isFirst ? 7 : 14).toISOString(),
       status: hasOpen ? "planned" : "in_progress",
     });
     await reload();
@@ -249,22 +267,83 @@ export function useStepFlow({
 
   function continueAfterAchieved() {
     if (!achieved) return;
-    const { kind, next } = achieved;
+    const { kind, next, title } = achieved;
     setAchieved(null);
-    // 2ステップごとに「中間地点に、まだ向かってる？」を1問だけ
+    if (kind !== "step" || !canEdit) {
+      goNext(next);
+      return;
+    }
     const completedCount = journey.nodes.filter(
       (node) => node.kind === "step" && isPhaseCompleted(node.phase.status),
     ).length;
-    if (
-      kind === "step" &&
-      canEdit &&
-      activeWaypoint &&
-      completedCount - (coachingContext.waypointCheckAtCompleted ?? 0) >= 2
-    ) {
-      setCheck({ waypointId: activeWaypoint.id, title: activeWaypoint.title, completedCount, next });
+    const prompts = promptsAfterStep({
+      hasWhy: Boolean(impact),
+      hasWaypoint: journey.waypoints.length > 0,
+      hasOpenWaypoint: Boolean(activeWaypoint),
+      completedSteps: completedCount,
+      askedAtCompleted: coachingContext.waypointCheckAtCompleted ?? 0,
+    });
+    ask(prompts, { next, completedCount, stepTitle: title });
+  }
+
+  /** 残っている質問を1つずつ出し、終わったら次のステップへ進む */
+  function ask(prompts: StepPrompt[], info: { next: NextStep; completedCount: number; stepTitle: string }) {
+    const [prompt, ...rest] = prompts;
+    if (prompt === "waypointCheck" && activeWaypoint) {
+      setCheck({
+        waypointId: activeWaypoint.id,
+        title: activeWaypoint.title,
+        completedCount: info.completedCount,
+        next: info.next,
+      });
       return;
     }
-    goNext(next);
+    if (prompt === "why" || (prompt === "waypoint" && canAdvance)) {
+      setAsking({ prompt, after: { rest, ...info } });
+      return;
+    }
+    goNext(info.next);
+  }
+
+  function finishAsking() {
+    const after = asking?.after;
+    setAsking(null);
+    if (after) ask(after.rest, after);
+  }
+
+  async function saveWhy(why: string) {
+    await persistProjectMotivationAndGoal({
+      projectId,
+      coachingContext,
+      description: project?.description,
+      problemMotivation: why,
+      projectGoal,
+    });
+    await reload();
+    finishAsking();
+  }
+
+  async function createWaypoint(title: string) {
+    const currentIds = resolveWaypointIdsForPersist([...phases], waypointIds);
+    const start = new Date();
+    const newId = await roadmap.createPhase({
+      title,
+      startDate: start.toISOString(),
+      endDate: addDays(start, 28).toISOString(),
+      status: "planned",
+    });
+    if (!newId) throw new Error(tx("目印を追加できませんでした", "Could not add the waypoint"));
+    await saveCoachingContext({ roadmapWaypointIds: [...currentIds, newId] });
+    await reload();
+  }
+
+  function closeWaypointCreate() {
+    // 決めても「あとで」でも、次に中間地点のことを聞くのは2ステップ先
+    const completedCount = asking?.after?.completedCount;
+    if (completedCount !== undefined) {
+      void saveCoachingContext({ waypointCheckAtCompleted: completedCount }).catch(() => undefined);
+    }
+    finishAsking();
   }
 
   const reviewWaypoint = reviewId ? journey.waypoints.find((waypoint) => waypoint.id === reviewId) ?? null : null;
@@ -289,6 +368,23 @@ export function useStepFlow({
 
   const element: ReactNode = (
     <>
+      {asking?.prompt === "why" ? (
+        <ProjectWhySheet
+          stepTitle={asking.after?.stepTitle}
+          goal={projectGoal}
+          rootText={loadConfirmedProjectRoot(uid).text}
+          onSave={saveWhy}
+          onLater={finishAsking}
+        />
+      ) : null}
+
+      <RoadmapWaypointCreateSheet
+        open={asking?.prompt === "waypoint"}
+        goal={projectGoal}
+        onClose={closeWaypointCreate}
+        onSubmit={createWaypoint}
+      />
+
       <RoadmapNextStepSheet
         open={nextStepOpen}
         waypointTitle={activeWaypoint?.title}
@@ -440,6 +536,8 @@ export function useStepFlow({
     openPlan,
     openGate,
     openNextStep: () => setNextStepOpen(true),
+    openWhy: () => setAsking({ prompt: "why", after: null }),
+    openWaypointCreate: () => setAsking({ prompt: "waypoint", after: null }),
     openReview: (waypointId: string) => setReviewId(waypointId),
     createStep,
   };

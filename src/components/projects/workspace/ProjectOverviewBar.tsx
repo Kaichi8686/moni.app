@@ -82,7 +82,12 @@ function hydrateOverview(
   return saved;
 }
 
-export function ProjectOverviewBar() {
+export function ProjectOverviewBar({
+  hideUntilRoot = false,
+}: {
+  /** 根っこが未設定なら出さない（Why をまだ書いていない人に、同じようなことを二重に聞かない） */
+  hideUntilRoot?: boolean;
+}) {
   const { tx } = useI18n();
   const router = useRouter();
   const { projectId, projectMeta, coachingContext, canEdit, uid, saveCoachingContext } = useProjectWorkspace();
@@ -206,6 +211,8 @@ export function ProjectOverviewBar() {
 
   const heightClass = compact ? "h-8" : "h-11";
   const motionClass = reduceMotion ? "" : "transition-[height] duration-200";
+
+  if (hideUntilRoot && !root.confirmed) return null;
 
   return (
     <>

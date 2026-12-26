@@ -676,7 +676,7 @@ export function ProjectTabGlide({
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           />
           <p className="text-[11px] leading-relaxed text-zinc-500">
-            社会に与えたい影響とゴールは、作成後の概要画面で最初に入力できます。
+            ゴールは、作成したあとの画面で決めます。
           </p>
           <div className="space-y-2">
             <p className="text-xs font-semibold text-zinc-700">プロジェクトの系統</p>
