@@ -1,7 +1,7 @@
 import type { Issue } from "@/lib/workspace/types";
 
 function isClosed(status: Issue["status"]): boolean {
-  return status === "done" || status === "cancelled";
+  return status === "done" || status === "cancelled" || status === "paused";
 }
 
 function dueKey(iso?: string): string | null {

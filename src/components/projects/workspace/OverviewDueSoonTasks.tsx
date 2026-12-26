@@ -43,7 +43,7 @@ export function OverviewDueSoonTasks({ issues, userId, customGenres = [], onSele
     // まだ始めていなくて日にちも決めていないものは、期限が近いとは言えないので出さない
     const open = issues.filter(
       (issue) =>
-        issue.status !== "done" && issue.status !== "cancelled" && (Boolean(issue.dueDate) || isMissionDoing(issue)),
+        issue.status !== "done" && issue.status !== "cancelled" && issue.status !== "paused" && (Boolean(issue.dueDate) || isMissionDoing(issue)),
     );
     const mine = userId ? open.filter((issue) => isIssueAssignedTo(issue, userId)) : [];
     return sortIssuesByDueDate(mine.length > 0 ? mine : open).slice(0, MAX_ITEMS);

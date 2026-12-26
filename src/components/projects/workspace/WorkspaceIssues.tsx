@@ -1,6 +1,7 @@
 "use client";
 
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, MoreVertical, Pin, Plus, StickyNote } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
@@ -75,6 +76,7 @@ import {
 } from "@/lib/workspace/issueStepMemory";
 import type { Issue, Member, Phase } from "@/lib/workspace/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { featureNameOf } from "@/components/projects/workspace/features/FeatureLinkChips";
 
 /** null = ステップ未設定の課題用バケット */
 type PhaseKey = string | null;
@@ -185,6 +187,8 @@ export default function WorkspaceIssues() {
     uid,
     canEdit,
     createIssue,
+    features,
+    restorePausedIssue,
     refreshIssues,
     saveIssueWork,
     updateIssue,
@@ -193,6 +197,11 @@ export default function WorkspaceIssues() {
     saveCoachingContext,
     registerBackHandler,
   } = useProjectWorkspace();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const featureFilter = searchParams.get("feature");
+  const [oldRouteOpen, setOldRouteOpen] = useState(false);
+  const [restoreAsk, setRestoreAsk] = useState<Issue | null>(null);
   const [screen, setScreen] = useState<Screen | null>(null);
   const [creating, setCreating] = useState(false);
   const [addingGenre, setAddingGenre] = useState(false);
@@ -290,7 +299,7 @@ export default function WorkspaceIssues() {
   );
 
   const openIssues = useMemo(
-    () => issues.filter((issue) => issue.status !== "cancelled"),
+    () => issues.filter((issue) => issue.status !== "cancelled" && issue.status !== "paused"),
     [issues],
   );
 
@@ -540,7 +549,11 @@ export default function WorkspaceIssues() {
   /** ピン留めを先頭に。その後は未提出→提出済み、期限が近い順。 */
   function issuesFor(phaseId: PhaseKey, genre?: TaskGenre) {
     const filtered = openIssues.filter((issue) => {
-      if (phaseKeyOf(issue) !== phaseId) return false;
+      if (featureFilter) {
+        if (issue.featureId !== featureFilter) return false;
+      } else if (phaseKeyOf(issue) !== phaseId) {
+        return false;
+      }
       if (genre && issue.genre !== genre) return false;
       return true;
     });
@@ -849,6 +862,7 @@ export default function WorkspaceIssues() {
         issue={issue}
         genre={genreOf(issue)}
         genreLabel={genreLabelOf(issue)}
+        featureLabel={featureNameOf(features, issue.featureId)}
         people={peopleOf(issue)}
         doing={isMissionDoing(issue)}
         isNew={issue.id === startedId}
@@ -868,6 +882,7 @@ export default function WorkspaceIssues() {
         issue={issue}
         genre={genreOf(issue)}
         genreLabel={genreLabelOf(issue)}
+        featureLabel={featureNameOf(features, issue.featureId)}
         people={peopleOf(issue)}
         busy={startingId !== null || completingId === issue.id}
         onOpen={() => openMission(issue)}
@@ -1194,6 +1209,75 @@ export default function WorkspaceIssues() {
             </p>
           ) : null}
           {error && screen.kind === "step" ? <p className="text-sm font-bold text-[#d93025]">{error}</p> : null}
+
+          {featureFilter ? (
+            <button
+              type="button"
+              className="min-h-12 text-left text-[12px] text-[#5f6368]"
+              onClick={() => router.replace(`/projects/${projectId}/issues`)}
+            >
+              {tx(
+                `「${featureNameOf(features, featureFilter) || "機能"}」の課題だけ表示しています。絞り込みを外す`,
+                `Showing issues for ${featureNameOf(features, featureFilter) || "this feature"}. Clear filter`,
+              )}
+            </button>
+          ) : null}
+
+          {(() => {
+            const paused = issues.filter((issue) => issue.status === "paused");
+            if (paused.length === 0) return null;
+            return (
+              <section>
+                <button
+                  type="button"
+                  className="flex min-h-12 w-full items-center justify-between text-left text-[13px] font-medium text-[#5f6368]"
+                  aria-expanded={oldRouteOpen}
+                  onClick={() => setOldRouteOpen((open) => !open)}
+                >
+                  <span>
+                    {tx("旧路線", "Previous route")}
+                    <span className="ml-2 tabular-nums">{paused.length}</span>
+                  </span>
+                  <ChevronDown className={`h-[18px] w-[18px] transition-transform ${oldRouteOpen ? "rotate-180" : ""}`} aria-hidden />
+                </button>
+                {oldRouteOpen ? (
+                  <ul>
+                    {paused.map((issue) => (
+                      <li key={issue.id} className="flex min-h-12 items-center gap-2 border-b border-[#eceef0] py-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[14px] font-semibold text-[#202124]">{issue.title}</p>
+                          <p className="text-[12px] text-[#5f6368]">
+                            {featureNameOf(features, issue.featureId) || tx("全体", "Whole project")}
+                            {issue.pausedAt
+                              ? ` · ${new Intl.DateTimeFormat(locale === "en" ? "en-US" : "ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" }).format(new Date(issue.pausedAt))}`
+                              : ""}
+                          </p>
+                        </div>
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            className="min-h-12 shrink-0 px-3 text-[13px] font-semibold text-[#C76F00]"
+                            onClick={() => {
+                              const feature = features.find((item) => item.id === issue.featureId);
+                              if (feature?.status === "dropped") {
+                                setRestoreAsk(issue);
+                                return;
+                              }
+                              void restorePausedIssue(issue.id, false).catch((err: unknown) => {
+                                setError(err instanceof Error ? err.message : tx("戻せませんでした", "Couldn’t restore"));
+                              });
+                            }}
+                          >
+                            {tx("戻す", "Restore")}
+                          </button>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            );
+          })()}
         </div>
 
         {addingGenre && canEdit ? (
@@ -1218,6 +1302,7 @@ export default function WorkspaceIssues() {
           genres={stepGenres}
           customGenres={customGenres}
           members={project?.members ?? []}
+          features={features}
           uid={uid}
           aiContext={flow.ideaContext(stepPhaseId)}
           onClose={() => setQuickAddOpen(false)}
@@ -1229,6 +1314,7 @@ export default function WorkspaceIssues() {
               assigneeIds: payload.assigneeIds,
               genre: payload.genre,
               phaseId: stepPhaseId,
+              featureId: payload.featureId,
               dueDate: payload.dueDate,
               size: payload.size,
               noDueDate: !payload.dueDate,
@@ -1486,6 +1572,7 @@ export default function WorkspaceIssues() {
                 phaseId={screen.phaseId}
                 genre={activeGenre}
                 members={project?.members ?? []}
+                features={features}
                 uid={uid}
                 onClose={() => setCreating(false)}
                 onComplete={async (payload) => {
@@ -1500,6 +1587,7 @@ export default function WorkspaceIssues() {
                     assigneeIds: payload.assigneeIds,
                     genre: activeGenre,
                     phaseId: screen.phaseId,
+                    featureId: payload.featureId,
                     beginAt: payload.beginAt,
                     dueDate: payload.dueDate,
                     workFiles: payload.workFiles,
@@ -1552,6 +1640,7 @@ export default function WorkspaceIssues() {
                                 ? tx(`期限 ${isoToDateInput(issue.dueDate)}`, `Due ${isoToDateInput(issue.dueDate)}`)
                                 : "",
                               submitted ? tx("提出済み", "Submitted") : tx("未提出", "Not submitted"),
+                              featureNameOf(features, issue.featureId),
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -1673,6 +1762,9 @@ export default function WorkspaceIssues() {
             members={project?.members ?? []}
             stepLabel={stepLabel(screen.phaseId, sortedPhases, tx)}
             genreLabel={locale === "en" ? genreMeta.en : genreMeta.ja}
+            featureLabel={featureNameOf(features, activeIssue.featureId)}
+            features={features}
+            onSaveFeature={canEdit ? (featureId) => updateIssue(activeIssue.id, { featureId }) : undefined}
             uid={uid}
             canEdit={canEdit}
             onBack={() => {
@@ -1719,6 +1811,48 @@ export default function WorkspaceIssues() {
             registerBackHandler={registerBackHandler}
           />
         </IssuesSlidePanel>
+      ) : null}
+
+      {restoreAsk ? (
+        <div className="fixed inset-0 z-[420] flex items-center justify-center bg-black/40 p-4">
+          <div role="dialog" aria-modal className="w-full max-w-sm rounded-2xl bg-white px-5 py-6 text-center shadow-xl">
+            <h3 className="text-base font-semibold text-[#202124]">{tx("機能も作る予定に戻す", "Also restore the feature")}</h3>
+            <p className="mt-2 text-sm text-[#5f6368]">
+              {tx("この課題の機能はやめた状態です。機能も作る予定に戻しますか？", "This issue’s feature was dropped. Restore the feature to planned as well?")}
+            </p>
+            <div className="mx-auto mt-6 flex w-full max-w-[240px] flex-col gap-3">
+              <button
+                type="button"
+                className="min-h-12 rounded-xl bg-[#202124] px-4 py-3 text-sm font-semibold text-white"
+                onClick={() => {
+                  const issue = restoreAsk;
+                  setRestoreAsk(null);
+                  void restorePausedIssue(issue.id, true).catch((err: unknown) => {
+                    setError(err instanceof Error ? err.message : tx("戻せませんでした", "Couldn’t restore"));
+                  });
+                }}
+              >
+                {tx("機能も戻す", "Restore feature too")}
+              </button>
+              <button
+                type="button"
+                className="min-h-12 rounded-xl px-4 py-3 text-sm font-medium text-[#5f6368]"
+                onClick={() => {
+                  const issue = restoreAsk;
+                  setRestoreAsk(null);
+                  void restorePausedIssue(issue.id, false).catch((err: unknown) => {
+                    setError(err instanceof Error ? err.message : tx("戻せませんでした", "Couldn’t restore"));
+                  });
+                }}
+              >
+                {tx("課題だけ戻す", "Restore the issue only")}
+              </button>
+              <button type="button" className="min-h-12 rounded-xl px-4 py-3 text-sm font-medium text-[#5f6368]" onClick={() => setRestoreAsk(null)}>
+                {tx("キャンセル", "Cancel")}
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </>
   );

@@ -24,6 +24,26 @@ import {
 } from "@/lib/projects/coachingContext";
 import { buildSituationWorkspacePhaseRows } from "@/lib/projects/situationWorkspacePhases";
 import { saveCoachingContextPatch } from "@/lib/projects/saveCoachingContextPatch";
+import {
+  applyFeatureRouteChangeRemote,
+  insertProjectFeature,
+  loadProjectFeatures,
+  migrateOverviewFeatures,
+  reorderProjectFeatures,
+  restorePausedIssueRemote,
+  updateProjectFeature,
+} from "@/lib/projects/projectFeatureStore";
+import {
+  canAddActiveFeature,
+  isActiveFeature,
+  displayFeaturesFromOverview,
+  overviewTextFromFeatures,
+  type FeatureStatus,
+  type IssueChoice,
+  type ProjectFeature,
+  type ProjectFeatureLog,
+} from "@/lib/projects/projectFeatures";
+import { parseProjectOverview, overviewGenreFromBusinessType } from "@/lib/projects/projectOverview";
 import type { UserSituation } from "@/lib/projects/userSituation";
 import { isValidProjectUuid, normalizeProjectIdParam } from "@/lib/projects/validateProjectId";
 import { logProjectActivity } from "@/lib/projects/projectActivity";
@@ -136,6 +156,9 @@ type Ctx = {
   coachingContext: CoachingContext;
   phases: Phase[];
   issues: Issue[];
+  features: ProjectFeature[];
+  featureLogs: ProjectFeatureLog[];
+  featuresAvailable: boolean;
   schedules: CalendarSchedule[];
   scheduleSaving: boolean;
   uid: string | null;
@@ -181,6 +204,7 @@ type Ctx = {
     dueDate?: string | null;
     beginAt?: string | null;
     phaseId?: string | null;
+    featureId?: string | null;
     genre?: TaskGenre;
     workFiles?: IssueWork["workFiles"];
     /** 大きさ（2日・3日・1週間） */
@@ -208,8 +232,22 @@ type Ctx = {
       assigneeIds?: string[] | null;
       dueDate?: string | null;
       beginAt?: string | null;
+      featureId?: string | null;
     },
   ) => Promise<void>;
+  addFeature: (name: string) => Promise<void>;
+  editFeature: (featureId: string, patch: { name?: string; memo?: string }) => Promise<void>;
+  setFeatureStatus: (featureId: string, status: FeatureStatus) => Promise<void>;
+  reorderFeatures: (orderedIds: string[]) => Promise<void>;
+  changeFeatureRoute: (input: {
+    action: "pause" | "drop" | "replace";
+    featureId: string;
+    reason: string;
+    newName?: string;
+    existingFeatureId?: string | null;
+    choices: Record<string, IssueChoice>;
+  }) => Promise<void>;
+  restorePausedIssue: (issueId: string, restoreFeature: boolean) => Promise<void>;
   updateIssueWorkflow: (issueId: string, workflow: IssueWorkflow) => Promise<void>;
   /** 答えを保存して課題を完了にする */
   completeIssue: (issueId: string, completionAnswer: string) => Promise<void>;
@@ -258,6 +296,9 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   const [coachingContext, setCoachingContext] = useState<CoachingContext>({});
   const [phases, setPhases] = useState<Phase[]>([]);
   const [issues, setIssues] = useState<Issue[]>([]);
+  const [features, setFeatures] = useState<ProjectFeature[]>([]);
+  const [featureLogs, setFeatureLogs] = useState<ProjectFeatureLog[]>([]);
+  const [featuresAvailable, setFeaturesAvailable] = useState(false);
   const [schedules, setSchedules] = useState<CalendarSchedule[]>([]);
   const [scheduleSaving, setScheduleSaving] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
@@ -334,6 +375,8 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         setCoachingContext({});
         setPhases([]);
         setIssues([]);
+        setFeatures([]);
+        setFeatureLogs([]);
         setSchedules([]);
         setCanEdit(false);
         setIsOwner(false);
@@ -412,6 +455,37 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       const nested = nestPhasesWithIssues(phaseRows, mappedIssues);
       setIssues(mappedIssues);
       setPhases(nested);
+      try {
+        const loaded = await loadProjectFeatures(client, projectId);
+        const ctx = parseCoachingContext(row.coaching_context);
+        if (loaded.available && editable) {
+          const genre = overviewGenreFromBusinessType(row.business_type);
+          const overview = parseProjectOverview(projectId, genre, ctx.projectOverview ?? null);
+          await migrateOverviewFeatures(
+            client,
+            projectId,
+            overview.fields.features ?? "",
+            Boolean(ctx.featuresMigratedAt),
+          );
+        }
+        const fresh = loaded.available ? await loadProjectFeatures(client, projectId) : loaded;
+        const overviewText = parseProjectOverview(
+          projectId,
+          overviewGenreFromBusinessType(row.business_type),
+          ctx.projectOverview ?? null,
+        ).fields.features ?? "";
+        const shown =
+          fresh.available && fresh.features.length === 0 && !editable
+            ? displayFeaturesFromOverview(projectId, overviewText)
+            : fresh.features;
+        setFeaturesAvailable(fresh.available);
+        setFeatures(shown);
+        setFeatureLogs(fresh.logs);
+      } catch {
+        setFeaturesAvailable(false);
+        setFeatures([]);
+        setFeatureLogs([]);
+      }
       const wsProject = projectRowToWorkspace(row, nested, mappedIssues, members);
       const meta = {
         thumbnail_url: row.thumbnail_url ?? null,
@@ -595,6 +669,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       dueDate?: string | null;
       beginAt?: string | null;
       phaseId?: string | null;
+      featureId?: string | null;
       genre?: TaskGenre;
       workFiles?: IssueWork["workFiles"];
       size?: MissionSize | null;
@@ -617,7 +692,8 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           (i) =>
             i.phaseId === phase.id &&
             i.status !== "done" &&
-            i.status !== "cancelled",
+            i.status !== "cancelled" &&
+            i.status !== "paused",
         );
         dueDate = dueIsoForNewIssueInPhase({
           projectStart: project.startDate,
@@ -633,6 +709,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       const id = await insertMission(supabase, {
         projectId,
         phaseId: input.phaseId,
+        featureId: input.featureId,
         title: input.title,
         description: input.description,
         status: input.status,
@@ -762,10 +839,12 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         assigneeIds?: string[] | null;
         dueDate?: string | null;
         beginAt?: string | null;
+        featureId?: string | null;
       },
     ) => {
       if (!supabase || !canEdit) return;
       const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (patch.featureId !== undefined) row.feature_id = patch.featureId;
       if (patch.title !== undefined) row.title = simplifyIssueText(patch.title.trim());
       if (patch.description !== undefined) row.description = patch.description === null ? "" : String(patch.description).trim();
       if (patch.priority !== undefined) row.priority = patch.priority;
@@ -795,6 +874,10 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       let { error: err } = await supabase.from("project_issues").update(row).eq("id", issueId);
       if (err && /assignee_ids|schema cache|42703/i.test(err.message)) {
         delete row.assignee_ids;
+        ({ error: err } = await supabase.from("project_issues").update(row).eq("id", issueId));
+      }
+      if (err && patch.featureId !== undefined && /feature_id|schema cache|42703/i.test(err.message)) {
+        delete row.feature_id;
         ({ error: err } = await supabase.from("project_issues").update(row).eq("id", issueId));
       }
       if (err && patch.beginAt !== undefined && /begin_at|schema cache|42703/i.test(err.message)) {
@@ -1147,6 +1230,110 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
     [canEdit, issues],
   );
 
+  const refreshFeatures = useCallback(async () => {
+    if (!supabase) return;
+    const loaded = await loadProjectFeatures(supabase, projectId);
+    setFeaturesAvailable(loaded.available);
+    setFeatures(loaded.features);
+    setFeatureLogs(loaded.logs);
+  }, [projectId]);
+
+  const syncOverviewFeatureText = useCallback(
+    async (nextFeatures: ProjectFeature[]) => {
+      if (!supabase || !canEdit) return;
+      const genre = overviewGenreFromBusinessType(projectMeta?.business_type);
+      const current = parseProjectOverview(projectId, genre, coachingContext.projectOverview ?? null);
+      const text = overviewTextFromFeatures(nextFeatures);
+      if ((current.fields.features ?? "") === text) return;
+      await saveCoachingContext({
+        projectOverview: {
+          ...current,
+          fields: { ...current.fields, features: text },
+          updatedAt: new Date().toISOString(),
+        },
+      });
+    },
+    [canEdit, coachingContext.projectOverview, projectId, projectMeta?.business_type, saveCoachingContext],
+  );
+
+  const addFeature = useCallback(
+    async (name: string) => {
+      if (!supabase || !canEdit) return;
+      if (!canAddActiveFeature(features)) throw new Error("作る予定・作成中・完成は10個までです");
+      const order = features.reduce((max, feature) => Math.max(max, feature.order), -1) + 1;
+      await insertProjectFeature(supabase, { projectId, name, order });
+      await refreshFeatures();
+      const loaded = await loadProjectFeatures(supabase, projectId);
+      await syncOverviewFeatureText(loaded.features);
+    },
+    [canEdit, features, projectId, refreshFeatures, syncOverviewFeatureText],
+  );
+
+  const editFeature = useCallback(
+    async (featureId: string, patch: { name?: string; memo?: string }) => {
+      if (!supabase || !canEdit) return;
+      const feature = features.find((item) => item.id === featureId);
+      if (!feature) return;
+      await updateProjectFeature(supabase, feature, patch);
+      await refreshFeatures();
+      if (patch.name !== undefined) {
+        const loaded = await loadProjectFeatures(supabase, projectId);
+        await syncOverviewFeatureText(loaded.features);
+      }
+    },
+    [canEdit, features, projectId, refreshFeatures, syncOverviewFeatureText],
+  );
+
+  const setFeatureStatus = useCallback(
+    async (featureId: string, status: FeatureStatus) => {
+      if (!supabase || !canEdit) return;
+      const feature = features.find((item) => item.id === featureId);
+      if (!feature || feature.status === status) return;
+      if (isActiveFeature({ status }) && !isActiveFeature(feature) && !canAddActiveFeature(features)) {
+        throw new Error("作る予定・作成中・完成は10個までです");
+      }
+      await updateProjectFeature(supabase, feature, { status });
+      await refreshFeatures();
+      const loaded = await loadProjectFeatures(supabase, projectId);
+      await syncOverviewFeatureText(loaded.features);
+    },
+    [canEdit, features, projectId, refreshFeatures, syncOverviewFeatureText],
+  );
+
+  const reorderFeatures = useCallback(
+    async (orderedIds: string[]) => {
+      if (!supabase || !canEdit) return;
+      await reorderProjectFeatures(supabase, projectId, orderedIds);
+      await refreshFeatures();
+    },
+    [canEdit, projectId, refreshFeatures],
+  );
+
+  const changeFeatureRoute = useCallback(
+    async (input: {
+      action: "pause" | "drop" | "replace";
+      featureId: string;
+      reason: string;
+      newName?: string;
+      existingFeatureId?: string | null;
+      choices: Record<string, IssueChoice>;
+    }) => {
+      if (!supabase || !canEdit) return;
+      await applyFeatureRouteChangeRemote(supabase, { projectId, ...input });
+      await reload();
+    },
+    [canEdit, projectId, reload],
+  );
+
+  const restorePausedIssue = useCallback(
+    async (issueId: string, restoreFeature: boolean) => {
+      if (!supabase || !canEdit) return;
+      await restorePausedIssueRemote(supabase, projectId, issueId, restoreFeature);
+      await reload();
+    },
+    [canEdit, projectId, reload],
+  );
+
   const value = useMemo(
     () =>
       ({
@@ -1159,6 +1346,9 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         coachingContext,
         phases,
         issues,
+        features,
+        featureLogs,
+        featuresAvailable,
         schedules,
         scheduleSaving,
         uid,
@@ -1182,6 +1372,12 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         saveCoachingContext,
         seedPhasesFromSituation,
         updateIssue,
+        addFeature,
+        editFeature,
+        setFeatureStatus,
+        reorderFeatures,
+        changeFeatureRoute,
+        restorePausedIssue,
         updateIssueWorkflow,
         completeIssue,
         setProjectCompletionDate,
@@ -1200,6 +1396,9 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       coachingContext,
       phases,
       issues,
+      features,
+      featureLogs,
+      featuresAvailable,
       schedules,
       scheduleSaving,
       uid,
@@ -1223,6 +1422,12 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       saveCoachingContext,
       seedPhasesFromSituation,
       updateIssue,
+      addFeature,
+      editFeature,
+      setFeatureStatus,
+      reorderFeatures,
+      changeFeatureRoute,
+      restorePausedIssue,
       updateIssueWorkflow,
       completeIssue,
       setProjectCompletionDate,

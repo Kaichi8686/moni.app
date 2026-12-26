@@ -166,7 +166,7 @@ export default function WorkspaceOverview() {
     if (at < 0) return null;
     const item = seg[at]!;
     if (item.status === "completed") return null;
-    const stepIssues = issues.filter((issue) => issue.phaseId === item.id && issue.status !== "cancelled");
+    const stepIssues = issues.filter((issue) => issue.phaseId === item.id && issue.status !== "cancelled" && issue.status !== "paused");
     return {
       id: item.id,
       title: item.title,

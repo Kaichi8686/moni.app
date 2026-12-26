@@ -66,12 +66,17 @@ import {
 } from "@/lib/workspace/issueWorkOpenMemory";
 import { createEmptyBoard, type IssueWorkspaceBoard } from "@/lib/workspace/issueWorkspaceBoard";
 import type { Issue, Member } from "@/lib/workspace/types";
+import { FeatureLinkChips } from "@/components/projects/workspace/features/FeatureLinkChips";
+import type { ProjectFeature } from "@/lib/projects/projectFeatures";
 
 type Props = {
   issue: Issue;
   members: Member[];
   stepLabel: string;
   genreLabel: string;
+  featureLabel?: string;
+  features?: ProjectFeature[];
+  onSaveFeature?: (featureId: string | null) => Promise<void>;
   uid: string | null;
   canEdit: boolean;
   onBack: () => void;
@@ -219,6 +224,9 @@ export function IssueTaskFilesPanel({
   members,
   stepLabel,
   genreLabel,
+  featureLabel,
+  features = [],
+  onSaveFeature,
   uid,
   canEdit,
   onBack,
@@ -1230,6 +1238,20 @@ export function IssueTaskFilesPanel({
             ) : null}
             <span className="truncate">{isMemo ? tx("メモ", "Memo") : issue.title}</span>
           </h1>
+          {!isMemo ? (
+            <p className="truncate text-[12px] text-zinc-500">{featureLabel || tx("全体", "Whole project")}</p>
+          ) : null}
+          {!isMemo && canEdit && onSaveFeature ? (
+            <div className="mt-2">
+              <FeatureLinkChips
+                features={features}
+                value={issue.featureId ?? null}
+                onChange={(featureId) => {
+                  void onSaveFeature(featureId);
+                }}
+              />
+            </div>
+          ) : null}
         </div>
         {!isMemo && canEdit ? (
           <div className="relative shrink-0">

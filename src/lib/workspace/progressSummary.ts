@@ -54,6 +54,7 @@ const STACK_COLORS: Record<IssueStatus, string> = {
   in_review: "bg-violet-400",
   done: "bg-emerald-500",
   cancelled: "bg-zinc-200",
+  paused: "bg-zinc-200",
 };
 
 export function statusBarColor(status: IssueStatus): string {
@@ -68,6 +69,7 @@ export function emptyIssueCounts(): IssueStatusCounts {
     in_review: 0,
     done: 0,
     cancelled: 0,
+    paused: 0,
   };
 }
 
@@ -84,8 +86,9 @@ function buildPhaseRows(phases: Phase[], todayKey: string): PhaseProgressRow[] {
       const active = issuesInRange(p.startDate, p.endDate, todayKey);
       const start = p.startDate.slice(0, 10);
       const end = p.endDate.slice(0, 10);
-      const total = p.issues.length;
-      const done = p.issues.filter((i) => i.status === "done").length;
+      const counted = p.issues.filter((i) => i.status !== "cancelled" && i.status !== "paused");
+      const total = counted.length;
+      const done = counted.filter((i) => i.status === "done").length;
       return {
         id: p.id,
         title: p.title,
@@ -180,7 +183,7 @@ export function buildProjectProgressSummary(
   phases: Phase[],
   schedules: CalendarSchedule[] = [],
 ): ProjectProgressSummary {
-  const activeIssues = issues.filter((i) => i.status !== "cancelled");
+  const activeIssues = issues.filter((i) => i.status !== "cancelled" && i.status !== "paused");
   const counts = countByStatus(issues);
   const doneCount = counts.done;
   const openCount = activeIssues.filter((i) => i.status !== "done").length;

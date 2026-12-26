@@ -76,7 +76,7 @@ export default function WorkspaceRoadmapView() {
   const detailPhaseGoal = detailPhase?.goal;
 
   const openIssueCount = useMemo(
-    () => issues.filter((i) => i.status !== "done" && i.status !== "cancelled").length,
+    () => issues.filter((i) => i.status !== "done" && i.status !== "cancelled" && i.status !== "paused").length,
     [issues],
   );
 

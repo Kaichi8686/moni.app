@@ -316,10 +316,15 @@ export function isOverviewFieldFilled(_field: OverviewFieldDef, value: OverviewF
 export function countRequiredProgress(
   genre: OverviewGenre,
   fields: Record<string, OverviewFieldValue>,
+  featureCount?: number,
 ): { filled: number; required: number } {
   const required = requiredFieldsForGenre(genre);
   const filled = required.filter((field) => isOverviewFieldFilled(field, fields[field.id])).length;
-  return { filled, required: required.length };
+  if (featureCount == null) return { filled, required: required.length };
+  return {
+    filled: filled + (featureCount > 0 ? 1 : 0),
+    required: required.length + 1,
+  };
 }
 
 /** 手書きの期日を YYYY-MM-DD にする。読めなければ空。 */

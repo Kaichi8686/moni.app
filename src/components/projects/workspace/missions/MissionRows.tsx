@@ -18,11 +18,13 @@ export const MISSION_COVER = "text-left after:absolute after:inset-0 after:conte
 function MissionMeta({
   issue,
   genreLabel,
+  featureLabel,
   people,
   doing,
 }: {
   issue: Issue;
   genreLabel: string;
+  featureLabel?: string;
   people: Member[];
   doing: boolean;
 }) {
@@ -38,6 +40,7 @@ function MissionMeta({
         // せまいときは、アイコンでも分かるジャンル名のほうを短くして、期限を残す
         <span className="min-w-0 truncate">{genreLabel}</span>
       )}
+      {featureLabel ? <span className="min-w-0 truncate">・{featureLabel}</span> : null}
       {people.length > 0 ? (
         <span className="mx-1.5 flex shrink-0">
           <MissionFaces people={people} small />
@@ -122,6 +125,7 @@ type CardProps = {
   genre: GenreDisplayMeta;
   /** 左上に出すジャンル名 */
   genreLabel: string;
+  featureLabel?: string;
   /** このミッションをやる人 */
   people: Member[];
   /** 始めているか。まだなら「はじめる」を出す */
@@ -141,6 +145,7 @@ export function MissionCard({
   issue,
   genre,
   genreLabel,
+  featureLabel,
   people,
   doing,
   isNew,
@@ -158,7 +163,10 @@ export function MissionCard({
       } ${className}`}
     >
       <div className="flex min-h-[30px] items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-[12.5px] text-[#5f6368]">{genreLabel}</p>
+        <p className="min-w-0 truncate text-[12.5px] text-[#5f6368]">
+          {genreLabel}
+          {featureLabel ? ` · ${featureLabel}` : ""}
+        </p>
         <CardDue issue={issue} doing={doing} onEditDue={onEditDue} />
       </div>
       <div className="mb-3.5 mt-2.5 flex items-center gap-3">
@@ -212,6 +220,7 @@ export function MissionRow({
   issue,
   genre,
   genreLabel,
+  featureLabel,
   people,
   busy,
   onOpen,
@@ -221,6 +230,7 @@ export function MissionRow({
   issue: Issue;
   genre: GenreDisplayMeta;
   genreLabel: string;
+  featureLabel?: string;
   /** このミッションをやる人 */
   people: Member[];
   busy: boolean;
@@ -250,7 +260,7 @@ export function MissionRow({
         </button>
         <div className="mt-0.5 flex items-center gap-1.5">
           <MissionGenreTile meta={genre} size="sm" />
-          <MissionMeta issue={issue} genreLabel={genreLabel} people={people} doing={doing} />
+          <MissionMeta issue={issue} genreLabel={genreLabel} featureLabel={featureLabel} people={people} doing={doing} />
         </div>
       </div>
       {doing ? (

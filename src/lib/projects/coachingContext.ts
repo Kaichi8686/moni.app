@@ -78,6 +78,8 @@ export type CoachingContext = {
   starterWho?: string;
   /** はじめの道で「あとで決める」にしたマス */
   starterSkipped?: string[];
+  /** 概要の「主な機能」を機能リストへ移した日時。移行を一度だけ行う */
+  featuresMigratedAt?: string;
 };
 
 export type WaypointHistoryEntry = {
@@ -203,6 +205,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
   const starterSkipped = Array.isArray(o.starterSkipped)
     ? o.starterSkipped.filter((item): item is string => typeof item === "string")
     : undefined;
+  const featuresMigratedAt = typeof o.featuresMigratedAt === "string" ? o.featuresMigratedAt : undefined;
 
   return {
     dreamStatement,
@@ -228,6 +231,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     projectOverview,
     starterWho,
     starterSkipped,
+    featuresMigratedAt,
   };
 }
 
@@ -299,6 +303,11 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const parsed = parseStoredOverview(patch.projectOverview);
     if (parsed) next.projectOverview = parsed;
     else delete next.projectOverview;
+  }
+  if (patch.featuresMigratedAt !== undefined) {
+    const stamp = patch.featuresMigratedAt.trim();
+    if (stamp) next.featuresMigratedAt = stamp;
+    else delete next.featuresMigratedAt;
   }
   return next;
 }
