@@ -1,3 +1,4 @@
+import { parseStarterLog, type StarterLog } from "@/lib/projects/starterRoad";
 import { inferUserSituationFromLegacyCategory, parseUserSituation, type UserSituation } from "@/lib/projects/userSituation";
 import {
   parseGenreMemos,
@@ -78,6 +79,8 @@ export type CoachingContext = {
   starterWho?: string;
   /** はじめの道で「あとで決める」にしたマス */
   starterSkipped?: string[];
+  /** はじめの道で答えた内容（ロードマップの「スタート」で見返す） */
+  starterLog?: StarterLog;
 };
 
 export type WaypointHistoryEntry = {
@@ -228,6 +231,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     projectOverview,
     starterWho,
     starterSkipped,
+    starterLog: parseStarterLog(o.starterLog),
   };
 }
 
@@ -294,6 +298,9 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const n = parseCheckCount(patch.waypointCheckAtCompleted);
     if (n === undefined) delete next.waypointCheckAtCompleted;
     else next.waypointCheckAtCompleted = n;
+  }
+  if (patch.starterLog !== undefined) {
+    next.starterLog = { ...prev.starterLog, ...patch.starterLog };
   }
   if (patch.projectOverview !== undefined) {
     const parsed = parseStoredOverview(patch.projectOverview);

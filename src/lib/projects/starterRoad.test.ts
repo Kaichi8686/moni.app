@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mergeCoachingContext, parseCoachingContext } from "./coachingContext";
-import { shouldShowStarterRoad, starterStates } from "./starterRoad";
+import { buildStartEntries, shouldShowStarterRoad, starterStates } from "./starterRoad";
 
 const empty = { idea: "", goal: "", why: "", who: "", skipped: [], phaseCount: 0, issueCount: 0 };
 
@@ -35,4 +35,29 @@ test("選んだ人と飛ばしたマスは、保存しても残る", () => {
   const parsed = parseCoachingContext(JSON.parse(JSON.stringify(saved)));
   assert.equal(parsed.starterWho, "地域の人");
   assert.deepEqual(parsed.starterSkipped, ["idea"]);
+});
+
+test("はじめの記録は1つずつ足され、前の分は消えない", () => {
+  const at = "2026-12-26T00:00:00.000Z";
+  const first = mergeCoachingContext({}, { starterLog: { idea: { text: "アプリ", at } } });
+  const both = mergeCoachingContext(first, { starterLog: { goal: { text: "公開", at } } });
+  assert.deepEqual(parseCoachingContext(JSON.parse(JSON.stringify(both))).starterLog, {
+    idea: { text: "アプリ", at },
+    goal: { text: "公開", at },
+  });
+});
+
+test("スタートには、書き直したあとも、はじめの答えを出す", () => {
+  const at = "2026-12-26T00:00:00.000Z";
+  assert.deepEqual(
+    buildStartEntries({
+      log: { goal: { text: "はじめのゴール", at } },
+      skipped: ["who"],
+      current: { idea: "アプリ", goal: "書き直したゴール", who: "あとで選んだ人", step: "" },
+    }),
+    [
+      { square: "idea", text: "アプリ", at: null },
+      { square: "goal", text: "はじめのゴール", at },
+    ],
+  );
 });

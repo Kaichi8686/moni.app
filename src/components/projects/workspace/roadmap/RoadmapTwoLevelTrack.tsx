@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Flag, House, Star } from "lucide-react";
+import { Check, Flag, House, Star } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import type { StartEntry } from "@/lib/projects/starterRoad";
 import {
   activeSegmentOf,
   buildOverviewTrack,
@@ -24,6 +25,8 @@ type Props = {
   listHref: string;
   /** プロジェクトのゴール（ゴールの詳細に出す） */
   goalTitle?: string;
+  /** はじめにやったこと（スタートを押したときに出す） */
+  startEntries?: readonly StartEntry[];
   /** 詳細の「詳しく」を押したとき（中間地点のシートを開く） */
   onSelectWaypoint?: (index: number) => void;
 };
@@ -128,6 +131,7 @@ function Line({ solid, className = "" }: { solid: boolean; className?: string })
  * 下の吹き出しは2種類で、指している場所と中身をそろえる。
  * - ふだん: 「いまここ」を指して、いまの区間（地点 → 地点）のステップを出す
  * - 旗・ゴールを押したとき: その旗を指して、到達状態と詳細を出す。もう一度押すといまの区間に戻る
+ * - スタートを押したとき: はじめにやったことを出す
  * - 地点のあいだを押したとき: そこを指して、その区間のステップを出す。「いまここ」を押すといまの区間に戻る
  */
 export function RoadmapTwoLevelTrack({
@@ -136,13 +140,14 @@ export function RoadmapTwoLevelTrack({
   currentStepId,
   listHref,
   goalTitle,
+  startEntries = [],
   onSelectWaypoint,
 }: Props) {
-  const { tx } = useI18n();
+  const { tx, locale } = useI18n();
   const reduceMotion = useReducedMotion();
   /**
    * 押した場所。null ならいまの区間を出す。
-   * place: k = 中間地点 k、waypoints.length = ゴール / section: 区間の番号
+   * place: -1 = スタート、k = 中間地点 k、waypoints.length = ゴール / section: 区間の番号
    */
   const [selected, setSelected] = useState<{ kind: "place" | "section"; index: number } | null>(null);
 
@@ -179,9 +184,10 @@ export function RoadmapTwoLevelTrack({
           overview.marker.fraction
       : null;
 
-  /** 押せる地点の番号（旗 k → k、ゴール → waypoints.length） */
+  /** 押せる地点の番号（スタート → -1、旗 k → k、ゴール → waypoints.length） */
   const placeOfItem = (i: number): number | null => {
     const item = overview.items[i]!;
+    if (item.kind === "start") return -1;
     if (item.kind === "flag") return item.waypointIndex;
     if (item.kind === "goal") return waypoints.length;
     return null;
@@ -202,7 +208,54 @@ export function RoadmapTwoLevelTrack({
 
   /* ---------- 吹き出しの中身 ---------- */
   let bubble: ReactNode;
-  if (selectedItem?.kind === "goal") {
+  if (selectedItem?.kind === "start") {
+    const labels: Record<StartEntry["square"], string> = {
+      idea: tx("やりたいこと", "The idea"),
+      goal: tx("行きたかったところ", "Where you wanted to go"),
+      who: tx("喜んでほしい人", "Who you wanted to make happy"),
+      step: tx("最初の一歩", "The first step"),
+    };
+    const dateOf = (at: string | null) => {
+      const date = at ? new Date(at) : null;
+      if (!date || Number.isNaN(date.getTime())) return "";
+      return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "ja-JP", {
+        timeZone: "Asia/Tokyo",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+      }).format(date);
+    };
+    bubble = (
+      <>
+        <p className="text-[11px] font-bold text-[#E65100]">{placeName("start")}</p>
+        <p className="mt-0.5 text-[17px] font-black leading-snug text-[#202124]">
+          {tx("はじめにやったこと", "How it started")}
+        </p>
+        {startEntries.length === 0 ? (
+          <p className="mt-2 text-[13px] text-[#5F6368]">{tx("はじめの記録はありません", "No record of the start")}</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {startEntries.map((entry) => (
+              <li key={entry.square} className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FF9600] text-white">
+                  <Check className="h-3 w-3" strokeWidth={3.5} aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex justify-between gap-2 text-[11px] text-[#5F6368]">
+                    <span>{labels[entry.square]}</span>
+                    <span className="shrink-0 tabular-nums">{dateOf(entry.at)}</span>
+                  </p>
+                  <p className="whitespace-pre-line break-words text-[14px] font-bold leading-snug text-[#202124]">
+                    {entry.text}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    );
+  } else if (selectedItem?.kind === "goal") {
     bubble = (
       <>
         <p className="text-[11px] font-bold text-[#E65100]">{tx("プロジェクトのゴール", "Project goal")}</p>
@@ -409,7 +462,7 @@ export function RoadmapTwoLevelTrack({
           const place = placeOfItem(i);
           if (place === null) return null;
           const isOpen = i === selectedAt;
-          const label = item.kind === "goal" ? placeName("goal") : placeName(place);
+          const label = placeName(item.kind === "goal" || item.kind === "start" ? item.kind : place);
           return (
             <button
               key={`b-${i}`}

@@ -21,7 +21,7 @@ import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadma
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
-import { shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
+import { buildStartEntries, shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   firstOpenWaypoint,
@@ -240,8 +240,9 @@ export default function WorkspaceOverview() {
           values={{ idea, goal: projectGoal, who: starter.who || problemMotivation }}
           stepReady={roadmap.canEdit}
           onSave={async (square, value) => {
+            const starterLog = { [square]: { text: value, at: new Date().toISOString() } };
             if (square === "who") {
-              await saveCoachingContext({ starterWho: value });
+              await saveCoachingContext({ starterWho: value, starterLog });
               return;
             }
             await persistProjectMotivationAndGoal({
@@ -252,6 +253,7 @@ export default function WorkspaceOverview() {
               projectGoal: square === "goal" ? value : projectGoal,
               whatToDo: square === "idea" ? value : idea,
             });
+            await saveCoachingContext({ starterLog });
             await reload();
           }}
           onSkip={(square) =>
@@ -365,6 +367,16 @@ export default function WorkspaceOverview() {
               currentStepId={currentStep?.id ?? null}
               listHref={roadmapEditHref}
               goalTitle={projectGoal}
+              startEntries={buildStartEntries({
+                log: coachingContext.starterLog,
+                skipped: starter.skipped,
+                current: {
+                  idea,
+                  goal: projectGoal,
+                  who: starter.who,
+                  step: segmentPhases.flat()[0]?.title ?? "",
+                },
+              })}
               onSelectWaypoint={(index) => {
                 const waypoint = waypointItems[index];
                 if (!waypoint) return;
