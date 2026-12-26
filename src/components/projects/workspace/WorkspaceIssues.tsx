@@ -25,7 +25,7 @@ import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWork
 import { GenreCreateWizard } from "@/components/projects/workspace/GenreCreateWizard";
 import { IssueCreateWizard } from "@/components/projects/workspace/IssueCreateWizard";
 import { IssueTaskFilesPanel } from "@/components/projects/workspace/IssueTaskFilesPanel";
-import { assigneeNames, isIssueAssignedTo, issueAssigneeIds } from "@/lib/workspace/issueAssignees";
+import { assigneeNames, issueAssigneeIds } from "@/lib/workspace/issueAssignees";
 import { requiredFilesReady } from "@/lib/workspace/issueWorkFiles";
 import {
   hasMissionStartArrived,
@@ -837,27 +837,9 @@ export default function WorkspaceIssues() {
     }
   }
 
-  /** 自分（exceptId）以外の担当の名前。1人だけなら空 */
-  function othersOf(issue: Issue, exceptId = uid): string {
-    return issueAssigneeIds(issue)
-      .filter((id) => id !== exceptId)
-      .map((id) => names[id])
-      .filter(Boolean)
-      .join("・");
-  }
-
   const genreOf = (issue: Issue) => resolveGenreMeta(issue.genre, customGenres);
 
-  /** 「つくる」「ゆいと」など、期限の前に出すひとこと */
-  function notesOf(issue: Issue, show: { genre?: boolean }): string[] {
-    const meta = genreOf(issue);
-    const others = othersOf(issue);
-    const mine = isIssueAssignedTo(issue, uid);
-    return [
-      show.genre ? (locale === "en" ? meta.en : meta.ja) : "",
-      mine && others ? tx(`${others}と`, `With ${others}`) : "",
-    ].filter(Boolean);
-  }
+  const genreLabelOf = (issue: Issue) => (locale === "en" ? genreOf(issue).en : genreOf(issue).ja);
 
   function renderCard(issue: Issue) {
     return (
@@ -866,7 +848,7 @@ export default function WorkspaceIssues() {
         className="w-full shrink-0 snap-start snap-always"
         issue={issue}
         genre={genreOf(issue)}
-        genreLabel={locale === "en" ? genreOf(issue).en : genreOf(issue).ja}
+        genreLabel={genreLabelOf(issue)}
         people={peopleOf(issue)}
         doing={isMissionDoing(issue)}
         isNew={issue.id === startedId}
@@ -885,7 +867,8 @@ export default function WorkspaceIssues() {
         key={issue.id}
         issue={issue}
         genre={genreOf(issue)}
-        notes={notesOf(issue, { genre: !isMissionDoing(issue) })}
+        genreLabel={genreLabelOf(issue)}
+        people={peopleOf(issue)}
         busy={startingId !== null || completingId === issue.id}
         onOpen={() => openMission(issue)}
         onStart={canEdit ? () => void startMission(issue) : undefined}
