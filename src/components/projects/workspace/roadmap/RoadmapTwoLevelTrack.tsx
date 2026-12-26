@@ -157,9 +157,9 @@ export function RoadmapTwoLevelTrack({
   /** 省略などで道から消えた区間は、いまの区間に戻す */
   const selectedGap =
     selected?.kind === "section"
-      ? overview.segments.find((seg) => seg.opensSegment === selected.index) ?? null
+      ? overview.segments.find((seg) => seg.segmentIndex === selected.index) ?? null
       : null;
-  const sectionIndex = selectedGap ? selectedGap.opensSegment : active;
+  const sectionIndex = selectedGap?.segmentIndex ?? active;
   const section = useMemo(
     () => buildZoomTrack(waypoints, segments, sectionIndex, currentStepId),
     [currentStepId, sectionIndex, segments, waypoints],
@@ -381,7 +381,9 @@ export function RoadmapTwoLevelTrack({
 
         {/* 地点のあいだ。見た目は道のまま、押すとその区間が開く（旗のボタンはこの上に重なる） */}
         {overview.segments.map((seg) => {
-          const to = seg.opensSegment;
+          const to = seg.segmentIndex;
+          /** ⋯の隣は押せない */
+          if (to === null) return null;
           const fromName = placeName(to === 0 ? "start" : to - 1);
           const toName = placeName(to >= waypoints.length ? "goal" : to);
           return (
@@ -419,7 +421,7 @@ export function RoadmapTwoLevelTrack({
                   : tx(`${label}の詳しい内容を見る`, `Show details for ${label}`)
               }
               onClick={() => setSelected(isOpen ? null : { kind: "place", index: place })}
-              className="absolute -top-2 flex h-[46px] w-[30px] -translate-x-1/2 items-center justify-center rounded-full active:scale-[0.98] active:brightness-[0.85] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF9600]"
+              className="absolute -top-2 flex h-[46px] w-10 -translate-x-1/2 items-center justify-center rounded-full active:scale-[0.98] active:brightness-[0.85] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF9600]"
               style={{ left: pct(positions[i]!) }}
             >
               <span
@@ -440,7 +442,7 @@ export function RoadmapTwoLevelTrack({
                   ? tx(`クリアした中間地点${item.count}つを一覧で見る`, `See ${item.count} cleared waypoints in the list`)
                   : tx(`この先の中間地点${item.count}つを一覧で見る`, `See ${item.count} upcoming waypoints in the list`)
               }
-              className="absolute -top-2 flex h-[46px] w-[30px] -translate-x-1/2 items-center justify-center active:scale-[0.98] active:brightness-[0.85]"
+              className="absolute -top-2 flex h-[46px] w-10 -translate-x-1/2 items-center justify-center active:scale-[0.98] active:brightness-[0.85]"
               style={{ left: pct(positions[i]!) }}
             >
               <FoldPill side={item.side} />
