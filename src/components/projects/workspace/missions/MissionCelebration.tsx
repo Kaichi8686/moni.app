@@ -17,7 +17,7 @@ type Props = {
   streakDays: number;
   /** まだ残っているとき「つぎをえらぶ」（どれからやるかは自分で決める） */
   hasNext: boolean;
-  /** 全部クリアして「ここまでをふり返る」へ進めるとき */
+  /** 全部クリアして「次のステップへ」を出すとき */
   onCheckStep?: () => void;
   onNext: () => void;
   onClose: () => void;
@@ -39,7 +39,7 @@ export function MissionCelebration({
   const [shownDone, setShownDone] = useState(Math.max(0, done - 1));
   const remaining = Math.max(0, total - done);
   const primary = onCheckStep
-    ? { label: tx("ここまでをふり返る", "Look back so far"), run: onCheckStep }
+    ? { label: tx("次のステップへ", "Go to the next step"), run: onCheckStep }
     : hasNext
       ? { label: tx("つぎをえらぶ", "Pick the next one"), run: onNext }
       : { label: tx("とじる", "Close"), run: onClose };
