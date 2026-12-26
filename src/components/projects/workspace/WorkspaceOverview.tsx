@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Flag, PenLine, Plus, Sparkles } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
+import { StarterRoad } from "@/components/projects/workspace/StarterRoad";
 import { ProjectOverviewBar } from "@/components/projects/workspace/ProjectOverviewBar";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
@@ -16,22 +17,20 @@ import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
 import { roadmapProgressPct } from "@/lib/roadmap/stepJourney";
 import { isIssueSubmitted } from "@/lib/workspace/issueWork";
-import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapStepCreateSheet";
 import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointPeekSheet";
-import { RoadmapWaypointCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointCreateSheet";
-import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
+import { shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   firstOpenWaypoint,
   isPhaseCompleted,
   backfillWaypointReached,
   partitionNearHorizon,
-  resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
-import { addDays } from "date-fns";
+import { WAYPOINT_PROMPT_EVERY } from "@/lib/roadmap/stepPrompts";
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
 import { ProjectOfficePreview } from "@/components/project-office/ProjectOfficePreview";
 
@@ -46,9 +45,9 @@ export default function WorkspaceOverview() {
     loading,
     canEdit,
     coachingContext,
-    reload: wsReload,
     uid,
     saveCoachingContext,
+    reload,
   } = useProjectWorkspace();
   const roadmap = useRoadmapProject(projectId);
   /** ステップを決める → ミッション → 「ここまでをふり返る」 → 次のステップ（ミッションタブと同じ流れ） */
@@ -61,9 +60,6 @@ export default function WorkspaceOverview() {
   const problemMotivation = projectBrief.problemMotivation.trim();
   const roadmapEditHref = `/projects/${projectId}/roadmap`;
   const [goalDetailOpen, setGoalDetailOpen] = useState(false);
-  const [createSheetOpen, setCreateSheetOpen] = useState(false);
-  const [createSheetMode, setCreateSheetMode] = useState<"default" | "next">("default");
-  const [createBusy, setCreateBusy] = useState(false);
   const [peekWaypoint, setPeekWaypoint] = useState<{
     id: string;
     title: string;
@@ -71,12 +67,10 @@ export default function WorkspaceOverview() {
     status: "planned" | "in_progress" | "paused" | "completed";
     index: number;
   } | null>(null);
-  /** 中間地点を決めるシート */
-  const [waypointCreateOpen, setWaypointCreateOpen] = useState(false);
   const selfMember = project?.members.find((m) => m.id === uid);
   const selfName = selfMember?.name?.trim() || tx("あなた", "You");
-  /** 社会に与えたい影響（Why）とゴールの両方が入るまで、ステップは決めない */
-  const briefReady = Boolean(problemMotivation && projectGoal);
+  /** 最初に決めるのはゴールだけ。Why と中間地点は、少し進んでから聞く（promptsAfterStep） */
+  const briefReady = Boolean(projectGoal);
 
   /**
    * 「すべて見る」地図ページと同じ project_phases を使う。
@@ -90,7 +84,6 @@ export default function WorkspaceOverview() {
   }, [roadmap.phases, workspacePhases]);
 
   const {
-    nearSteps: nearPhases,
     waypoints: waypointPhases,
     segments: segmentPhases,
     activeSegment,
@@ -225,9 +218,57 @@ export default function WorkspaceOverview() {
     currentStep && currentStep.issueTotal > 0 && currentStep.issueDone >= currentStep.issueTotal,
   );
 
+  const idea = projectBrief.whatToDo.trim();
+  const starter = {
+    idea,
+    goal: projectGoal,
+    why: problemMotivation,
+    who: coachingContext.starterWho ?? "",
+    skipped: coachingContext.starterSkipped ?? [],
+    phaseCount: sortedPhases.length,
+    issueCount: issues.length,
+  };
+  if (canEdit && shouldShowStarterRoad(starter)) {
+    // flow.element は下の概要と同じ位置に置く（最初の一歩を保存した瞬間にシートが作り直されないように）
+    return (
+      <>
+      <div className="mx-auto max-w-3xl pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pt-3">
+        <ProjectDeletionVoteBanner />
+        <StarterRoad
+          projectName={project.name}
+          states={starterStates(starter)}
+          values={{ idea, goal: projectGoal, who: starter.who || problemMotivation }}
+          stepReady={roadmap.canEdit}
+          onSave={async (square, value) => {
+            if (square === "who") {
+              await saveCoachingContext({ starterWho: value });
+              return;
+            }
+            await persistProjectMotivationAndGoal({
+              projectId,
+              coachingContext,
+              description: project.description,
+              problemMotivation,
+              projectGoal: square === "goal" ? value : projectGoal,
+              whatToDo: square === "idea" ? value : idea,
+            });
+            await reload();
+          }}
+          onSkip={(square) =>
+            saveCoachingContext({ starterSkipped: [...starter.skipped.filter((item) => item !== square), square] })
+          }
+          onDecideStep={flow.openNextStep}
+        />
+      </div>
+      {flow.element}
+      </>
+    );
+  }
+
   return (
+    <>
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
-      <ProjectOverviewBar />
+      <ProjectOverviewBar hideUntilRoot={!problemMotivation} />
       <section className="-mx-4 -mt-4 border-b border-zinc-200 bg-white md:-mx-6 md:-mt-5">
         <ProjectOfficePreview
           projectId={projectId}
@@ -288,7 +329,12 @@ export default function WorkspaceOverview() {
           </div>
           {/* 未入力はゴール CTA、入力後は同じ位置にゴールバナー */}
           <div className="mb-4">
-            <ProjectBriefSection />
+            <ProjectBriefSection
+              onSaved={() => {
+                // ゴールを書いたら、そのまま最初の一歩へ
+                if (roadmap.canEdit && sortedPhases.length === 0) flow.openNextStep();
+              }}
+            />
           </div>
           {problemMotivation ? (
             <button
@@ -298,6 +344,17 @@ export default function WorkspaceOverview() {
             >
               <span className="text-[11px] text-[#5F6368]">{tx("社会に与えたい影響", "The impact you want to have")}</span>
               <span className="text-[14px] font-medium leading-relaxed text-[#202124]">{problemMotivation}</span>
+            </button>
+          ) : canEdit && briefReady && completedSteps > 0 ? (
+            <button
+              type="button"
+              onClick={flow.openWhy}
+              className="mb-4 flex min-h-11 w-full flex-col gap-0.5 text-left active:scale-[0.98] active:brightness-[0.85]"
+            >
+              <span className="text-[11px] text-[#5F6368]">{tx("社会に与えたい影響", "The impact you want to have")}</span>
+              <span className="text-[14px] font-bold leading-relaxed text-[#E65100]">
+                {tx("誰の、どんな顔が見たい？ 書いてみる", "Whose face do you want to see light up? Write it")}
+              </span>
             </button>
           ) : null}
 
@@ -391,7 +448,6 @@ export default function WorkspaceOverview() {
                   {canEdit && briefReady ? (
                     <button
                       type="button"
-                      disabled={createBusy}
                       onClick={flow.openNextStep}
                       className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[#8A3FFC] bg-white px-4 text-[13px] font-bold text-[#6F2BD9] active:scale-[0.98] active:brightness-[0.85] disabled:opacity-50"
                     >
@@ -399,10 +455,10 @@ export default function WorkspaceOverview() {
                       {tx("その次のステップも決める", "Plan the step after this")}
                     </button>
                   ) : null}
-                  {canEdit && briefReady && waypointPhases.length === 0 ? (
+                  {canEdit && briefReady && waypointPhases.length === 0 && completedSteps >= WAYPOINT_PROMPT_EVERY ? (
                     <button
                       type="button"
-                      onClick={() => setWaypointCreateOpen(true)}
+                      onClick={flow.openWaypointCreate}
                       className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#E8EAED] bg-white px-4 text-[13px] font-medium text-[#E65100] active:scale-[0.98] active:brightness-[0.85]"
                     >
                       <Flag className="h-4 w-4" aria-hidden />
@@ -416,20 +472,15 @@ export default function WorkspaceOverview() {
             <div className="mt-6">
                 <button
                   type="button"
-                  disabled={!canEdit || !roadmap.canEdit || createBusy}
+                  disabled={!canEdit || !roadmap.canEdit}
                   onClick={() => {
                     if (!canEdit || !roadmap.canEdit) return;
                     if (!briefReady) {
-                      /** まず社会に与えたい影響とゴールを決める（概要の入力画面を開く） */
+                      /** まずゴールを決める（概要の入力画面を開く） */
                       window.dispatchEvent(new Event("moni:edit-project-brief"));
                       return;
                     }
-                    if (waypointPhases.length === 0) {
-                      setWaypointCreateOpen(true);
-                      return;
-                    }
-                    setCreateSheetMode("default");
-                    setCreateSheetOpen(true);
+                    flow.openNextStep();
                   }}
                   className="flex w-full flex-col items-center gap-3 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-10 text-center transition hover:border-orange-300 hover:bg-orange-50/40 disabled:opacity-50"
                 >
@@ -437,39 +488,25 @@ export default function WorkspaceOverview() {
                     <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
                   </span>
                   <span className="text-sm font-semibold text-zinc-800">
-                    {briefReady
-                      ? waypointPhases.length === 0
-                        ? tx("まず、中間地点を決めよう", "First, set a waypoint")
-                        : activeSegment > 0
-                          ? tx("次のステップを決めよう", "Decide the next step")
-                          : tx("最初のステップを決めよう", "Decide your first step")
-                      : tx("まず、影響とゴールを決めよう", "First, set your impact and goal")}
+                    {!briefReady
+                      ? tx("まず、ゴールを決めよう", "First, set your goal")
+                      : completedSteps === 0
+                        ? tx("最初の一歩を決めよう", "Decide your first step")
+                        : tx("次のステップを決めよう", "Decide the next step")}
                   </span>
                   <span className="max-w-xs text-[13px] text-zinc-500">
-                    {briefReady
-                      ? waypointPhases.length === 0
-                        ? tx(
-                            "ゴールの手前に、目印を1つ置きます。2つの質問に答えるだけ。",
-                            "Place one marker before the goal. Just two questions.",
-                          )
-                        : (activeSegment > 0
-                            ? activeSegment >= waypointPhases.length
-                              ? tx(
-                                  "中間地点に着きました。ゴールに向けて「〜な状態」で書きましょう。",
-                                  "You reached a waypoint. Write the next arrival states toward the goal.",
-                                )
-                              : tx(
-                                  "中間地点に着きました。次の中間地点に向けて「〜な状態」で書きましょう。",
-                                  "You reached a waypoint. Write the next arrival states toward the next one.",
-                                )
-                            : tx(
-                                "まずは最初の1〜2個から。「〜な状態」で書きましょう。",
-                                "Start with 1–2. Write them as arrival states.",
-                              ))
-                      : tx(
-                          "社会にどのような影響を与えたいかと、ゴールを決めると、最初の一歩を考えられます。",
-                          "Once you set the impact you want to have and your goal, you can plan your first step.",
-                        )}
+                    {!briefReady
+                      ? tx(
+                          "「いつまでに、何ができていたらうれしい？」に答えるだけ。",
+                          "Just answer: by when, and what would you love to have done?",
+                        )
+                      : completedSteps === 0
+                        ? tx("今週できる小さなことを1つ。候補から選べます。", "One small thing for this week. You can pick from ideas.")
+                        : activeSegment > 0 && activeSegment >= waypointPhases.length
+                          ? tx("中間地点に着きました。ゴールに向けて、次を決めましょう。", "You reached a waypoint. Decide what comes next toward the goal.")
+                          : activeSegment > 0
+                            ? tx("中間地点に着きました。次の中間地点に向けて決めましょう。", "You reached a waypoint. Decide what comes next toward the next one.")
+                            : tx("候補から選ぶか、自分で書けます。", "Pick from ideas or write your own.")}
                   </span>
                 </button>
             </div>
@@ -497,51 +534,6 @@ export default function WorkspaceOverview() {
             canEdit={false}
           />
         ) : null}
-
-        <RoadmapStepCreateSheet
-          open={createSheetOpen}
-          busy={createBusy}
-          mode={createSheetMode}
-          initialIcon={resolveRoadmapMarkId(undefined, nearPhases.length)}
-          onClose={() => {
-            setCreateSheetOpen(false);
-            setCreateSheetMode("default");
-          }}
-          onSubmit={async (values) => {
-            setCreateBusy(true);
-            try {
-              await flow.createStep(values);
-            } finally {
-              setCreateBusy(false);
-            }
-          }}
-        />
-
-        <RoadmapWaypointCreateSheet
-          open={waypointCreateOpen}
-          goal={projectGoal}
-          onClose={() => setWaypointCreateOpen(false)}
-          onSubmit={async (title) => {
-            const currentIds = resolveWaypointIdsForPersist(
-              sortedPhases,
-              coachingContext.roadmapWaypointIds,
-            );
-            const start = new Date();
-            const newId = await roadmap.createPhase({
-              title,
-              startDate: start.toISOString(),
-              endDate: addDays(start, 28).toISOString(),
-              status: "planned",
-            });
-            if (!newId) throw new Error(tx("目印を追加できませんでした", "Could not add the waypoint"));
-            await saveCoachingContext({ roadmapWaypointIds: [...currentIds, newId] });
-            await wsReload();
-            if (nearPhases.length === 0) {
-              setCreateSheetMode("default");
-              setCreateSheetOpen(true);
-            }
-          }}
-        />
 
         <RoadmapWaypointPeekSheet
           open={Boolean(peekWaypoint)}
@@ -574,9 +566,10 @@ export default function WorkspaceOverview() {
           }
         />
 
-        {flow.element}
       </div>
 
     </div>
+    {flow.element}
+    </>
   );
 }

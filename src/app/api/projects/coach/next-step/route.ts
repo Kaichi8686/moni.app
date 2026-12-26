@@ -17,6 +17,10 @@ type Body = {
   projectName?: string;
   /** ゴール */
   goal?: string;
+  /** やりたいこと */
+  idea?: string;
+  /** 喜んでほしい人 */
+  who?: string;
   /** 社会にどのような影響を与えたいか（Why） */
   impact?: string;
   /** いま向かっている中間地点 */
@@ -28,11 +32,15 @@ type Body = {
   userSituation?: string;
 };
 
-const STATE_RULES = `【大事なルール】
+const stateRules = (isFirst: boolean) => `【大事なルール】
 - 出すのは「到達状態」だけ。「〜している」「〜できている」「〜がある」で終わる文にする。
 - 「〜する」で終わるやり方（方法）は出さない。例: ×「アンケートを配る」 ○「友達10人の悩みが集まっている」
 - 誰が・どうなっているかが分かる、数や人で確かめられる小さな状態にする。
-- 中間地点より手前で、2〜4週間で届く大きさにする。
+${
+  isFirst
+    ? "- まだ何も始めていない人の、いちばん最初の一歩。1人でも今週中に届く、ごく小さな大きさにする。お金や特別な道具がいるものは出さない。"
+    : "- 中間地点（なければゴール）より手前で、2〜4週間で届く大きさにする。"
+}
 - 中学生にも分かる短い言葉（15〜40字）。カタカナ語や専門用語は使わない。`;
 
 const CANDIDATES_RULES = `出力はJSONのみ。candidates に、違う方向の到達状態を3つ入れる。`;
@@ -86,10 +94,16 @@ function parseJson(text: string): Record<string, unknown> {
   }
 }
 
-function offlineCandidates(waypoint: string): string[] {
-  const target = waypoint || "中間地点";
+function offlineCandidates(waypoint: string, isFirst: boolean): string[] {
+  if (isFirst) {
+    return [
+      "やりたいことを友達1人に話して、感想をもらえている",
+      "似たことをやっている例が3つ見つかっている",
+      "困っていそうな人1人に、話を聞けている",
+    ];
+  }
   return [
-    `「${target}」について、困っている人3人の声を聞けている`,
+    waypoint ? `「${waypoint}」について、困っている人3人の声を聞けている` : "困っている人3人の声を聞けている",
     "聞いた声から、共通する悩みを1つ言葉にできている",
     "一緒に動いてくれる仲間候補が1人いる",
   ];
@@ -107,13 +121,19 @@ export async function POST(req: Request) {
     const mode = body.mode === "reply" ? "reply" : "candidates";
     const name = clean(body.projectName, 120);
     const goal = clean(body.goal, 400);
+    const idea = clean(body.idea, 400);
+    const who = clean(body.who, 200);
     const impact = clean(body.impact, 400);
     const waypoint = clean(body.waypoint, 300);
     const doneSteps = cleanList(body.doneSteps, 8, 200);
     const openSteps = cleanList(body.openSteps, 4, 200);
     const userSituation = parseUserSituation(body.userSituation);
+    /** 終えたものも、いまのものもなければ、最初の一歩 */
+    const isFirst = doneSteps.length === 0 && openSteps.length === 0;
 
     const context = `プロジェクト: ${name || "（なし）"}
+やりたいこと: ${idea || "（なし）"}
+喜んでほしい人: ${who || "（なし）"}
 社会に与えたい影響（なぜやるのか）: ${impact || "（なし）"}
 ゴール: ${goal || "（なし）"}
 いま向かっている中間地点: ${waypoint || "（まだない）"}
@@ -121,10 +141,10 @@ export async function POST(req: Request) {
 いまのステップ: ${openSteps.length ? openSteps.map((s) => `・${s}`).join("\n") : "（なし）"}`;
 
     if (mode === "candidates") {
-      const system = buildCoachSystemPrompt({ userSituation, extraRules: `${STATE_RULES}\n\n${CANDIDATES_RULES}` });
+      const system = buildCoachSystemPrompt({ userSituation, extraRules: `${stateRules(isFirst)}\n\n${CANDIDATES_RULES}` });
       const user = `${context}
 
-いまのステップの次に来る「到達状態」の候補を、違う方向から3つ出してください。`;
+${isFirst ? "最初の一歩になる「到達状態」" : "いまのステップの次に来る「到達状態」"}の候補を、違う方向から3つ出してください。`;
       const ai = await geminiChat({
         system,
         messages: [{ role: "user", content: user }],
@@ -133,12 +153,12 @@ export async function POST(req: Request) {
       });
       /** キー未設定・無料枠の上限・応答エラーのどれでも、止まらず用意した候補を出す */
       if (!ai.ok) {
-        return NextResponse.json({ candidates: offlineCandidates(waypoint), offline: true, reason: ai.code });
+        return NextResponse.json({ candidates: offlineCandidates(waypoint, isFirst), offline: true, reason: ai.code });
       }
       const parsed = parseJson(ai.text);
       const candidates = cleanList(parsed.candidates, 3, 80).map(sanitizeCoachText).filter(Boolean);
       if (candidates.length === 0) {
-        return NextResponse.json({ candidates: offlineCandidates(waypoint), offline: true });
+        return NextResponse.json({ candidates: offlineCandidates(waypoint, isFirst), offline: true });
       }
       return NextResponse.json({ candidates, source: "gemini" });
     }
@@ -153,7 +173,7 @@ export async function POST(req: Request) {
       .map((t) => `${t.role === "user" ? "ユーザー" : "あなた"}: ${clean(t.text, 300)}`)
       .join("\n");
 
-    const system = buildCoachSystemPrompt({ userSituation, extraRules: `${STATE_RULES}\n\n${REPLY_RULES}` });
+    const system = buildCoachSystemPrompt({ userSituation, extraRules: `${stateRules(isFirst)}\n\n${REPLY_RULES}` });
     const user = `${context}
 
 これまでの会話:
