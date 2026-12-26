@@ -380,7 +380,6 @@ export function useStepFlow({
           cleared={gateMissions
             .filter((issue) => isIssueSubmitted(issue))
             .sort((a, b) => (b.submittedAt ?? b.updatedAt).localeCompare(a.submittedAt ?? a.updatedAt))}
-          doingCount={gateMissions.filter(isMissionDoing).length}
           untouched={sortTodoMissions(gateMissions.filter((issue) => !isIssueSubmitted(issue) && !isMissionDoing(issue)))}
           busy={gateBusy}
           error={gateError}

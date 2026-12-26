@@ -58,9 +58,7 @@ type Props = {
   mark: string;
   /** やってきたこと。最近クリアした順 */
   cleared: GateMission[];
-  /** いまやってる数。未着手には入れない */
-  doingCount: number;
-  /** まだ始めていないこと */
+  /** まだ始めていないこと。いまやってるものは入れない */
   untouched: GateMission[];
   busy: boolean;
   error: string;
@@ -76,7 +74,6 @@ export function StepGateSheet({
   title,
   mark,
   cleared,
-  doingCount,
   untouched,
   busy,
   error,
@@ -113,7 +110,7 @@ export function StepGateSheet({
       </div>
       {/* 題名とボタンは動かさず、ここだけ上下にスライドする */}
       <div className="-mx-[18px] mt-2.5 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-[18px] pb-3">
-        {cleared.length + doingCount + untouched.length > 0 ? (
+        {cleared.length + untouched.length > 0 ? (
           <>
             <GateList
               done
@@ -121,15 +118,6 @@ export function StepGateSheet({
               empty={tx("まだないよ", "Nothing yet")}
               missions={cleared}
             />
-            {doingCount > 0 ? (
-              <p className="flex items-center gap-2.5 px-3.5 text-[14px] font-extrabold text-[#202124]">
-                <span className="h-4 w-4 shrink-0 rounded-full border-2 border-[#FF9600] bg-white" aria-hidden />
-                <span>
-                  {tx("いまやってる", "Doing now")}
-                  <span className="ml-2 font-semibold tabular-nums text-[#5f6368]">{doingCount}</span>
-                </span>
-              </p>
-            ) : null}
             <GateList
               done={false}
               label={tx("未着手", "Not started")}
