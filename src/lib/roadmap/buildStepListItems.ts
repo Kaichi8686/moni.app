@@ -100,7 +100,7 @@ function collectFocusTasksForPhase(
   const fromIssues = sortIssuesByDueDate(
     issues.filter((issue) => {
       if (issue.phaseId !== phase.id) return false;
-      if (issue.status === "cancelled" || issue.status === "done") return false;
+      if (issue.status === "cancelled" || issue.status === "done" || issue.status === "paused") return false;
       if (opts.assigneeUserId) {
         return isIssueAssignedTo(issue, opts.assigneeUserId);
       }

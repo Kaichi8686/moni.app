@@ -44,6 +44,7 @@ export function KanbanBoard({
     in_review: tx("確認中", "In review"),
     done: tx("完了", "Done"),
     cancelled: tx("やめた", "Cancelled"),
+    paused: tx("旧路線", "Previous route"),
   };
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
   const [mobileCol, setMobileCol] = useState<IssueStatus>("todo");

@@ -44,6 +44,8 @@ import {
   type IssueWorkFileKind,
 } from "@/lib/workspace/issueWorkFiles";
 import type { Member, TaskGenre } from "@/lib/workspace/types";
+import { FeatureLinkChips } from "@/components/projects/workspace/features/FeatureLinkChips";
+import type { ProjectFeature } from "@/lib/projects/projectFeatures";
 
 type Step = "details" | "files";
 
@@ -52,6 +54,7 @@ type Props = {
   phaseId: string | null;
   genre: TaskGenre;
   members: Member[];
+  features?: ProjectFeature[];
   uid: string | null;
   onClose: () => void;
   onComplete: (payload: {
@@ -61,6 +64,7 @@ type Props = {
     dueDate: string | null;
     beginAt: string | null;
     workFiles: IssueWorkFile[];
+    featureId: string | null;
   }) => Promise<void>;
 };
 
@@ -125,6 +129,7 @@ export function IssueCreateWizard({
   phaseId,
   genre,
   members,
+  features = [],
   uid,
   onClose,
   onComplete,
@@ -142,6 +147,7 @@ export function IssueCreateWizard({
   const [assignees, setAssignees] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState("");
   const [beginAt, setBeginAt] = useState("");
+  const [featureId, setFeatureId] = useState<string | null>(null);
   const [files, setFiles] = useState<IssueWorkFile[]>([]);
   const [fabOpen, setFabOpen] = useState(false);
   const [namePrompt, setNamePrompt] = useState<IssueWorkFileKind | null>(null);
@@ -460,6 +466,7 @@ export function IssueCreateWizard({
         dueDate: dateInputToIso(dueDate),
         beginAt: dateInputToIso(beginAt),
         workFiles: orderFilesForPublish(files),
+        featureId,
       });
       clearIssueCreateDraft(projectId, phaseId, genre);
       clearIssueCreateOpen(projectId);
@@ -536,6 +543,10 @@ export function IssueCreateWizard({
                 className="w-full resize-y rounded-2xl border border-zinc-200 px-3 py-2.5 text-[16px] outline-none focus:border-[#FF9600]"
               />
             </label>
+            <div className="space-y-1.5">
+              <span className="text-[12px] font-semibold text-zinc-700">{tx("どの機能のため", "Which feature")}</span>
+              <FeatureLinkChips features={features} value={featureId} onChange={setFeatureId} />
+            </div>
             <div className="space-y-1.5">
               <span className="text-[12px] font-semibold text-zinc-700">{tx("担当者", "Assignees")}</span>
               <AssigneeMultiSelect

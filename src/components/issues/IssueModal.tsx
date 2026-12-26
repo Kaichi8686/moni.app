@@ -71,6 +71,7 @@ export function IssueModal({
     in_review: tx("確認中", "In review"),
     done: tx("完了", "Done"),
     cancelled: tx("やめた", "Cancelled"),
+    paused: tx("旧路線", "Previous route"),
   };
 
   useEffect(() => {

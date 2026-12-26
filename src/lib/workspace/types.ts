@@ -1,7 +1,7 @@
 /** Linear-style workspace domain (project_phases / project_issues / projects.linear_status) */
 
 export type ProjectStatus = "backlog" | "planned" | "in_progress" | "paused" | "completed" | "cancelled";
-export type IssueStatus = "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled";
+export type IssueStatus = "backlog" | "todo" | "in_progress" | "in_review" | "done" | "cancelled" | "paused";
 export type Priority = "no_priority" | "urgent" | "high" | "medium" | "low";
 
 import type { IssueWorkflow } from "@/lib/workspace/issueWorkflow";
@@ -63,6 +63,13 @@ export interface Issue {
   submittedAt?: string;
   /** ピン留め時刻（ISO）。ジャンル一覧で先頭表示 */
   pinnedAt?: string;
+  /** どの機能のためか。未設定は全体 */
+  featureId?: string | null;
+  /** 旧路線へ移した日時 */
+  pausedAt?: string;
+  pausedReason?: string;
+  /** 旧路線へ移す直前の状態。戻すときに使う */
+  pausedFromStatus?: string;
   /** 旧5ステップが残っていて、作業スペースへ移す必要がある */
   legacyWorkflow?: boolean;
   workflow?: IssueWorkflow;

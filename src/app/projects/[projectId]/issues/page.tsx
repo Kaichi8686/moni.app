@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import WorkspaceIssues from "@/components/projects/workspace/WorkspaceIssues";
 
 export const metadata: Metadata = {
@@ -6,5 +7,9 @@ export const metadata: Metadata = {
 };
 
 export default function IssuesPage() {
-  return <WorkspaceIssues />;
+  return (
+    <Suspense fallback={null}>
+      <WorkspaceIssues />
+    </Suspense>
+  );
 }

@@ -19,6 +19,7 @@ import {
   type OverviewFieldValue,
   type ProjectOverview,
 } from "@/lib/projects/projectOverview";
+import { featureLinesFromOverview } from "@/lib/projects/projectFeatures";
 import {
   loadConfirmedProjectRoot,
   ROOT_MASU_HREF,
@@ -90,7 +91,23 @@ export function ProjectOverviewBar({
 }) {
   const { tx } = useI18n();
   const router = useRouter();
-  const { projectId, projectMeta, coachingContext, canEdit, uid, saveCoachingContext } = useProjectWorkspace();
+  const {
+    projectId,
+    projectMeta,
+    coachingContext,
+    canEdit,
+    uid,
+    saveCoachingContext,
+    features,
+    featureLogs,
+    featuresAvailable,
+    issues,
+    addFeature,
+    editFeature,
+    setFeatureStatus,
+    reorderFeatures,
+    changeFeatureRoute,
+  } = useProjectWorkspace();
   const genre = overviewGenreFromBusinessType(projectMeta?.business_type);
   const root = useSyncExternalStore(
     subscribeRoot,
@@ -148,7 +165,10 @@ export function ProjectOverviewBar({
     };
   }, []);
 
-  const progress = countRequiredProgress(genre, overview.fields);
+  const featureCount = featuresAvailable
+    ? features.length
+    : featureLinesFromOverview(String(overview.fields.features ?? "")).length;
+  const progress = countRequiredProgress(genre, overview.fields, featureCount);
   const due = dueDateOf(overview.fields);
   const dueDays = due ? daysUntilDue(due) : null;
   const incomplete = progress.filled < progress.required;
@@ -264,6 +284,23 @@ export function ProjectOverviewBar({
         saveState={saveState}
         saveError={saveError}
         onChange={handleChange}
+        features={featuresAvailable ? features : undefined}
+        featureLogs={featureLogs}
+        featureIssues={issues.map((issue) => ({
+          id: issue.id,
+          title: issue.title,
+          status: issue.status,
+          featureId: issue.featureId ?? null,
+        }))}
+        onAddFeature={featuresAvailable ? addFeature : undefined}
+        onEditFeature={featuresAvailable ? editFeature : undefined}
+        onFeatureStatus={featuresAvailable ? setFeatureStatus : undefined}
+        onReorderFeatures={featuresAvailable ? reorderFeatures : undefined}
+        onFeatureRouteChange={featuresAvailable ? changeFeatureRoute : undefined}
+        onFilterFeature={(featureId) => {
+          setSheetOpen(false);
+          router.push(`/projects/${projectId}/issues?feature=${encodeURIComponent(featureId)}`);
+        }}
       />
     </>
   );

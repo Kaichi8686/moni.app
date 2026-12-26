@@ -19,6 +19,7 @@ const issueTone: Record<IssueStatus, string> = {
   in_review: "bg-violet-50 text-violet-800",
   done: "bg-emerald-50 text-emerald-800",
   cancelled: "bg-red-50 text-red-700",
+  paused: "bg-zinc-100 text-zinc-600",
 };
 
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
@@ -47,6 +48,7 @@ export function IssueStatusBadge({ status }: { status: IssueStatus }) {
     in_review: tx("確認中", "In review"),
     done: tx("完了", "Done"),
     cancelled: tx("中止", "Cancelled"),
+    paused: tx("旧路線", "Previous route"),
   };
   return (
     <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${issueTone[status]}`}>

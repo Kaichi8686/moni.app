@@ -19,6 +19,7 @@ export type NewMission = {
   beginAt?: string | null;
   dueDate?: string | null;
   workFiles?: IssueWork["workFiles"];
+  featureId?: string | null;
 };
 
 /** ミッション（project_issues）を1つ作る。ミッションタブとメッセージの両方がこれを使う */
@@ -59,6 +60,7 @@ export async function insertMission(client: SupabaseClient, input: NewMission): 
     workspace_text: workspaceText,
     work_files_json: workFiles,
     attachment_urls: [],
+    feature_id: input.featureId ?? null,
   };
 
   const insert = async (row: Record<string, unknown>) => {
@@ -75,6 +77,11 @@ export async function insertMission(client: SupabaseClient, input: NewMission): 
   if (result.error && /work_files_json|schema cache|42703/i.test(result.error.message)) {
     payload = { ...payload, description: packedDescription };
     delete payload.work_files_json;
+    result = await insert(payload);
+  }
+  if (result.error && /feature_id|schema cache|42703/i.test(result.error.message)) {
+    payload = { ...payload };
+    delete payload.feature_id;
     result = await insert(payload);
   }
   if (result.error && /genre|workspace_text|attachment_urls|begin_at|schema cache|42703/i.test(result.error.message)) {

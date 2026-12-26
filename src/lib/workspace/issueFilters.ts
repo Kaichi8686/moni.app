@@ -2,7 +2,7 @@ import { diffCalendarDaysFromTodayJapan } from "@/lib/projects/teamActivityStrea
 import type { Issue } from "@/lib/workspace/types";
 
 export function filterActiveIssues(issues: Issue[]): Issue[] {
-  return issues.filter((i) => i.status !== "cancelled");
+  return issues.filter((i) => i.status !== "cancelled" && i.status !== "paused");
 }
 
 export function filterInProgressIssues(issues: Issue[]): Issue[] {

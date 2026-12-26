@@ -123,7 +123,7 @@ export function useStepFlow({
   const canAdvance = canEdit && roadmap.canEdit;
 
   const missionsOf = (phaseId: string | null) =>
-    issues.filter((issue) => (issue.phaseId ?? null) === phaseId && issue.status !== "cancelled");
+    issues.filter((issue) => (issue.phaseId ?? null) === phaseId && issue.status !== "cancelled" && issue.status !== "paused");
 
   function ideaContext(phaseId: string | null, known?: { title: string; goal?: string }): MissionIdeaContext {
     const phase = known ?? phases.find((item) => item.id === phaseId);

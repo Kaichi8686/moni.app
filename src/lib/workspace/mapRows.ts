@@ -43,6 +43,10 @@ export type IssueRowDb = {
   work_files_json?: unknown | null;
   attachment_urls?: string[] | null;
   submitted_at?: string | null;
+  feature_id?: string | null;
+  paused_at?: string | null;
+  paused_reason?: string | null;
+  paused_from_status?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -101,6 +105,10 @@ export function mapIssueRow(row: IssueRowDb): Issue {
     attachments: work.attachments,
     submittedAt: work.submittedAt ?? undefined,
     pinnedAt: work.pinnedAt ?? undefined,
+    featureId: row.feature_id ?? null,
+    pausedAt: row.paused_at ?? undefined,
+    pausedReason: row.paused_reason ?? undefined,
+    pausedFromStatus: row.paused_from_status ?? undefined,
     legacyWorkflow: work.legacyWorkflow,
     workflow,
     completionAnswer: workflow?.completionAnswer?.trim() || undefined,
@@ -163,14 +171,15 @@ export function projectRowToWorkspace(
 }
 
 export function issueDoneRatio(issues: Issue[]): number {
-  if (issues.length === 0) return 0;
-  const done = issues.filter((i) => i.status === "done").length;
-  return Math.round((done / issues.length) * 100);
+  const counted = issues.filter((i) => i.status !== "cancelled" && i.status !== "paused");
+  if (counted.length === 0) return 0;
+  const done = counted.filter((i) => i.status === "done").length;
+  return Math.round((done / counted.length) * 100);
 }
 
 /** 直近14日の完了数から日あたり速度を推定し、残件から予測完了日 */
 export function estimateCompletionDate(issues: Issue[]): string | undefined {
-  const open = issues.filter((i) => i.status !== "done" && i.status !== "cancelled");
+  const open = issues.filter((i) => i.status !== "done" && i.status !== "cancelled" && i.status !== "paused");
   if (open.length === 0) return undefined;
   const cutoff = Date.now() - 14 * 86400000;
   const recentlyDone = issues.filter((i) => i.status === "done" && new Date(i.updatedAt).getTime() >= cutoff);

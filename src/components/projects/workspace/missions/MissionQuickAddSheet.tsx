@@ -18,6 +18,8 @@ import { fetchMissionIdeas, type MissionIdea, type MissionIdeaContext } from "@/
 import { isLongerThanMission, isMissionSize, type MissionSize } from "@/lib/workspace/missionSize";
 import { resolveGenreMeta } from "@/lib/workspace/taskGenres";
 import type { CustomTaskGenreDef, Member, TaskGenre } from "@/lib/workspace/types";
+import { FeatureLinkChips } from "@/components/projects/workspace/features/FeatureLinkChips";
+import type { ProjectFeature } from "@/lib/projects/projectFeatures";
 
 /** 2日後・3日後・1週間後から選ぶ。日付指定・決めないも選べる */
 type DueChoice = MissionSize | "date" | "none";
@@ -26,6 +28,7 @@ type Props = {
   genres: TaskGenre[];
   customGenres: CustomTaskGenreDef[];
   members: Member[];
+  features?: ProjectFeature[];
   uid: string | null;
   /** AI 提案に渡す文脈 */
   aiContext: MissionIdeaContext;
@@ -36,6 +39,7 @@ type Props = {
     assigneeIds: string[];
     dueDate: string | null;
     size: MissionSize | null;
+    featureId: string | null;
   }) => Promise<void>;
   /** 1週間より長いミッションを、小さく分ける */
   onSplit: (title: string) => void;
@@ -47,6 +51,7 @@ export function MissionQuickAddSheet({
   genres,
   customGenres,
   members,
+  features = [],
   uid,
   aiContext,
   onClose,
@@ -62,6 +67,7 @@ export function MissionQuickAddSheet({
   const [assignees, setAssignees] = useState<string[]>(uid ? [uid] : []);
   const [due, setDue] = useState<DueChoice>(2);
   const [dueDate, setDueDate] = useState("");
+  const [featureId, setFeatureId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
@@ -109,7 +115,7 @@ export function MissionQuickAddSheet({
     setSaving(true);
     setError("");
     try {
-      await onCreate({ title: title.trim(), genre, assigneeIds: assignees, dueDate: resolvedDue, size });
+      await onCreate({ title: title.trim(), genre, assigneeIds: assignees, dueDate: resolvedDue, size, featureId });
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("ミッションを追加できませんでした", "Couldn’t add the mission"));
@@ -247,6 +253,13 @@ export function MissionQuickAddSheet({
             </div>
           </div>
         ) : null}
+
+        <div className="flex gap-2.5 border-b border-[#eceef0] py-3">
+          <p className="w-14 shrink-0 text-[12px] leading-[34px] text-[#5f6368]">{tx("機能", "Feature")}</p>
+          <div className="min-w-0 flex-1">
+            <FeatureLinkChips features={features} value={featureId} onChange={setFeatureId} />
+          </div>
+        </div>
 
         <div className="flex gap-2.5 border-b border-[#eceef0] py-3">
           <p className="w-14 shrink-0 text-[12px] leading-[34px] text-[#5f6368]">{tx("期限", "Due")}</p>

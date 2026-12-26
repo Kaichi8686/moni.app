@@ -15,6 +15,8 @@ import {
   type ProjectOverview,
 } from "@/lib/projects/projectOverview";
 import type { ConfirmedProjectRoot } from "@/lib/projects/projectOverviewRoot";
+import { FeatureBoard, type FeatureBoardIssue } from "@/components/projects/workspace/features/FeatureBoard";
+import type { FeatureStatus, IssueChoice, ProjectFeature, ProjectFeatureLog } from "@/lib/projects/projectFeatures";
 
 const INPUT_CLASS =
   "mt-2 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-sm leading-relaxed text-zinc-800 outline-none focus:border-orange-400 disabled:opacity-60";
@@ -31,6 +33,22 @@ type Props = {
   saveState: SaveState;
   saveError: string;
   onChange: (fields: Record<string, OverviewFieldValue>) => void;
+  features?: ProjectFeature[];
+  featureLogs?: ProjectFeatureLog[];
+  featureIssues?: FeatureBoardIssue[];
+  onAddFeature?: (name: string) => Promise<void>;
+  onEditFeature?: (featureId: string, patch: { name?: string; memo?: string }) => Promise<void>;
+  onFeatureStatus?: (featureId: string, status: FeatureStatus) => Promise<void>;
+  onReorderFeatures?: (orderedIds: string[]) => Promise<void>;
+  onFeatureRouteChange?: (input: {
+    action: "pause" | "drop" | "replace";
+    featureId: string;
+    reason: string;
+    newName?: string;
+    existingFeatureId?: string | null;
+    choices: Record<string, IssueChoice>;
+  }) => Promise<void>;
+  onFilterFeature?: (featureId: string) => void;
 };
 
 function formatConfirmedDate(iso: string | null, locale: "ja" | "en"): string {
@@ -56,6 +74,15 @@ export function ProjectOverviewSheet({
   saveState,
   saveError,
   onChange,
+  features,
+  featureLogs = [],
+  featureIssues = [],
+  onAddFeature,
+  onEditFeature,
+  onFeatureStatus,
+  onReorderFeatures,
+  onFeatureRouteChange,
+  onFilterFeature,
 }: Props) {
   const { tx, locale } = useI18n();
   const [closing, setClosing] = useState(false);
@@ -159,16 +186,36 @@ export function ProjectOverviewSheet({
             </p>
           ) : null}
 
-          {fields.map((field) => (
-            <OverviewField
-              key={`${genre}-${field.id}-${field.label}`}
-              field={field}
-              value={overview.fields[field.id] ?? ""}
-              canEdit={canEdit}
-              rootWho={root.who}
-              onChange={(value) => setField(field.id, value)}
-            />
-          ))}
+          {fields.map((field) =>
+            field.id === "features" && features && onAddFeature && onEditFeature && onFeatureStatus && onReorderFeatures && onFeatureRouteChange ? (
+              <div key={`${genre}-features`}>
+                <p className="text-[11px] font-semibold text-zinc-500">{field.label}</p>
+                <div className="mt-2">
+                  <FeatureBoard
+                    features={features}
+                    logs={featureLogs}
+                    issues={featureIssues}
+                    canEdit={canEdit}
+                    onAdd={onAddFeature}
+                    onEdit={onEditFeature}
+                    onStatus={onFeatureStatus}
+                    onReorder={onReorderFeatures}
+                    onRouteChange={onFeatureRouteChange}
+                    onFilterFeature={onFilterFeature}
+                  />
+                </div>
+              </div>
+            ) : (
+              <OverviewField
+                key={`${genre}-${field.id}-${field.label}`}
+                field={field}
+                value={overview.fields[field.id] ?? ""}
+                canEdit={canEdit}
+                rootWho={root.who}
+                onChange={(value) => setField(field.id, value)}
+              />
+            ),
+          )}
         </div>
       </div>
     </div>,

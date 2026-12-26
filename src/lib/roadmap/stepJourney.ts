@@ -88,8 +88,9 @@ export function roadmapProgressPct(phases: { status: string }[], issues: { statu
   if (phases.length > 0) {
     return Math.round((phases.filter((phase) => isPhaseCompleted(phase.status)).length / phases.length) * 100);
   }
-  if (issues.length > 0) {
-    return Math.round((issues.filter((issue) => issue.status === "done").length / issues.length) * 100);
+  const counted = issues.filter((issue) => issue.status !== "paused" && issue.status !== "cancelled");
+  if (counted.length > 0) {
+    return Math.round((counted.filter((issue) => issue.status === "done").length / counted.length) * 100);
   }
   return 0;
 }
