@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "react-qr-code";
 import { X } from "lucide-react";
+import { MemberHistory } from "@/app/messages/_components/MemberHistory";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
 import { ensureInviteCode } from "@/lib/messages/api";
 import { profileToSender } from "@/lib/messages/mappers";
@@ -78,6 +79,7 @@ export function GroupInfoPanel({ conversationId, title, onClose }: Props) {
               ))}
             </ul>
           </div>
+          <MemberHistory conversationId={conversationId} />
           <label className="flex items-center justify-between text-sm">
             <span>{tx("通知をミュート", "Mute notifications")}</span>
             <input
