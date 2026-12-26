@@ -34,10 +34,9 @@ export function missionDueLabel(size: MissionSize, tx: (ja: string, en: string) 
   return size === 7 ? tx("1週間後", "In 1 week") : tx(`${size}日後`, `In ${size} days`);
 }
 
-/** 始める前の期限の言い方（「始めてから2日」）。日数だけだと「残り」に見えるので、いつから数えるかも書く */
-export function missionAfterStartLabel(size: MissionSize, tx: (ja: string, en: string) => string): string {
-  const days = missionSizeLabel(size, tx);
-  return tx(`始めてから${days}`, `${days} once started`);
+/** 始める前の期限の言い方。始めたあとと同じ「あと2日」にそろえる（始めるまでは減らない） */
+export function missionDaysLeftLabel(size: MissionSize, tx: (ja: string, en: string) => string): string {
+  return tx(`あと${size}日`, `${size} days left`);
 }
 
 function startOfDay(date: Date): Date {

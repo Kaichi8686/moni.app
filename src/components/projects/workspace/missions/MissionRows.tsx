@@ -7,24 +7,47 @@ import { MissionGenreTile } from "@/components/projects/workspace/missions/Missi
 import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { dueLabel, isMissionDoing } from "@/lib/workspace/missionHelpers";
-import { missionAfterStartLabel, missionSizeFromLabels } from "@/lib/workspace/missionSize";
+import { missionDaysLeftLabel, missionSizeFromLabels } from "@/lib/workspace/missionSize";
 import type { GenreDisplayMeta } from "@/lib/workspace/taskGenres";
 import type { Issue, Member } from "@/lib/workspace/types";
 
 /** 行のどこを押しても中が開くようにする（上に重なるボタンは z-[1] で前に出す） */
 export const MISSION_COVER = "text-left after:absolute after:inset-0 after:content-['']";
 
-/** 一覧の行の「つくる・あと2日」。始める前で日にちが決まっていなければ「つくる・始めてから2日」 */
-function MissionMeta({ issue, label, doing }: { issue: Issue; label: string; doing: boolean }) {
+/** 一覧の行の「つくる 👤👤 あと2日」。始めていれば、ジャンル名の代わりに「いまやってる」 */
+function MissionMeta({
+  issue,
+  genreLabel,
+  people,
+  doing,
+}: {
+  issue: Issue;
+  genreLabel: string;
+  people: Member[];
+  doing: boolean;
+}) {
   const { tx } = useI18n();
   const due = dueLabel(issue.dueDate, tx);
   const size = missionSizeFromLabels(issue.labels);
-  const when = due?.text ?? (doing ? tx("期限なし", "No due date") : size ? missionAfterStartLabel(size, tx) : "");
+  const when = due?.text ?? (doing ? tx("期限なし", "No due date") : size ? missionDaysLeftLabel(size, tx) : "");
   return (
     <p className="flex min-w-0 items-center text-[12.5px] text-[#5f6368]">
-      {/* せまいときは、アイコンでも分かるジャンル名のほうを短くして、期限を残す */}
-      {label ? <span className="min-w-0 truncate">{label}</span> : null}
-      {label && when ? <span className="shrink-0">・</span> : null}
+      {doing ? (
+        <span className="shrink-0 font-bold text-[#C76F00]">{tx("いまやってる", "Doing now")}</span>
+      ) : (
+        // せまいときは、アイコンでも分かるジャンル名のほうを短くして、期限を残す
+        <span className="min-w-0 truncate">{genreLabel}</span>
+      )}
+      {people.length > 0 ? (
+        <span className="mx-1.5 flex shrink-0">
+          <MissionFaces people={people} small />
+          <span className="sr-only">
+            {tx("やる人", "Who")} {people.map((person) => person.name).join("・")}
+          </span>
+        </span>
+      ) : when ? (
+        <span className="shrink-0">・</span>
+      ) : null}
       {when ? (
         <span className={`shrink-0 whitespace-nowrap ${due?.urgent ? "font-bold text-[#d93025]" : ""}`}>{when}</span>
       ) : null}
@@ -42,7 +65,7 @@ function CardDue({ issue, doing, onEditDue }: { issue: Issue; doing: boolean; on
     (doing
       ? tx("期限なし", "No due date")
       : size
-        ? missionAfterStartLabel(size, tx)
+        ? missionDaysLeftLabel(size, tx)
         : "");
   if (!when) return null;
   const className = `inline-flex min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[13.5px] font-bold tabular-nums max-[359px]:text-[12.5px] ${
@@ -227,24 +250,9 @@ export function MissionRow({
         </button>
         <div className="mt-0.5 flex items-center gap-1.5">
           <MissionGenreTile meta={genre} size="sm" />
-          {doing ? (
-            <span className="-mr-1 shrink-0 text-[12.5px] font-bold text-[#C76F00]">
-              {tx("いまやってる", "Doing now")}・
-            </span>
-          ) : null}
-          <MissionMeta issue={issue} label={doing ? "" : genreLabel} doing={doing} />
+          <MissionMeta issue={issue} genreLabel={genreLabel} people={people} doing={doing} />
         </div>
-        {people.length > 0 ? (
-          <>
-            {/* 小さいスマホでは横に置くと名前がつぶれるので、下に出す */}
-            <MissionFaces people={people} small className="mt-1.5 min-[360px]:hidden" />
-            <span className="sr-only">
-              {tx("やる人", "Who")} {people.map((person) => person.name).join("・")}
-            </span>
-          </>
-        ) : null}
       </div>
-      {people.length > 0 ? <MissionFaces people={people} small className="max-[359px]:hidden" /> : null}
       {doing ? (
         <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#80868b]" strokeWidth={2} aria-hidden />
       ) : onStart ? (

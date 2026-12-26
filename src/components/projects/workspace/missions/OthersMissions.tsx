@@ -6,7 +6,7 @@ import { MISSION_COVER, StartButton } from "@/components/projects/workspace/miss
 import { MissionSheet } from "@/components/projects/workspace/missions/MissionSheet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { dueLabel, isMissionDoing } from "@/lib/workspace/missionHelpers";
-import { missionAfterStartLabel, missionSizeFromLabels } from "@/lib/workspace/missionSize";
+import { missionDaysLeftLabel, missionSizeFromLabels } from "@/lib/workspace/missionSize";
 import type { Issue, Member } from "@/lib/workspace/types";
 
 /** ほかの人だけが担当しているミッション */
@@ -68,7 +68,7 @@ export function OthersMissionsSheet({
     return [
       rest > 0 ? tx(`${names} ほか${rest}人`, `${names} +${rest}`) : names,
       stepOf(issue),
-      dueLabel(issue.dueDate, tx)?.text ?? (size && !isMissionDoing(issue) ? missionAfterStartLabel(size, tx) : ""),
+      dueLabel(issue.dueDate, tx)?.text ?? (size && !isMissionDoing(issue) ? missionDaysLeftLabel(size, tx) : ""),
     ]
       .filter(Boolean)
       .join("・");
