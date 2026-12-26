@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Chips, Field, FIELD_CLASS, FormSheet } from "@/app/messages/_components/FormSheet";
 import { useMissionProject } from "@/app/messages/_components/useMissionProject";
 import { useMyProjects } from "@/app/messages/_components/useMyProjects";
+import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { profileToSender } from "@/lib/messages/mappers";
 import { supabase } from "@/lib/supabase";
 import type { TaskCardMetadata } from "@/lib/types/messages";
@@ -258,7 +259,11 @@ export function MissionModal({ conversationId, userId, defaultProjectId, scopePr
       </Field>
       <Field label={tx("ジャンル", "Genre")}>
         <Chips
-          options={genres.map((g) => ({ value: g, label: genreName(g) }))}
+          options={genres.map((g) => ({
+            value: g,
+            label: genreName(g),
+            icon: <MissionGenreTile meta={resolveGenreMeta(g, customGenres)} size="md" />,
+          }))}
           selected={[genre]}
           onToggle={setPickedGenre}
         />

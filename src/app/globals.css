@@ -831,24 +831,17 @@ html.moni-ai-chat-immersive .app-bottom-nav {
   display: block;
 }
 
-.app-bottom-nav-badge {
+/* 未読あり。メッセージ一覧の赤い点と同じ色 */
+.app-bottom-nav-dot {
   position: absolute;
-  top: -0.35rem;
-  right: -0.55rem;
+  top: -0.25rem;
+  right: -0.3rem;
   z-index: 1;
-  display: inline-flex;
-  min-width: 1rem;
-  height: 1rem;
-  align-items: center;
-  justify-content: center;
+  width: 0.75rem;
+  height: 0.75rem;
   border-radius: 9999px;
-  border: 1.5px solid #fff;
+  border: 2px solid #fff;
   background: #ef4444;
-  padding: 0 0.2rem;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  color: #fff;
   pointer-events: none;
 }
 

@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deliveredFilter } from "@/lib/messages/scheduled";
 
+/** 会話を既読にしたとき、タブバーの赤い点をすぐ見直すための合図 */
+export const INBOX_READ_EVENT = "moni:inbox-read";
+
 /** 新メッセージ（conversations / messages）の未読合計 */
 export async function fetchInboxUnreadCount(
   client: SupabaseClient,
