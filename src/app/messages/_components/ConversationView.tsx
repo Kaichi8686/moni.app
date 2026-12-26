@@ -149,6 +149,9 @@ export function ConversationView({ conversationId }: Props) {
       ]);
       setMessages(msgs);
       setPinnedMessages(pinned);
+      const lastShown = msgs.at(-1);
+      // ほかの読み込みを待たない。すぐ前の画面に戻っても、読んだことが残るように
+      if (lastShown) void markConversationRead(supabase, conversationId, uid, lastShown.createdAt);
       if (!head) {
         // ヘッダー取得失敗でも会話自体は開けるようにする
         setHeader({
@@ -183,12 +186,7 @@ export function ConversationView({ conversationId }: Props) {
       } catch (readErr) {
         console.warn("ConversationView read map", readErr);
       }
-      try {
-        await markConversationRead(supabase, conversationId, uid);
-      } catch (markErr) {
-        console.warn("ConversationView mark read", markErr);
-      }
-      const newest = msgs.at(-1)?.id ?? null;
+      const newest = lastShown?.id ?? null;
       if (newest !== lastMessageIdRef.current) {
         lastMessageIdRef.current = newest;
         scrollToBottom();

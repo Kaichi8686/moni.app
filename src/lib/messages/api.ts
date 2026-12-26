@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { InboxConversation, Message, MessageContentType, MessageSender } from "@/lib/types/messages";
 import { deliveredFilter } from "@/lib/messages/scheduled";
 import { mapInboxRow, mapMessageRow, profileToSender } from "@/lib/messages/mappers";
-import { INBOX_READ_EVENT } from "@/lib/messages/unreadCount";
+import { clearUnread, refreshUnread } from "@/lib/messages/unreadStore";
 import { loadMutualFollowList } from "@/lib/profile/followActions";
 import { isFollowingUser } from "@/lib/profile/profileData";
 
@@ -522,15 +522,12 @@ export async function fetchInboxConversations(
 ): Promise<InboxConversation[]> {
   const { data: memberships, error: memErr } = await client
     .from("conversation_members")
-    .select("conversation_id, last_read_at, is_pinned")
+    .select("conversation_id, is_pinned")
     .eq("user_id", userId);
 
   if (memErr || !memberships?.length) return [];
 
   const convIds = memberships.map((m) => m.conversation_id as string);
-  const readMap = new Map(
-    memberships.map((m) => [m.conversation_id as string, m.last_read_at as string]),
-  );
   const pinnedMap = new Map(
     memberships.map((m) => [m.conversation_id as string, Boolean(m.is_pinned)]),
   );
@@ -613,29 +610,6 @@ export async function fetchInboxConversations(
     ]),
   );
 
-  // Only hit count queries for threads that might have unread (last msg after last_read).
-  const unreadCandidates = convIds.filter((cid) => {
-    const last = lastByConv.get(cid);
-    // 最後の1通が取り消されていても、その前の未読は数える（件数の集計では取り消し分を除く）
-    if (!last || last.sender_id === userId) return false;
-    const lastRead = readMap.get(cid);
-    if (!lastRead) return true;
-    return new Date(last.created_at).getTime() > new Date(lastRead).getTime();
-  });
-  const unreadCounts = await mapPool(unreadCandidates, 6, async (cid) => {
-    const lastRead = readMap.get(cid) ?? new Date(0).toISOString();
-    const { count } = await client
-      .from("messages")
-      .select("id", { count: "exact", head: true })
-      .eq("conversation_id", cid)
-      .gt("created_at", lastRead)
-      .neq("sender_id", userId)
-      .eq("is_deleted", false)
-      .or(deliveredFilter());
-    return [cid, count ?? 0] as const;
-  });
-  const unreadMap = new Map(unreadCounts);
-
   return convs.map((c) => {
     const id = c.id as string;
     const last = lastByConv.get(id);
@@ -647,7 +621,6 @@ export async function fetchInboxConversations(
     return mapInboxRow({ ...c, last_message_at: last?.created_at ?? c.last_message_at }, {
       thumbnailUrl:
         c.type === "project" && projectId ? (thumbnailByProject.get(projectId) ?? null) : null,
-      unreadCount: unreadMap.get(id) ?? 0,
       isPinned: pinnedMap.get(id) ?? false,
       otherUser: c.type === "direct" && otherId ? profileMap.get(otherId) : undefined,
       memberCount: members.length,
@@ -674,9 +647,12 @@ export async function fetchConversationMessages(
     )
     .eq("conversation_id", conversationId)
     .or(deliveredFilter())
-    .order("created_at", { ascending: true });
+    // 一度に取れるのは1000件まで。長い会話では新しいほうを残す
+    .order("created_at", { ascending: false })
+    .limit(1000);
 
   if (error || !rows?.length) return [];
+  rows.reverse();
 
   const senderIds = [...new Set(rows.map((r) => r.sender_id as string))];
   const { data: profiles } = await client
@@ -746,17 +722,25 @@ export async function fetchConversationMessages(
   return mapped;
 }
 
+/**
+ * readThrough（画面に出した最後のメッセージの時刻）まで読んだことにする。
+ * 端末の時計は使わない。遅れていると読んでも未読が残り、進んでいると新着が未読にならないため。
+ */
 export async function markConversationRead(
   client: SupabaseClient,
   conversationId: string,
   userId: string,
+  readThrough: string,
 ): Promise<void> {
-  await client
+  clearUnread(conversationId);
+  const { error } = await client
     .from("conversation_members")
-    .update({ last_read_at: new Date().toISOString() })
+    .update({ last_read_at: readThrough })
     .eq("conversation_id", conversationId)
-    .eq("user_id", userId);
-  window.dispatchEvent(new Event(INBOX_READ_EVENT));
+    .eq("user_id", userId)
+    .lt("last_read_at", readThrough);
+  if (error) console.error("markConversationRead", error);
+  await refreshUnread();
 }
 
 export async function sendMessage(

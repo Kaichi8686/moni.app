@@ -124,7 +124,6 @@ export type InboxConversation = {
   /** プロジェクト会話: projects.thumbnail_url（無いときは null） */
   thumbnailUrl?: string | null;
   lastMessageAt: string;
-  unreadCount: number;
   isPinned: boolean;
   otherUser?: MessageSender;
   memberCount?: number;

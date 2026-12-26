@@ -1,86 +1,108 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { deliveredFilter } from "@/lib/messages/scheduled";
 
-/** 会話を既読にしたとき、タブバーの赤い点をすぐ見直すための合図 */
-export const INBOX_READ_EVENT = "moni:inbox-read";
+export type UnreadConversation = {
+  count: number;
+  /** プロジェクトのグループなら、そのプロジェクト */
+  projectId: string | null;
+  /** 1対1なら、相手 */
+  peerId: string | null;
+};
+export type UnreadMap = ReadonlyMap<string, UnreadConversation>;
 
-/** 新メッセージ（conversations / messages）の未読合計 */
-export async function fetchInboxUnreadCount(
-  client: SupabaseClient,
-  userId: string,
-): Promise<number> {
+/** 未読がある会話だけを返す。読み込めなければ例外（未読なしと区別する） */
+export async function fetchUnread(client: SupabaseClient, userId: string): Promise<UnreadMap> {
   const { data: memberships, error } = await client
     .from("conversation_members")
     .select("conversation_id, last_read_at")
     .eq("user_id", userId);
-
-  if (error) {
-    if (error.code === "42P01" || error.code === "PGRST205") return 0;
-    console.error("fetchInboxUnreadCount", error);
-    return 0;
-  }
-  if (!memberships?.length) return 0;
+  if (error) throw error;
+  if (!memberships?.length) return new Map();
 
   const readMap = new Map(
     memberships.map((m) => [m.conversation_id as string, (m.last_read_at as string | null) ?? null]),
   );
   const convIds = [...readMap.keys()];
+  const isNewer = (id: string, at: string | null) => {
+    const lastRead = readMap.get(id);
+    return Boolean(at) && (!lastRead || new Date(at!) > new Date(lastRead));
+  };
 
-  // Prefer last_message_at so we skip count queries for already-read threads.
-  const { data: convs } = await client
-    .from("conversations")
-    .select("id, last_message_at")
-    .in("id", convIds);
+  const [{ data: convs, error: convError }, { data: delivered }] = await Promise.all([
+    client.from("conversations").select("id, type, project_id, last_message_at").in("id", convIds),
+    // 予約送信は届いた瞬間に last_message_at が動かないので、別に拾う
+    client
+      .from("messages")
+      .select("conversation_id, created_at")
+      .in("conversation_id", convIds)
+      .neq("sender_id", userId)
+      .eq("is_deleted", false)
+      .lte("scheduled_at", new Date().toISOString())
+      .order("scheduled_at", { ascending: false })
+      .limit(50),
+  ]);
+  if (convError) throw convError;
 
-  const candidates = (convs ?? [])
-    .filter((c) => {
-      const lastAt = c.last_message_at as string | null;
-      if (!lastAt) return false;
-      const lastRead = readMap.get(c.id as string);
-      if (!lastRead) return true;
-      return new Date(lastAt).getTime() > new Date(lastRead).getTime();
-    })
-    .map((c) => c.id as string);
-
-  // 予約送信は届いた瞬間に last_message_at が動かないので、別に拾う
-  const { data: delivered } = await client
-    .from("messages")
-    .select("conversation_id, created_at")
-    .in("conversation_id", convIds)
-    .neq("sender_id", userId)
-    .eq("is_deleted", false)
-    .lte("scheduled_at", new Date().toISOString())
-    .order("scheduled_at", { ascending: false })
-    .limit(50);
+  // last_message_at を先に見て、読み終わった会話の件数は数えに行かない
+  const candidates = new Set(
+    (convs ?? []).filter((c) => isNewer(c.id as string, c.last_message_at as string | null)).map((c) => c.id as string),
+  );
   for (const m of delivered ?? []) {
-    const cid = m.conversation_id as string;
-    const lastRead = readMap.get(cid);
-    const unread = !lastRead || new Date(m.created_at as string) > new Date(lastRead);
-    if (unread && !candidates.includes(cid)) candidates.push(cid);
+    if (isNewer(m.conversation_id as string, m.created_at as string)) candidates.add(m.conversation_id as string);
   }
 
-  if (candidates.length === 0) return 0;
+  const counts = new Map<string, number>();
+  const queue = [...candidates];
+  await Promise.all(
+    Array.from({ length: Math.min(6, queue.length) }, async () => {
+      for (let id = queue.pop(); id; id = queue.pop()) {
+        const { count, error: countError } = await client
+          .from("messages")
+          .select("id", { count: "exact", head: true })
+          .eq("conversation_id", id)
+          .gt("created_at", readMap.get(id) ?? "1970-01-01T00:00:00.000Z")
+          .neq("sender_id", userId)
+          .eq("is_deleted", false)
+          .or(deliveredFilter());
+        if (countError) throw countError;
+        if (count) counts.set(id, count);
+      }
+    }),
+  );
+  if (counts.size === 0) return new Map();
 
-  let next = 0;
-  const counts = new Array<number>(candidates.length).fill(0);
-  const workers = Array.from({ length: Math.min(6, candidates.length) }, async () => {
-    while (next < candidates.length) {
-      const idx = next;
-      next += 1;
-      const cid = candidates[idx]!;
-      const lastRead = readMap.get(cid) ?? "1970-01-01T00:00:00.000Z";
-      const { count, error: countErr } = await client
-        .from("messages")
-        .select("id", { count: "exact", head: true })
-        .eq("conversation_id", cid)
-        .gt("created_at", lastRead)
-        .neq("sender_id", userId)
-        .eq("is_deleted", false)
-        .or(deliveredFilter());
-      counts[idx] = countErr ? 0 : (count ?? 0);
-    }
-  });
-  await Promise.all(workers);
+  const unreadConvs = (convs ?? []).filter((c) => counts.has(c.id as string));
+  const directIds = unreadConvs.filter((c) => c.type === "direct").map((c) => c.id as string);
+  const { data: peers } = directIds.length
+    ? await client
+        .from("conversation_members")
+        .select("conversation_id, user_id")
+        .in("conversation_id", directIds)
+        .neq("user_id", userId)
+    : { data: [] };
+  const peerByConv = new Map((peers ?? []).map((p) => [p.conversation_id as string, p.user_id as string]));
 
-  return counts.reduce((sum, n) => sum + n, 0);
+  return new Map(
+    unreadConvs.map((c) => {
+      const id = c.id as string;
+      return [
+        id,
+        {
+          count: counts.get(id) ?? 0,
+          projectId: c.type === "project" ? ((c.project_id as string | null) ?? null) : null,
+          peerId: peerByConv.get(id) ?? null,
+        },
+      ];
+    }),
+  );
+}
+
+/** 新メッセージ（conversations / messages）の未読合計 */
+export async function fetchInboxUnreadCount(client: SupabaseClient, userId: string): Promise<number> {
+  try {
+    return [...(await fetchUnread(client, userId)).values()].reduce((sum, c) => sum + c.count, 0);
+  } catch (error) {
+    console.error("fetchInboxUnreadCount", error);
+    return 0;
+  }
 }

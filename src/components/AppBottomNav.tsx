@@ -37,7 +37,7 @@ import {
   mailInboxHref,
   writeMailProjectScope,
 } from "@/lib/messages/mailScope";
-import { fetchInboxUnreadCount, INBOX_READ_EVENT } from "@/lib/messages/unreadCount";
+import { refreshUnread, useUnread } from "@/lib/messages/unreadStore";
 import { supabase } from "@/lib/supabase";
 import { LAST_PROJECT_CHANGE_EVENT, readLastProject } from "@/lib/workspace/lastProject";
 import type { MessageKey } from "@/lib/i18n/messages";
@@ -387,7 +387,7 @@ function AppBottomNavInner({ className }: { className?: string }) {
   const tab = searchParams.get("tab");
   const segment = searchParams.get("segment");
   const { t, locale } = useI18n();
-  const [mailUnread, setMailUnread] = useState(0);
+  const unread = useUnread();
   const [openPref, setOpenPref] = useState(readInitialClusterOpenPref);
   const [seenRouteKey, setSeenRouteKey] = useState("");
   // クラスタ展開アニメ中は開側タブをまだ押せなくする（閉じ側メッセージ位置と一瞬重なるため）
@@ -623,71 +623,78 @@ function AppBottomNavInner({ className }: { className?: string }) {
     });
   }, [pathname]);
 
-  const unreadRequestRef = useRef(0);
-  const refreshMailUnread = useCallback(async () => {
-    // 先に始めた古い集計が後から返っても、読んだあとの結果を上書きしない
-    const request = ++unreadRequestRef.current;
-    if (!supabase) {
-      setMailUnread(0);
-      return;
-    }
-    try {
-      const { data } = await supabase.auth.getSession();
-      const uid = data.session?.user.id;
-      if (!uid) {
-        setMailUnread(0);
-        return;
-      }
-      const count = await fetchInboxUnreadCount(supabase, uid);
-      if (request === unreadRequestRef.current) setMailUnread(count);
-    } catch {
-      if (request === unreadRequestRef.current) setMailUnread(0);
-    }
-  }, []);
-
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void refreshMailUnread();
+      void refreshUnread();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [refreshMailUnread, pathname]);
+  }, [pathname]);
 
   useEffect(() => {
     const client = supabase;
     if (!client) return;
 
     const { data: sub } = client.auth.onAuthStateChange(() => {
-      void refreshMailUnread();
+      void refreshUnread();
     });
 
     const channel = client
       .channel("nav-mail-unread")
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => {
-        void refreshMailUnread();
+        void refreshUnread();
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "conversation_members" }, () => {
-        void refreshMailUnread();
+        void refreshUnread();
       })
       .subscribe();
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refreshMailUnread();
+      if (document.visibilityState === "visible") void refreshUnread();
     };
     document.addEventListener("visibilitychange", onVisible);
-    const onRead = () => void refreshMailUnread();
-    window.addEventListener(INBOX_READ_EVENT, onRead);
     const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refreshMailUnread();
+      if (document.visibilityState === "visible") void refreshUnread();
     }, 45000);
 
     return () => {
       sub.subscription.unsubscribe();
       void client.removeChannel(channel);
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener(INBOX_READ_EVENT, onRead);
       window.clearInterval(poll);
     };
-  }, [refreshMailUnread]);
+  }, []);
+
+  // プロジェクト側のメッセージ一覧には、そのプロジェクトのグループとメンバーしか出ない。赤い点も同じ範囲にそろえる
+  const [projectPeers, setProjectPeers] = useState<{ projectId: string; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !clusterOpen || !lastProjectId || unread.size === 0) return;
+    let cancelled = false;
+    void Promise.all([
+      client.from("projects").select("owner_id").eq("id", lastProjectId).maybeSingle(),
+      client.from("project_members").select("user_id").eq("project_id", lastProjectId),
+    ]).then(([{ data: project }, { data: members }]) => {
+      if (cancelled) return;
+      const ids = [project?.owner_id, ...(members ?? []).map((m) => m.user_id)];
+      setProjectPeers({ projectId: lastProjectId, ids: new Set(ids as string[]) });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [clusterOpen, lastProjectId, unread]);
+
+  let totalUnread = 0;
+  let projectUnread = 0;
+  for (const conversation of unread.values()) {
+    totalUnread += conversation.count;
+    const inProject =
+      conversation.projectId !== null
+        ? conversation.projectId === lastProjectId
+        : conversation.peerId !== null &&
+          projectPeers?.projectId === lastProjectId &&
+          projectPeers.ids.has(conversation.peerId);
+    if (inProject) projectUnread += conversation.count;
+  }
 
   const projectLabel = t(PROJECT_ITEM.labelKey);
   const profileLabel = t(PROFILE_ITEM.labelKey);
@@ -715,7 +722,7 @@ function AppBottomNavInner({ className }: { className?: string }) {
         ? onProjectMail
         : onProfileMail
       : item.match(pathname, tab, segment);
-    const badgeCount = item.badgeKey === "mail" ? mailUnread : 0;
+    const badgeCount = item.badgeKey === "mail" ? (side === "open" ? projectUnread : totalUnread) : 0;
     // href は clusterOpen ではなく「どちらのタブ群か」で決める。
     // 開いている間も閉じ側 DOM は残るので、clusterOpen に合わせると
     // プロフィール側メッセージのリンクがプロジェクト側 URL に化けて飛び移る。

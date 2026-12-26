@@ -28,6 +28,7 @@ import {
 } from "@/lib/messages/openedDirectConversations";
 import { closeProjectCluster, openProjectCluster } from "@/lib/navigation/projectCluster";
 import { loadFollowingIds } from "@/lib/profile/followActions";
+import { refreshUnread, useUnread } from "@/lib/messages/unreadStore";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
 import type { InboxConversation } from "@/lib/types/messages";
@@ -97,12 +98,16 @@ export function InboxList() {
     return PROJECT_UUID_RE.test(raw) ? raw : null;
   })();
 
+  const unread = useUnread();
+  const loadRequestRef = useRef(0);
   const load = useCallback(async (opts?: { syncPeers?: boolean }) => {
     if (!supabase) {
       setLoading(false);
       return;
     }
     const client = supabase;
+    const request = ++loadRequestRef.current;
+    void refreshUnread();
     setLoadError(null);
     try {
       const { data: session } = await client.auth.getSession();
@@ -136,7 +141,8 @@ export function InboxList() {
         : null;
 
       const [rows, following] = await Promise.all([inboxPromise, followingPromise]);
-      setConversations(rows);
+      // 続けて読み込んだとき、古い結果で新しい一覧を上書きしない
+      if (request === loadRequestRef.current) setConversations(rows);
       setFollowingIds(following);
 
       if (scopedMetaPromise) {
@@ -173,7 +179,7 @@ export function InboxList() {
           await ensureMyProjectConversations(client, uid);
         }
         const refreshed = await fetchInboxConversations(client, uid);
-        setConversations(refreshed);
+        if (request === loadRequestRef.current) setConversations(refreshed);
       } catch (e) {
         console.warn("inbox peer sync", e);
       }
@@ -306,14 +312,15 @@ export function InboxList() {
         if (a.type === "project" && b.type !== "project") return -1;
         if (b.type === "project" && a.type !== "project") return 1;
       }
-      const aUnread = a.unreadCount > 0 ? 1 : 0;
-      const bUnread = b.unreadCount > 0 ? 1 : 0;
+      const aUnread = unread.has(a.id) ? 1 : 0;
+      const bUnread = unread.has(b.id) ? 1 : 0;
       if (aUnread !== bUnread) return bUnread - aUnread;
       return new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime();
     });
     return list;
   }, [
     conversations,
+    unread,
     searchQuery,
     locale,
     scopedProjectId,
@@ -406,6 +413,7 @@ export function InboxList() {
                   <ConversationRow
                     key={conv.id}
                     conversation={conv}
+                    unread={unread.get(conv.id)?.count ?? 0}
                     projectId={scopedProjectId}
                   />
                 ))
@@ -431,13 +439,14 @@ export function InboxList() {
 
 function ConversationRow({
   conversation,
+  unread,
   projectId,
 }: {
   conversation: InboxConversation;
+  unread: number;
   projectId?: string | null;
 }) {
   const { locale, tx } = useI18n();
-  const unread = conversation.unreadCount;
   const isUnread = unread > 0;
   const shownCount = unread > 99 ? "99+" : String(unread);
   // 1件なら中身を見せ、たまっているときは件数を見せる
@@ -486,7 +495,7 @@ function ConversationRow({
             <span
               className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-500"
               role="img"
-              aria-label={tx(`未読 ${conversation.unreadCount}件`, `${conversation.unreadCount} unread`)}
+              aria-label={tx(`未読 ${unread}件`, `${unread} unread`)}
             />
           ) : null}
         </div>
