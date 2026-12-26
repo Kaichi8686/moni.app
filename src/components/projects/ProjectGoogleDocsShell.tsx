@@ -63,7 +63,26 @@ const DEFAULT_DOC_FONT_SIZE_PX = 16;
 const MIN_DOC_FONT_SIZE_PX = 8;
 const MAX_DOC_FONT_SIZE_PX = 96;
 
-const TEXT_COLORS = ["#000000", "#434343", "#666666", "#d93025", "#e37400", "#188038", "#1a73e8", "#a142f4"] as const;
+const TEXT_COLORS = [
+  "#000000",
+  "#434343",
+  "#666666",
+  "#9aa0a6",
+  "#d93025",
+  "#e37400",
+  "#f9ab00",
+  "#188038",
+  "#007b83",
+  "#1a73e8",
+  "#174ea6",
+  "#a142f4",
+  "#d01884",
+  "#ffffff",
+] as const;
+
+const HIGHLIGHT_COLORS = ["#fff475", "#ccff90", "#a7ffeb", "#cbf0f8", "#aecbfa", "#d7aefb", "#fdcfe8", "#f28b82"] as const;
+
+const FONT_SIZE_PRESETS = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64] as const;
 
 function escapeHtml(s: string): string {
   return s
@@ -207,6 +226,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
 ) {
   const shellRef = useRef<HTMLElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
+  const formatBarRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const documentsRef = useRef(documents);
   const flushDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -254,8 +274,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [imageBusy, setImageBusy] = useState(false);
   const [imageErr, setImageErr] = useState("");
   const [colorOpen, setColorOpen] = useState(false);
+  const [highlightOpen, setHighlightOpen] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState(false);
+  const [sizeDraft, setSizeDraft] = useState(String(DEFAULT_DOC_FONT_SIZE_PX));
   const [alignOpen, setAlignOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
+  const [activeHighlight, setActiveHighlight] = useState("");
   const [insertOpen, setInsertOpen] = useState(false);
   const [docBlank, setDocBlank] = useState(() => {
     const row = documents.find((d) => d.id === activeDocId);
@@ -266,15 +290,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [formatState, setFormatState] = useState({ bold: false, italic: false, underline: false });
   const [activeTextColor, setActiveTextColor] = useState<string>("#000000");
   const [activeFontSize, setActiveFontSize] = useState(DEFAULT_DOC_FONT_SIZE_PX);
-  /** マウス／トラックパッド環境（ソフトキーボードが出ない）。用紙モードでは書式バーを常時出す */
-  const [finePointer, setFinePointer] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const sync = () => setFinePointer(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
   const activeFontSizeRef = useRef(DEFAULT_DOC_FONT_SIZE_PX);
   activeFontSizeRef.current = activeFontSize;
   const fontSizeRepeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -371,6 +386,16 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       const px = Math.round(Number.parseFloat(getComputedStyle(el).fontSize));
       if (Number.isFinite(px) && px > 0) {
         setActiveFontSize(Math.min(MAX_DOC_FONT_SIZE_PX, Math.max(MIN_DOC_FONT_SIZE_PX, px)));
+      }
+      const bg = getComputedStyle(el).backgroundColor;
+      const bgMatch = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+      if (!bgMatch || (bgMatch[4] !== undefined && Number(bgMatch[4]) === 0)) {
+        setActiveHighlight("");
+      } else {
+        const hex = `#${[bgMatch[1], bgMatch[2], bgMatch[3]]
+          .map((n) => Number(n).toString(16).padStart(2, "0"))
+          .join("")}`;
+        setActiveHighlight(hex === "#ffffff" ? "" : hex);
       }
     } catch {
       /* noop */
@@ -634,6 +659,66 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     ],
   );
 
+  const applyHighlight = useCallback(
+    (color: string | null) => {
+      ensureEditorReadyForFormat();
+      const sel = window.getSelection();
+      const collapsed = !sel || sel.rangeCount === 0 || sel.getRangeAt(0).collapsed;
+      try {
+        document.execCommand("styleWithCSS", false, "true");
+        if (color) {
+          if (collapsed) {
+            wrapSelectionOrCaret(() => {
+              const span = document.createElement("span");
+              span.style.backgroundColor = color;
+              return span;
+            });
+          } else {
+            const ok =
+              document.execCommand("hiliteColor", false, color) || document.execCommand("backColor", false, color);
+            if (!ok) {
+              wrapSelectionOrCaret(() => {
+                const span = document.createElement("span");
+                span.style.backgroundColor = color;
+                return span;
+              });
+            }
+          }
+          setActiveHighlight(color);
+        } else if (sel && sel.rangeCount > 0) {
+          document.execCommand("hiliteColor", false, "transparent");
+          document.execCommand("backColor", false, "transparent");
+          const range = sel.getRangeAt(0);
+          const clear = (node: HTMLElement | null | undefined) => {
+            if (!node || node === editorRef.current) return;
+            if (!node.style.backgroundColor) return;
+            node.style.backgroundColor = "";
+            if (!node.getAttribute("style")?.trim()) node.removeAttribute("style");
+          };
+          const clearAncestors = (node: Node | null) => {
+            let current: Node | null = node;
+            while (current && current !== editorRef.current) {
+              if (current instanceof HTMLElement) clear(current);
+              current = current.parentNode;
+            }
+          };
+          clearAncestors(range.startContainer);
+          clearAncestors(range.endContainer);
+          editorRef.current?.querySelectorAll<HTMLElement>("[style]").forEach((node) => {
+            if (range.intersectsNode(node)) clear(node);
+          });
+          setActiveHighlight("");
+        }
+      } catch {
+        /* noop */
+      }
+      rememberSelection();
+      refreshHistoryState();
+      refreshFormatState();
+    },
+    [ensureEditorReadyForFormat, rememberSelection, refreshFormatState, refreshHistoryState, wrapSelectionOrCaret],
+  );
+
   const bumpFontSize = useCallback(
     (delta: number) => {
       const next = Math.min(
@@ -771,6 +856,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       setTypingActive(false);
       setZoomUnlocked(true);
       setColorOpen(false);
+      setHighlightOpen(false);
+      setSizeOpen(false);
       setAlignOpen(false);
       setStyleOpen(false);
       setInsertOpen(false);
@@ -1032,6 +1119,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     keyboardWasOpenRef.current = false;
     setTypingActive(false);
     setColorOpen(false);
+    setHighlightOpen(false);
+    setSizeOpen(false);
     setAlignOpen(false);
     setStyleOpen(false);
   }, [fullscreen, keyboardOpen, typingActive]);
@@ -1188,9 +1277,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       blurTypingTimerRef.current = null;
       const el = editorRef.current;
       if (el && document.activeElement === el) return;
+      if (formatBarRef.current?.contains(document.activeElement)) return;
       // キーボード下降＝入力終了。書式バーも一緒に消す
       setTypingActive(false);
       setColorOpen(false);
+      setHighlightOpen(false);
+      setSizeOpen(false);
       setAlignOpen(false);
       setStyleOpen(false);
     }, 80);
@@ -1271,9 +1363,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const showSidebar = !hideSidebar && sidebar && !fullscreen;
   const canEditDoc = activeDocId !== null && autoSave;
   const editing = canEditDoc && editMode;
-  /** フルスクリーンはキーボード実表示中のみ。デスクトップ埋め込みは入力中なら出す */
+  /** 編集中は、タッチ端末でも色と文字サイズをすぐ変えられるように書式バーを出す */
   const paper = fullscreen && appearance === "paper";
-  const showFormatBar = editing && (typingActive || finePointer) && (!fullscreen || keyboardOpen || finePointer);
+  const showFormatBar = editing;
   const showBlankStarters =
     canEditDoc && editing && docBlank && !/<h[12]\b/i.test(contentRef.current) && !formatPickerOpen;
   /** 用紙モード: 閲覧中は右下の鉛筆ボタンで編集開始 */
@@ -1389,6 +1481,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     rememberSelection();
                     setInsertOpen((v) => !v);
                     setColorOpen(false);
+                    setHighlightOpen(false);
+                    setSizeOpen(false);
                     setAlignOpen(false);
                     setStyleOpen(false);
                   }}
@@ -1621,13 +1715,14 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           </button>
         ) : null}
 
-        {/* キーボード表示中だけ文字設定バーを出す（閉じたら消える）。
+        {/* 編集中は色と文字サイズを変えられる書式バーを出す。
             色などは上方向 absolute だとドキュメント面の下に回るので、バー内の行で開く */}
         {showFormatBar ? (
           <div
+            ref={formatBarRef}
             className={`z-50 ${
               paper
-                ? "absolute bottom-2 left-2 right-2 overflow-hidden rounded-2xl border border-[#e3e6ea] bg-white shadow-[0_6px_24px_rgba(60,64,67,0.18)] sm:bottom-4 sm:left-1/2 sm:right-auto sm:w-fit sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2"
+                ? "absolute left-2 right-2 overflow-hidden rounded-2xl border border-[#e3e6ea] bg-white shadow-[0_6px_24px_rgba(60,64,67,0.18)] sm:left-1/2 sm:right-auto sm:w-fit sm:max-w-[calc(100%-2rem)] sm:-translate-x-1/2"
                 : "relative shrink-0 border-t border-[#dadce0] bg-white shadow-[0_-2px_8px_rgba(0,0,0,0.08)]"
             } ${
               paper
@@ -1636,6 +1731,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 ? "pb-[max(0.25rem,env(safe-area-inset-bottom))]"
                 : "pb-1"
             }`}
+            style={paper ? { bottom: keyboardInset + 8 } : undefined}
             role="toolbar"
             aria-label="文字の書式"
             onPointerDown={(e) => {
@@ -1645,7 +1741,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             }}
           >
             {colorOpen ? (
-              <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[#e8eaed] px-2 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
                 {TEXT_COLORS.map((c) => (
                   <button
                     key={c}
@@ -1664,6 +1760,147 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                     }}
                   />
                 ))}
+                <label className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[#dadce0]" title="好きな色">
+                  <span className="sr-only">好きな文字色</span>
+                  <input
+                    type="color"
+                    aria-label="好きな文字色"
+                    value={/^#[0-9a-fA-F]{6}$/.test(activeTextColor) ? activeTextColor : "#000000"}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    onChange={(event) => {
+                      applyTextFormat("foreColor", event.target.value);
+                      scheduleAutoSave();
+                    }}
+                  />
+                  <span
+                    className="pointer-events-none absolute inset-1 rounded-full"
+                    style={{
+                      background:
+                        "conic-gradient(#d93025, #f9ab00, #188038, #1a73e8, #a142f4, #d93025)",
+                    }}
+                    aria-hidden
+                  />
+                </label>
+              </div>
+            ) : null}
+            {highlightOpen ? (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
+                <button
+                  type="button"
+                  aria-label="蛍光ペンなし"
+                  className={`h-8 shrink-0 rounded-full border px-2 text-[12px] font-semibold text-[#3c4043] ${
+                    activeHighlight ? "border-[#dadce0]" : "border-[#1a73e8] ring-2 ring-[#1a73e8]/40"
+                  }`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    applyHighlight(null);
+                    setHighlightOpen(false);
+                    scheduleAutoSave();
+                  }}
+                >
+                  なし
+                </button>
+                {HIGHLIGHT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`蛍光ペン ${c}`}
+                    className={`h-8 w-8 shrink-0 rounded-full border ${
+                      activeHighlight.toLowerCase() === c ? "border-[#1a73e8] ring-2 ring-[#1a73e8]/40" : "border-[#dadce0]"
+                    }`}
+                    style={{ background: c }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      applyHighlight(c);
+                      setHighlightOpen(false);
+                      scheduleAutoSave();
+                    }}
+                  />
+                ))}
+                <label className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full border border-[#dadce0]" title="好きな蛍光ペン">
+                  <span className="sr-only">好きな蛍光ペン</span>
+                  <input
+                    type="color"
+                    aria-label="好きな蛍光ペン"
+                    value={/^#[0-9a-fA-F]{6}$/.test(activeHighlight) ? activeHighlight : "#fff475"}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    onChange={(event) => {
+                      applyHighlight(event.target.value);
+                      scheduleAutoSave();
+                    }}
+                  />
+                  <span
+                    className="pointer-events-none absolute inset-1 rounded-full"
+                    style={{
+                      background:
+                        "conic-gradient(#fff475, #ccff90, #aecbfa, #fdcfe8, #fff475)",
+                    }}
+                    aria-hidden
+                  />
+                </label>
+              </div>
+            ) : null}
+            {sizeOpen ? (
+              <div className="border-b border-[#e8eaed] px-2 py-1.5">
+                <div className="flex items-center gap-2 pb-1.5">
+                  <label className="text-[11px] font-semibold text-[#80868b]" htmlFor="doc-font-size">
+                    文字サイズ
+                  </label>
+                  <input
+                    id="doc-font-size"
+                    inputMode="numeric"
+                    aria-label="文字サイズを入力"
+                    value={sizeDraft}
+                    onChange={(event) => setSizeDraft(event.target.value.replace(/[^\d]/g, "").slice(0, 2))}
+                    onBlur={() => {
+                      const next = Number(sizeDraft);
+                      if (Number.isFinite(next) && next > 0) {
+                        applyFontSizePx(next);
+                        scheduleAutoSave();
+                      } else {
+                        setSizeDraft(String(activeFontSize));
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      const next = Number(sizeDraft);
+                      if (Number.isFinite(next) && next > 0) {
+                        applyFontSizePx(next);
+                        scheduleAutoSave();
+                      }
+                      setSizeOpen(false);
+                      editorRef.current?.focus({ preventScroll: true });
+                    }}
+                    className="h-8 w-14 rounded-md border border-[#dadce0] text-center text-[14px] font-semibold tabular-nums text-[#202124] outline-none focus:border-[#1a73e8]"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {FONT_SIZE_PRESETS.map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      aria-label={`文字サイズ ${size}`}
+                      className={`min-w-[2.25rem] rounded-md border px-2 py-1.5 text-[12px] font-semibold ${
+                        activeFontSize === size
+                          ? "border-[#1a73e8] bg-[#e8f0fe] text-[#174ea6]"
+                          : "border-[#dadce0] text-[#202124] hover:bg-[#f1f3f4]"
+                      }`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        applyFontSizePx(size);
+                        setSizeDraft(String(size));
+                        setSizeOpen(false);
+                        scheduleAutoSave();
+                      }}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
             {alignOpen ? (
@@ -1702,25 +1939,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             ) : null}
             {styleOpen ? (
               <div className="border-b border-[#e8eaed] px-2 py-1.5">
-                <p className="pb-1 text-[11px] font-semibold text-[#80868b]">文字サイズ</p>
-                <div className="flex flex-wrap gap-1 pb-2">
-                  {[12, 14, 16, 18, 24, 32].map((size) => (
-                    <button
-                      key={size}
-                      type="button"
-                      className="min-w-[2.25rem] rounded-md border border-[#dadce0] px-2 py-1.5 text-[12px] font-semibold text-[#202124] hover:bg-[#f1f3f4]"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onPointerDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        applyFontSizePx(size);
-                        setStyleOpen(false);
-                        scheduleAutoSave();
-                      }}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
                 <p className="pb-1 text-[11px] font-semibold text-[#80868b]">スタイル</p>
                 <div className="flex flex-wrap gap-1">
                   {(
@@ -1790,6 +2008,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 onClick={() => {
                   rememberSelection();
                   setColorOpen((v) => !v);
+                  setHighlightOpen(false);
+                  setSizeOpen(false);
                   setAlignOpen(false);
                   setStyleOpen(false);
                 }}
@@ -1799,6 +2019,29 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   <span
                     className="mt-0.5 h-[3px] w-4 rounded-sm"
                     style={{ background: activeTextColor || "#d93025" }}
+                    aria-hidden
+                  />
+                </span>
+              </ToolBtn>
+
+              <ToolBtn
+                title="蛍光ペン"
+                active={highlightOpen || Boolean(activeHighlight)}
+                disabled={!editing}
+                onClick={() => {
+                  rememberSelection();
+                  setHighlightOpen((v) => !v);
+                  setColorOpen(false);
+                  setSizeOpen(false);
+                  setAlignOpen(false);
+                  setStyleOpen(false);
+                }}
+              >
+                <span className="flex flex-col items-center leading-none">
+                  <span className="text-[13px] font-semibold">ab</span>
+                  <span
+                    className="mt-0.5 h-[3px] w-4 rounded-sm"
+                    style={{ background: activeHighlight || "#fff475" }}
                     aria-hidden
                   />
                 </span>
@@ -1828,12 +2071,28 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 >
                   <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </button>
-                <span
-                  className="inline-flex h-8 min-w-[1.75rem] items-center justify-center px-0.5 text-[14px] font-semibold tabular-nums text-[#202124]"
+                <button
+                  type="button"
+                  className={`inline-flex h-8 min-w-[1.75rem] items-center justify-center rounded-md px-0.5 text-[14px] font-semibold tabular-nums ${
+                    sizeOpen ? "bg-[#e8f0fe] text-[#174ea6]" : "text-[#202124]"
+                  }`}
                   aria-label={`文字サイズ ${activeFontSize}`}
+                  aria-expanded={sizeOpen}
+                  disabled={!editing}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onPointerDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    rememberSelection();
+                    setSizeDraft(String(activeFontSize));
+                    setSizeOpen((v) => !v);
+                    setColorOpen(false);
+                    setHighlightOpen(false);
+                    setAlignOpen(false);
+                    setStyleOpen(false);
+                  }}
                 >
                   {activeFontSize}
-                </span>
+                </button>
                 <button
                   type="button"
                   className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
@@ -1866,6 +2125,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   rememberSelection();
                   setAlignOpen((v) => !v);
                   setColorOpen(false);
+                  setHighlightOpen(false);
+                  setSizeOpen(false);
                   setStyleOpen(false);
                 }}
               >
@@ -1901,6 +2162,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   rememberSelection();
                   setStyleOpen((v) => !v);
                   setColorOpen(false);
+                  setHighlightOpen(false);
+                  setSizeOpen(false);
                   setAlignOpen(false);
                 }}
               >

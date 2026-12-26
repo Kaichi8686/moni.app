@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Flag, PenLine, Plus, Sparkles } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
+import { ProjectOverviewBar } from "@/components/projects/workspace/ProjectOverviewBar";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
@@ -226,6 +227,7 @@ export default function WorkspaceOverview() {
 
   return (
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
+      <ProjectOverviewBar />
       <section className="-mx-4 -mt-4 border-b border-zinc-200 bg-white md:-mx-6 md:-mt-5">
         <ProjectOfficePreview
           projectId={projectId}
