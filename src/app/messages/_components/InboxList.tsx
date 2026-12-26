@@ -437,7 +437,14 @@ function ConversationRow({
   projectId?: string | null;
 }) {
   const { locale, tx } = useI18n();
-  const isUnread = conversation.unreadCount > 0;
+  const unread = conversation.unreadCount;
+  const isUnread = unread > 0;
+  const shownCount = unread > 99 ? "99+" : String(unread);
+  // 1件なら中身を見せ、たまっているときは件数を見せる
+  const preview =
+    unread > 1
+      ? tx(`新しいメッセージ${shownCount}件`, `${shownCount} new messages`)
+      : lastMessagePreview(conversation, locale);
   const title =
     conversation.type === "direct"
       ? (conversation.otherUser?.displayName ?? tx("ユーザー", "User"))
@@ -471,9 +478,9 @@ function ConversationRow({
         </div>
         <div className="mt-0.5 flex h-5 items-center gap-3">
           <span
-            className={`min-w-0 flex-1 truncate text-sm ${isUnread ? "font-medium text-zinc-900" : "text-zinc-500"}`}
+            className={`min-w-0 flex-1 truncate text-sm ${isUnread ? "font-bold text-zinc-900" : "text-zinc-500"}`}
           >
-            {lastMessagePreview(conversation, locale)}
+            {preview}
           </span>
           {isUnread ? (
             <span
