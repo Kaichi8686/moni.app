@@ -25,7 +25,7 @@ import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWork
 import { GenreCreateWizard } from "@/components/projects/workspace/GenreCreateWizard";
 import { IssueCreateWizard } from "@/components/projects/workspace/IssueCreateWizard";
 import { IssueTaskFilesPanel } from "@/components/projects/workspace/IssueTaskFilesPanel";
-import { assigneeNames, isIssueAssignedTo, issueAssigneeIds } from "@/lib/workspace/issueAssignees";
+import { assigneeNames, issueAssigneeIds } from "@/lib/workspace/issueAssignees";
 import { requiredFilesReady } from "@/lib/workspace/issueWorkFiles";
 import {
   hasMissionStartArrived,
@@ -73,7 +73,7 @@ import {
   rememberIssueScreen,
   type RememberedIssueScreen,
 } from "@/lib/workspace/issueStepMemory";
-import type { Issue, Phase } from "@/lib/workspace/types";
+import type { Issue, Member, Phase } from "@/lib/workspace/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /** null = ステップ未設定の課題用バケット */
@@ -659,6 +659,12 @@ export default function WorkspaceIssues() {
       ? waiting.find((issue) => hasMissionStartArrived(issue.beginAt)) ?? waiting[0] ?? null
       : null;
   const todo = waiting.filter((issue) => issue !== upNext);
+  /** ミッションをやる人。抜けたメンバーは出さず、自分がいれば先頭にする */
+  const peopleOf = (issue: Issue): Member[] =>
+    issueAssigneeIds(issue)
+      .flatMap((id) => project?.members.find((member) => member.id === id) ?? [])
+      .sort((a, b) => Number(b.id === uid) - Number(a.id === uid));
+
   /** ほかの人だけが担当のもの。始めているものを先に、期限が近い順 */
   const othersIn = (pool: Issue[]): OthersMission[] => {
     const theirs = pool.filter((issue) => ownerOf(issue));
@@ -667,7 +673,7 @@ export default function WorkspaceIssues() {
       ...sortTodoMissions(theirs.filter((issue) => !isMissionDoing(issue))),
     ].map((issue) => ({
       issue,
-      people: issueAssigneeIds(issue).flatMap((id) => project?.members.find((member) => member.id === id) ?? []),
+      people: peopleOf(issue),
     }));
   };
   const stepOthers = othersIn(stepOpen);
@@ -831,27 +837,9 @@ export default function WorkspaceIssues() {
     }
   }
 
-  /** 自分（exceptId）以外の担当の名前。1人だけなら空 */
-  function othersOf(issue: Issue, exceptId = uid): string {
-    return issueAssigneeIds(issue)
-      .filter((id) => id !== exceptId)
-      .map((id) => names[id])
-      .filter(Boolean)
-      .join("・");
-  }
-
   const genreOf = (issue: Issue) => resolveGenreMeta(issue.genre, customGenres);
 
-  /** 「つくる」「ゆいと」など、期限の前に出すひとこと */
-  function notesOf(issue: Issue, show: { genre?: boolean; you?: boolean }): string[] {
-    const meta = genreOf(issue);
-    const others = othersOf(issue);
-    const mine = isIssueAssignedTo(issue, uid);
-    return [
-      show.genre ? (locale === "en" ? meta.en : meta.ja) : "",
-      mine && others ? tx(`${others}と`, `With ${others}`) : mine && show.you ? tx("あなた", "You") : "",
-    ].filter(Boolean);
-  }
+  const genreLabelOf = (issue: Issue) => (locale === "en" ? genreOf(issue).en : genreOf(issue).ja);
 
   function renderCard(issue: Issue) {
     return (
@@ -860,7 +848,8 @@ export default function WorkspaceIssues() {
         className="w-full shrink-0 snap-start snap-always"
         issue={issue}
         genre={genreOf(issue)}
-        notes={notesOf(issue, { genre: true, you: true })}
+        genreLabel={genreLabelOf(issue)}
+        people={peopleOf(issue)}
         doing={isMissionDoing(issue)}
         isNew={issue.id === startedId}
         busy={completingId === issue.id || startingId !== null}
@@ -878,7 +867,8 @@ export default function WorkspaceIssues() {
         key={issue.id}
         issue={issue}
         genre={genreOf(issue)}
-        notes={notesOf(issue, { genre: !isMissionDoing(issue) })}
+        genreLabel={genreLabelOf(issue)}
+        people={peopleOf(issue)}
         busy={startingId !== null || completingId === issue.id}
         onOpen={() => openMission(issue)}
         onStart={canEdit ? () => void startMission(issue) : undefined}

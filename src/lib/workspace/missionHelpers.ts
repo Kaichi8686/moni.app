@@ -92,10 +92,7 @@ export function dueLabel(
   if (days === null) return null;
   if (days < 0) return { text: tx(`${-days}日すぎてる`, `${-days}d overdue`), urgent: true };
   if (days === 0) return { text: tx("今日まで", "Due today"), urgent: true };
-  if (days === 1) return { text: tx("明日まで", "Due tomorrow"), urgent: true };
-  if (days <= 6) return { text: tx(`あと${days}日`, `${days} days left`), urgent: false };
-  const date = new Date(dueDate as string);
-  return { text: tx(`${date.getMonth() + 1}/${date.getDate()}まで`, `Due ${date.getMonth() + 1}/${date.getDate()}`), urgent: false };
+  return { text: tx(`あと${days}日`, days === 1 ? "1 day left" : `${days} days left`), urgent: days === 1 };
 }
 
 /** 「やる」を押して取り組んでいる途中か。いくつでも同時に進められる */
