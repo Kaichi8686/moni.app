@@ -2,56 +2,92 @@
 
 import { CalendarDays, Check, ChevronRight, Pin } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { MissionFaces } from "@/components/projects/workspace/missions/MissionFaces";
 import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { dueLabel, isMissionDoing } from "@/lib/workspace/missionHelpers";
-import { missionSizeFromLabels, missionSizeLabel } from "@/lib/workspace/missionSize";
+import { missionDaysLeftLabel, missionSizeFromLabels } from "@/lib/workspace/missionSize";
 import type { GenreDisplayMeta } from "@/lib/workspace/taskGenres";
-import type { Issue } from "@/lib/workspace/types";
+import type { Issue, Member } from "@/lib/workspace/types";
 
 /** 行のどこを押しても中が開くようにする（上に重なるボタンは z-[1] で前に出す） */
 export const MISSION_COVER = "text-left after:absolute after:inset-0 after:content-['']";
 
-/** 「つくる・あなた・2日」。最後は期限（なければ大きさ）で、始めたあとは押すと日にちを変えられる */
+/** 一覧の行の「つくる 👤👤 あと2日」。始めていれば、ジャンル名の代わりに「いまやってる」 */
 function MissionMeta({
   issue,
-  notes,
+  genreLabel,
+  people,
   doing,
-  onEditDue,
 }: {
   issue: Issue;
-  notes: string[];
+  genreLabel: string;
+  people: Member[];
   doing: boolean;
-  onEditDue?: () => void;
 }) {
   const { tx } = useI18n();
   const due = dueLabel(issue.dueDate, tx);
   const size = missionSizeFromLabels(issue.labels);
-  const when = due?.text ?? (doing ? tx("期限なし", "No due date") : size ? missionSizeLabel(size, tx) : "");
-  const tone = due?.urgent ? "font-bold text-[#d93025]" : "";
+  const when = due?.text ?? (doing ? tx("期限なし", "No due date") : size ? missionDaysLeftLabel(size, tx) : "");
   return (
-    <p className="flex min-w-0 flex-wrap items-center text-[12.5px] text-[#5f6368]">
-      {notes.map((note, index) => (
-        <span key={note} className="max-w-full truncate">
-          {note}
-          {when || index < notes.length - 1 ? "・" : ""}
+    <p className="flex min-w-0 items-center text-[12.5px] text-[#5f6368]">
+      {doing ? (
+        <span className="shrink-0 font-bold text-[#C76F00]">{tx("いまやってる", "Doing now")}</span>
+      ) : (
+        // せまいときは、アイコンでも分かるジャンル名のほうを短くして、期限を残す
+        <span className="min-w-0 truncate">{genreLabel}</span>
+      )}
+      {people.length > 0 ? (
+        <span className="mx-1.5 flex shrink-0">
+          <MissionFaces people={people} small />
+          <span className="sr-only">
+            {tx("やる人", "Who")} {people.map((person) => person.name).join("・")}
+          </span>
         </span>
-      ))}
-      {doing && onEditDue ? (
-        <button
-          type="button"
-          onClick={onEditDue}
-          className={`relative z-[1] inline-flex items-center gap-1 whitespace-nowrap after:absolute after:-inset-x-2 after:-bottom-2.5 after:-top-1.5 after:content-[''] active:opacity-60 ${tone}`}
-          aria-label={tx(`期限：${when}。日にちを変える`, `${when}. Change the date`)}
-        >
-          {when}
-          <CalendarDays className="h-3 w-3 opacity-70" strokeWidth={2.4} aria-hidden />
-        </button>
       ) : when ? (
-        <span className={`whitespace-nowrap ${tone}`}>{when}</span>
+        <span className="shrink-0">・</span>
+      ) : null}
+      {when ? (
+        <span className={`shrink-0 whitespace-nowrap ${due?.urgent ? "font-bold text-[#d93025]" : ""}`}>{when}</span>
       ) : null}
     </p>
+  );
+}
+
+/** 大きいカードの右上の期限。始めたあとは、押すと日にちを変えられる */
+function CardDue({ issue, doing, onEditDue }: { issue: Issue; doing: boolean; onEditDue?: () => void }) {
+  const { tx } = useI18n();
+  const due = dueLabel(issue.dueDate, tx);
+  const size = missionSizeFromLabels(issue.labels);
+  const when =
+    due?.text ??
+    (doing
+      ? tx("期限なし", "No due date")
+      : size
+        ? missionDaysLeftLabel(size, tx)
+        : "");
+  if (!when) return null;
+  const className = `inline-flex min-h-[30px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[13.5px] font-bold tabular-nums max-[359px]:text-[12.5px] ${
+    due?.urgent ? "bg-[#FCE8E6] text-[#c5221f]" : due ? "bg-[#FFF3E0] text-[#9A5200]" : "bg-[#f1f3f4] text-[#5f6368]"
+  }`;
+  const content = (
+    <>
+      <CalendarDays className="h-[15px] w-[15px]" strokeWidth={2.4} aria-hidden />
+      {when}
+    </>
+  );
+  return doing && onEditDue ? (
+    <button
+      type="button"
+      onClick={onEditDue}
+      className={`relative z-[1] after:absolute after:-inset-x-2 after:-inset-y-[7px] after:content-[''] active:opacity-60 ${className}`}
+      aria-label={tx(`期限：${when}。日にちを変える`, `${when}. Change the date`)}
+    >
+      {content}
+    </button>
+  ) : (
+    <span className={className}>{content}</span>
   );
 }
 
@@ -84,8 +120,10 @@ type CardProps = {
   className?: string;
   issue: Issue;
   genre: GenreDisplayMeta;
-  /** ジャンル・担当・ステップなど、期限の前に出すひとこと */
-  notes: string[];
+  /** 左上に出すジャンル名 */
+  genreLabel: string;
+  /** このミッションをやる人 */
+  people: Member[];
   /** 始めているか。まだなら「はじめる」を出す */
   doing: boolean;
   /** いま始めたばかり */
@@ -102,7 +140,8 @@ export function MissionCard({
   className = "",
   issue,
   genre,
-  notes,
+  genreLabel,
+  people,
   doing,
   isNew,
   busy,
@@ -114,17 +153,31 @@ export function MissionCard({
   const { tx } = useI18n();
   return (
     <li
-      className={`relative flex flex-col rounded-[20px] border px-4 pb-[18px] pt-4 transition-colors duration-500 ${
+      className={`relative flex flex-col rounded-[20px] border px-4 pb-[18px] pt-3.5 transition-colors duration-500 ${
         isNew ? "border-[#FF9600] bg-[#FFFBF4] shadow-[inset_0_0_0_1px_#FF9600]" : "border-[#e8eaed] bg-white"
       } ${className}`}
     >
-      <div className="mb-3.5 flex items-center gap-3">
+      <div className="flex min-h-[30px] items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-[12.5px] text-[#5f6368]">{genreLabel}</p>
+        <CardDue issue={issue} doing={doing} onEditDue={onEditDue} />
+      </div>
+      <div className="mb-3.5 mt-2.5 flex items-center gap-3">
         <MissionGenreTile meta={genre} size="lg" />
         <div className="min-w-0 flex-1">
           <button type="button" onClick={onOpen} className={`block w-full ${MISSION_COVER}`}>
             <span className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[#202124]">{issue.title}</span>
           </button>
-          <MissionMeta issue={issue} notes={notes} doing={doing} onEditDue={onEditDue} />
+          <p className="mt-1 flex min-h-7 items-center gap-2 text-[12.5px] text-[#5f6368]">
+            {tx("やる人", "Who")}
+            {people.length > 0 ? (
+              <>
+                <MissionFaces people={people} />
+                <span className="sr-only">{people.map((person) => person.name).join("・")}</span>
+              </>
+            ) : (
+              <span className="text-[#80868b]">{tx("まだいない", "No one yet")}</span>
+            )}
+          </p>
         </div>
       </div>
       <div className="mt-auto flex items-stretch gap-2.5">
@@ -158,7 +211,8 @@ export function MissionCard({
 export function MissionRow({
   issue,
   genre,
-  notes,
+  genreLabel,
+  people,
   busy,
   onOpen,
   onStart,
@@ -166,7 +220,9 @@ export function MissionRow({
 }: {
   issue: Issue;
   genre: GenreDisplayMeta;
-  notes: string[];
+  genreLabel: string;
+  /** このミッションをやる人 */
+  people: Member[];
   busy: boolean;
   onOpen: () => void;
   onStart?: () => void;
@@ -194,12 +250,7 @@ export function MissionRow({
         </button>
         <div className="mt-0.5 flex items-center gap-1.5">
           <MissionGenreTile meta={genre} size="sm" />
-          {doing ? (
-            <span className="-mr-1 shrink-0 text-[12.5px] font-bold text-[#C76F00]">
-              {tx("いまやってる", "Doing now")}・
-            </span>
-          ) : null}
-          <MissionMeta issue={issue} notes={notes} doing={doing} />
+          <MissionMeta issue={issue} genreLabel={genreLabel} people={people} doing={doing} />
         </div>
       </div>
       {doing ? (
