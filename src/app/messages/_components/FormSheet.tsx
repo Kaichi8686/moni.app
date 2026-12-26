@@ -6,8 +6,12 @@ import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
+/** iPhone の日付欄は枠より広がることがあるので、標準の見た目を外して幅を枠に合わせる */
+const DATE_FIT =
+  "[&:is([type=date],[type=datetime-local])]:min-h-11 [&:is([type=date],[type=datetime-local])]:appearance-none [&::-webkit-date-and-time-value]:text-left";
+
 export const FIELD_CLASS =
-  "w-full rounded-xl bg-zinc-100 px-3.5 py-2.5 text-base text-zinc-900 outline-none placeholder:text-zinc-400 focus-visible:ring-2 focus-visible:ring-[#FF9600]";
+  `${DATE_FIT} block min-w-0 max-w-full w-full rounded-xl bg-zinc-100 px-3.5 py-2.5 text-base text-zinc-900 outline-none placeholder:text-zinc-400 focus-visible:ring-2 focus-visible:ring-[#FF9600]`;
 
 type SheetProps = {
   title: string;
@@ -24,12 +28,15 @@ type SheetProps = {
   children: ReactNode;
 };
 
+/** 縦のスクロールと拡大だけを許し、横には動かさない */
+const VERTICAL_ONLY = "[touch-action:pan-y_pinch-zoom]";
+
 /** 下から出る入力シート。送信ボタンは常に見える位置に固定する */
 export function FormSheet({ title, submitLabel, canSubmit, busy, error, secondary, onBack, onClose, onSubmit, children }: SheetProps) {
   const { tx } = useI18n();
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center"
+      className={`fixed inset-0 z-[80] flex items-end justify-center overflow-hidden bg-black/40 sm:items-center ${VERTICAL_ONLY}`}
       onClick={onClose}
       role="presentation"
     >
@@ -65,7 +72,7 @@ export function FormSheet({ title, submitLabel, canSubmit, busy, error, secondar
             <X className="h-6 w-6" strokeWidth={1.75} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">{children}</div>
+        <div className={`min-h-0 flex-1 space-y-5 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-4 pt-1 ${VERTICAL_ONLY}`}>{children}</div>
         <div className="shrink-0 border-t border-zinc-100 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
           {error ? (
             <p role="alert" className="mb-2 text-sm text-red-600">
