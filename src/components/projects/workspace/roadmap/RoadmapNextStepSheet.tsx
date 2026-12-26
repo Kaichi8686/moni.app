@@ -12,6 +12,10 @@ export type NextStepContext = {
   projectName: string;
   /** ゴール */
   goal: string;
+  /** やりたいこと */
+  idea: string;
+  /** 喜んでほしい人 */
+  who: string;
   /** 社会にどのような影響を与えたいか（Why） */
   impact: string;
   doneSteps: string[];
@@ -54,10 +58,14 @@ export function RoadmapNextStepSheet({
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  /** まだ1つもステップがないとき。今週できる小さな一歩を聞く（追加中に文言が変わらないよう、開いた時点で決める） */
+  const [isFirst, setIsFirst] = useState(false);
   const payloadBase = useCallback(
     () => ({
       projectName: context.projectName,
       goal: context.goal,
+      idea: context.idea,
+      who: context.who,
       impact: context.impact,
       waypoint: waypointTitle ?? "",
       doneSteps: context.doneSteps,
@@ -97,6 +105,7 @@ export function RoadmapNextStepSheet({
       setDraft("");
       setError("");
       setCandidates([]);
+      setIsFirst(context.doneSteps.length === 0 && context.openSteps.length === 0);
       void loadCandidates();
       return;
     }
@@ -148,7 +157,7 @@ export function RoadmapNextStepSheet({
   const submit = async () => {
     const title = draft.trim();
     if (!title) {
-      setError(tx("次のステップを選ぶか、書いてください", "Pick or write the next step"));
+      setError(tx("候補から選ぶか、書いてください", "Pick one or write your own"));
       return;
     }
     setSaving(true);
@@ -199,7 +208,7 @@ export function RoadmapNextStepSheet({
             style={{ color: VIOLET }}
           >
             <Sparkles className="h-4 w-4" aria-hidden />
-            {tx("次のステップを決める", "Decide the next step")}
+            {isFirst ? tx("最初の一歩を決める", "Decide your first step") : tx("次のステップを決める", "Decide the next step")}
           </h2>
           <button
             type="button"
@@ -261,7 +270,12 @@ export function RoadmapNextStepSheet({
           {tab === "ai" ? (
             <div className="pt-3">
               <p className="max-w-[90%] rounded-2xl bg-violet-50 px-3.5 py-2.5 text-[14px] leading-relaxed text-violet-950">
-                {wp
+                {isFirst
+                  ? tx(
+                      "1週間後、どうなっていたらうれしい？小さくて大丈夫。候補から選んでもいいよ。",
+                      "Where would you like to be in a week? Small is fine. You can pick one of these.",
+                    )
+                  : wp
                   ? tx(
                       "中間地点に近づくために、次はどうなっていたい？候補を出してみたよ。",
                       "To get closer to the waypoint, what should be true next? Here are some ideas.",
@@ -353,7 +367,9 @@ export function RoadmapNextStepSheet({
 
         <div className="shrink-0 border-t border-zinc-100 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
           <label htmlFor="roadmap-next-step-draft" className="text-[11px] font-semibold text-zinc-400">
-            {tx("次のステップ（選ぶか、自分で書く）", "Next step (pick or write your own)")}
+            {isFirst
+              ? tx("最初の一歩（選ぶか、自分で書く）", "First step (pick or write your own)")
+              : tx("次のステップ（選ぶか、自分で書く）", "Next step (pick or write your own)")}
           </label>
           <input
             id="roadmap-next-step-draft"
@@ -363,7 +379,9 @@ export function RoadmapNextStepSheet({
               setDraft(e.target.value);
               setError("");
             }}
-            placeholder={tx("例：友達10人の悩みが集まっている", "e.g. 10 friends’ worries are collected")}
+            placeholder={isFirst
+                ? tx("例：友達1人に話して、感想をもらえている", "e.g. Told one friend and got their reaction")
+                : tx("例：友達10人の悩みが集まっている", "e.g. 10 friends’ worries are collected")}
             className="mt-1 min-h-[42px] w-full rounded-xl border border-zinc-200 px-3 text-[14px] outline-none focus:border-violet-400"
           />
           <p className="mt-1 text-[11px] text-zinc-400">
@@ -377,7 +395,11 @@ export function RoadmapNextStepSheet({
             className="mt-2 min-h-[46px] w-full rounded-xl text-[15px] font-semibold text-white transition active:scale-[0.98] active:brightness-[0.85] disabled:opacity-60"
             style={{ background: VIOLET }}
           >
-            {saving ? tx("追加しています…", "Adding…") : tx("これを次のステップにする", "Make this the next step")}
+            {saving
+              ? tx("追加しています…", "Adding…")
+              : isFirst
+                ? tx("これを最初の一歩にする", "Make this my first step")
+                : tx("これを次のステップにする", "Make this the next step")}
           </button>
         </div>
       </div>
