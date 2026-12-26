@@ -125,8 +125,9 @@ function Line({ solid, className = "" }: { solid: boolean; className?: string })
 
 /**
  * 概要画面の道。スタート・旗・ゴールと「いまここ」を1本で見せる。
- * 旗（またはゴール）を押すと、道のすぐ下にその旗の詳細と、そこまでのステップが開く。
- * 最初は次に向かう旗の詳細を開いておく。
+ * 下の吹き出しは2種類で、指している場所と中身をそろえる。
+ * - ふだん: 「いまここ」を指して、いまの区間（地点 → 地点）のステップを出す
+ * - 旗・ゴールを押したとき: その旗を指して、到達状態と詳細を出す。もう一度押すと区間に戻る
  */
 export function RoadmapTwoLevelTrack({
   waypoints,
@@ -138,8 +139,8 @@ export function RoadmapTwoLevelTrack({
 }: Props) {
   const { tx } = useI18n();
   const reduceMotion = useReducedMotion();
-  /** undefined = まだ選んでいない（次の旗を開く）、null = 閉じている */
-  const [selected, setSelected] = useState<number | null | undefined>(undefined);
+  /** 押した旗（k = 中間地点 k、waypoints.length = ゴール）。null ならいまの区間を出す */
+  const [selected, setSelected] = useState<number | null>(null);
 
   const overview = useMemo(
     () => buildOverviewTrack(waypoints, segments, currentStepId),
@@ -149,11 +150,9 @@ export function RoadmapTwoLevelTrack({
   const clearedCount = waypoints.filter((wp) => wp.completed).length;
   const active = activeSegmentOf(waypoints);
 
-  const rawSelected = selected === undefined ? active : selected;
-  const openSegment = rawSelected !== null && rawSelected < segments.length ? rawSelected : null;
-  const detail = useMemo(
-    () => (openSegment === null ? null : buildZoomTrack(waypoints, segments, openSegment, currentStepId)),
-    [currentStepId, openSegment, segments, waypoints],
+  const section = useMemo(
+    () => buildZoomTrack(waypoints, segments, active, currentStepId),
+    [active, currentStepId, segments, waypoints],
   );
 
   const placeName = (place: "start" | "goal" | number) =>
@@ -170,96 +169,91 @@ export function RoadmapTwoLevelTrack({
           overview.marker.fraction
       : null;
 
-  /** 旗・ゴールが、どの区間の終点か（旗 k → 区間 k、ゴール → 区間 waypoints.length） */
-  const segmentOfItem = (i: number): number | null => {
+  /** 押せる地点の番号（旗 k → k、ゴール → waypoints.length） */
+  const placeOfItem = (i: number): number | null => {
     const item = overview.items[i]!;
     if (item.kind === "flag") return item.waypointIndex;
     if (item.kind === "goal") return waypoints.length;
     return null;
   };
-  const selectedItem = overview.items.findIndex((_, i) => openSegment !== null && segmentOfItem(i) === openSegment);
+  /** 省略などで道から消えた旗は、選んでいない扱いにする */
+  const selectedAt =
+    selected === null ? -1 : overview.items.findIndex((_, i) => placeOfItem(i) === selected);
+  const selectedItem = selectedAt >= 0 ? overview.items[selectedAt]! : null;
 
-  /* ---------- 詳細 ---------- */
-  let detailView: ReactNode = null;
-  if (detail) {
-    const isGoal = detail.right.kind === "goal";
-    const waypointIndex = detail.right.kind === "flag" ? detail.right.waypointIndex : null;
-    const waypoint = waypointIndex !== null ? waypoints[waypointIndex] : undefined;
-    const statusText = isGoal
-      ? tx("ゴール", "Goal")
-      : `${placeName(waypointIndex!)} ・ ${
-          detail.tone === "past"
-            ? tx("クリア", "Cleared")
-            : detail.tone === "current"
-              ? tx("次の旗", "Next flag")
-              : tx("この先", "Ahead")
-        }`;
-    const title = isGoal ? goalTitle?.trim() || tx("ゴール", "Goal") : waypoint?.title ?? "";
-    const description = isGoal ? "" : waypoint?.goal?.trim() ?? "";
-    const meta =
-      detail.total === 0
-        ? tx("ここまでのステップはまだない", "No steps up to here yet")
-        : detail.tone === "past"
-          ? tx(`ここまでのステップ ${detail.total}つ ・ ぜんぶクリア`, `${detail.total} steps up to here · all done`)
-          : detail.tone === "current"
-            ? tx(`ここまでのステップ ${detail.doneCount}/${detail.total} おわった`, `${detail.doneCount}/${detail.total} steps done`)
-            : tx(`ここまでのステップ ${detail.total}つ`, `${detail.total} steps up to here`);
+  const caretAt = selectedItem ? positions[selectedAt]! : markerLeft;
+  /** 端の地点でも、矢印が吹き出しの角丸からはみ出さないようにする */
+  const caretLeft =
+    caretAt !== null ? `clamp(24px, 11px + (100% - 22px) * ${(caretAt / 100).toFixed(4)}, 100% - 24px)` : null;
 
-    /** 区間に入るまでの線：終えた区間は実線、いまの区間は「いまここ」まで実線 */
-    let solidUntil = -1;
-    if (detail.tone === "past") solidUntil = detail.items.length;
-    if (detail.tone === "current") {
-      const nowAt = detail.items.findIndex((it) => it.kind === "step" && it.status === "current");
-      solidUntil =
-        nowAt >= 0
-          ? nowAt
-          : detail.items.filter((it) => (it.kind === "fold" ? it.side === "past" : it.status === "done")).length;
-    }
-
-    const caretLeft =
-      selectedItem >= 0 ? `calc(11px + (100% - 22px) * ${(positions[selectedItem]! / 100).toFixed(4)})` : null;
-
-    detailView = (
-      <motion.div
-        key={`detail-${detail.segmentIndex}`}
-        initial={reduceMotion ? false : { opacity: 0, y: -6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
-        className="relative mt-4 rounded-2xl bg-[#FFF3E0] px-4 py-3.5"
-      >
-        {caretLeft ? (
-          <span
-            className="absolute -top-1.5 -ml-[7px] h-3.5 w-3.5 rotate-45 rounded-[2px] bg-[#FFF3E0]"
-            style={{ left: caretLeft }}
-            aria-hidden
-          />
-        ) : null}
+  /* ---------- 吹き出しの中身 ---------- */
+  let bubble: ReactNode;
+  if (selectedItem?.kind === "goal") {
+    bubble = (
+      <>
+        <p className="text-[11px] font-bold text-[#E65100]">{tx("プロジェクトのゴール", "Project goal")}</p>
+        <p className="mt-0.5 text-[17px] font-black leading-snug text-[#202124]">
+          {goalTitle?.trim() || tx("ゴール", "Goal")}
+        </p>
+      </>
+    );
+  } else if (selectedItem?.kind === "flag") {
+    const index = selectedItem.waypointIndex;
+    const waypoint = waypoints[index]!;
+    const description = waypoint.goal?.trim() ?? "";
+    const statusLabel =
+      selectedItem.status === "done"
+        ? tx("クリア", "Cleared")
+        : selectedItem.status === "current"
+          ? tx("次の旗", "Next flag")
+          : tx("この先", "Ahead");
+    bubble = (
+      <>
         <div className="flex items-start justify-between gap-2">
           <p
             className={`text-[11px] font-bold ${
-              detail.tone === "future" && !isGoal ? "text-[#5F6368]" : "text-[#E65100]"
+              selectedItem.status === "upcoming" ? "text-[#5F6368]" : "text-[#E65100]"
             }`}
           >
-            {statusText}
+            {placeName(index)} ・ {statusLabel}
           </p>
-          {waypointIndex !== null && onSelectWaypoint ? (
+          {onSelectWaypoint ? (
             <button
               type="button"
-              onClick={() => onSelectWaypoint(waypointIndex)}
+              onClick={() => onSelectWaypoint(index)}
               className="-my-1 -mr-1 flex min-h-8 shrink-0 items-center px-1 text-[12px] font-medium text-[#E65100] active:scale-[0.98] active:brightness-[0.85]"
             >
               {tx("詳しく ›", "Details ›")}
             </button>
           ) : null}
         </div>
-        <p className="mt-0.5 text-[17px] font-black leading-snug text-[#202124]">{title}</p>
+        <p className="mt-1.5 text-[11px] text-[#5F6368]">{tx("到達状態", "Where you’ll be")}</p>
+        <p className="text-[17px] font-black leading-snug text-[#202124]">{waypoint.title}</p>
         {description ? (
-          <p className="mt-1 text-[13px] leading-relaxed text-[#5F6368]">{description}</p>
+          <>
+            <p className="mt-2.5 text-[11px] text-[#5F6368]">{tx("詳細", "Details")}</p>
+            <p className="whitespace-pre-line text-[13px] leading-relaxed text-[#202124]">{description}</p>
+          </>
         ) : null}
-
+      </>
+    );
+  } else {
+    /** 「いまここ」までは実線。いまのステップがなければ、終わったところまで */
+    const nowAt = section.items.findIndex((it) => it.kind === "step" && it.status === "current");
+    const solidUntil =
+      nowAt >= 0
+        ? nowAt
+        : section.items.filter((it) => (it.kind === "fold" ? it.side === "past" : it.status === "done")).length - 1;
+    const from = section.left.kind === "start" ? placeName("start") : placeName(section.left.waypointIndex);
+    const to = section.right.kind === "goal" ? placeName("goal") : placeName(section.right.waypointIndex);
+    bubble = (
+      <>
+        <p className="text-[13px] font-bold text-[#202124]">
+          {from} → {to}
+        </p>
         <div className="mt-3.5 flex items-center">
-          {detail.left.kind === "start" ? <StartDot /> : <FlagDot status={detail.left.status} size={28} />}
-          {detail.total === 0 ? (
+          {section.left.kind === "start" ? <StartDot /> : <FlagDot status={section.left.status} size={28} />}
+          {section.total === 0 ? (
             <span className="relative mx-1 flex-1 border-t-[3px] border-dotted border-[#DADCE0]">
               <span className="absolute -top-[10px] left-1/2 -translate-x-1/2 whitespace-nowrap bg-[#FFF3E0] px-2 text-[11px] text-[#5F6368]">
                 {tx("まだステップはない", "No steps yet")}
@@ -267,9 +261,9 @@ export function RoadmapTwoLevelTrack({
             </span>
           ) : (
             <span className="flex flex-1 items-center">
-              {detail.items.map((it, j) => (
+              {section.items.map((it, j) => (
                 <span key={it.kind === "step" ? it.stepId : `fold-${it.side}-${j}`} className="flex flex-1 items-center">
-                  <Line solid={j <= solidUntil && solidUntil >= 0} className="min-w-1 flex-1" />
+                  <Line solid={j <= solidUntil} className="min-w-1 flex-1" />
                   {it.kind === "fold" ? <FoldPill side={it.side} /> : null}
                   {it.kind === "step" && it.status === "done" ? (
                     <span className="h-4 w-4 shrink-0 rounded-full bg-[#FF9600]" />
@@ -280,17 +274,24 @@ export function RoadmapTwoLevelTrack({
                   ) : null}
                 </span>
               ))}
-              <Line solid={detail.tone === "past"} className="min-w-1 flex-1" />
+              <Line solid={false} className="min-w-1 flex-1" />
             </span>
           )}
-          {detail.right.kind === "goal" ? (
-            <GoalDot status={detail.right.status} />
+          {section.right.kind === "goal" ? (
+            <GoalDot status={section.right.status} />
           ) : (
-            <FlagDot status={detail.right.status} size={28} />
+            <FlagDot status={section.right.status} size={28} />
           )}
         </div>
-        <p className="mt-2.5 text-[11px] text-[#5F6368]">{meta}</p>
-      </motion.div>
+        {section.total > 0 ? (
+          <p className="mt-2.5 text-[11px] text-[#5F6368]">
+            {tx(
+              `ステップ ${section.doneCount}/${section.total} おわった`,
+              `${section.doneCount}/${section.total} steps done`,
+            )}
+          </p>
+        ) : null}
+      </>
     );
   }
 
@@ -363,10 +364,10 @@ export function RoadmapTwoLevelTrack({
         ) : null}
 
         {overview.items.map((item, i) => {
-          const seg = segmentOfItem(i);
-          if (seg === null) return null;
-          const isOpen = seg === openSegment;
-          const label = item.kind === "goal" ? placeName("goal") : placeName(seg);
+          const place = placeOfItem(i);
+          if (place === null) return null;
+          const isOpen = i === selectedAt;
+          const label = item.kind === "goal" ? placeName("goal") : placeName(place);
           return (
             <button
               key={`b-${i}`}
@@ -377,7 +378,7 @@ export function RoadmapTwoLevelTrack({
                   ? tx(`${label}の詳しい内容を閉じる`, `Close details for ${label}`)
                   : tx(`${label}の詳しい内容を見る`, `Show details for ${label}`)
               }
-              onClick={() => setSelected(isOpen ? null : seg)}
+              onClick={() => setSelected(isOpen ? null : place)}
               className="absolute -top-2 flex h-[46px] w-11 -translate-x-1/2 items-center justify-center rounded-full active:scale-[0.98] active:brightness-[0.85] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#FF9600]"
               style={{ left: pct(positions[i]!) }}
             >
@@ -421,7 +422,22 @@ export function RoadmapTwoLevelTrack({
         <span className="absolute left-full -translate-x-1/2 whitespace-nowrap">{tx("ゴール", "Goal")}</span>
       </div>
 
-      {detailView}
+      <motion.div
+        key={selectedItem ? `place-${selected}` : "section"}
+        initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
+        className="relative mt-4 rounded-2xl bg-[#FFF3E0] px-4 py-3.5"
+      >
+        {caretLeft ? (
+          <span
+            className="absolute -top-1.5 -ml-[7px] h-3.5 w-3.5 rotate-45 rounded-[2px] bg-[#FFF3E0]"
+            style={{ left: caretLeft }}
+            aria-hidden
+          />
+        ) : null}
+        {bubble}
+      </motion.div>
     </div>
   );
 }
