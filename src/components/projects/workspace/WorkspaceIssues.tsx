@@ -689,7 +689,7 @@ export default function WorkspaceIssues() {
   const goalDateLabel = targetKey ? `${Number(targetKey.slice(5, 7))}/${Number(targetKey.slice(8, 10))}` : "";
 
   const stepMark = stepNode?.phase.goal?.trim() ?? "";
-  /** 「できた？」をたしかめられる（まだ達成していないステップ・中間地点） */
+  /** 「ここまでをふり返る」を出せる（まだ達成していないステップ・中間地点） */
   const canGate = Boolean(canEdit && stepNode && !stepAchieved);
   const allCleared = stepMissions.length > 0 && stepOpen.length === 0;
 
@@ -1003,7 +1003,7 @@ export default function WorkspaceIssues() {
                           onClick={() => flow.openGate(stepNode.phase.id)}
                           className="mt-2.5 min-h-11 w-full text-[13px] font-semibold text-[#5f6368] active:opacity-60"
                         >
-                          {tx("もうできてる？ たしかめる", "Already there? Check the step")}
+                          {tx("ここまでをふり返る", "Look back so far")}
                         </button>
                       ) : null}
                     </>
@@ -1020,7 +1020,7 @@ export default function WorkspaceIssues() {
                     {tx("めざす状態に、なれたかな？", "Are you where you wanted to be?")}
                   </p>
                   <DuoButton fullWidth className="!px-3" onClick={() => flow.openGate(stepNode.phase.id)}>
-                    {tx("「できた？」をたしかめる", "Check the step")}
+                    {tx("ここまでをふり返る", "Look back so far")}
                   </DuoButton>
                 </div>
               ) : null}
@@ -1083,7 +1083,7 @@ export default function WorkspaceIssues() {
                   onClick={() => flow.openGate(stepNode.phase.id)}
                   className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-[#eceef0] text-left text-[14px] font-semibold text-[#202124] active:opacity-60"
                 >
-                  {tx("「できた？」をたしかめる", "Check the step")}
+                  {tx("ここまでをふり返る", "Look back so far")}
                   <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#80868b]" strokeWidth={2} aria-hidden />
                 </button>
               ) : null}

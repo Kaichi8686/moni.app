@@ -51,7 +51,7 @@ export default function WorkspaceOverview() {
     saveCoachingContext,
   } = useProjectWorkspace();
   const roadmap = useRoadmapProject(projectId);
-  /** ステップを決める → ミッション → 「できた？」 → 次のステップ（ミッションタブと同じ流れ） */
+  /** ステップを決める → ミッション → 「ここまでをふり返る」 → 次のステップ（ミッションタブと同じ流れ） */
   const flow = useStepFlow({ roadmap });
   const projectBrief = resolveProjectBrief({
     coachingContext,
@@ -362,7 +362,7 @@ export default function WorkspaceOverview() {
               <div className="mt-4 flex flex-col gap-3.5">
                 {stepCleared && flow.canAdvance ? (
                   <DuoButton fullWidth onClick={() => flow.openGate(currentStep.id)}>
-                    {tx("「できた？」をたしかめる", "Check the step")}
+                    {tx("ここまでをふり返る", "Look back so far")}
                   </DuoButton>
                 ) : currentStep.issueTotal === 0 && canEdit ? (
                   <DuoButton fullWidth onClick={() => flow.openPlan(currentStep.id)}>
@@ -382,7 +382,7 @@ export default function WorkspaceOverview() {
                     onClick={() => flow.openGate(currentStep.id)}
                     className={`${MISSION_BTN_WHITE} min-h-[50px] w-full rounded-2xl text-[15px] shadow-[0_4px_0_#e3e5e8] enabled:active:translate-y-[4px]`}
                   >
-                    {tx("「できた？」をたしかめる", "Check the step")}
+                    {tx("ここまでをふり返る", "Look back so far")}
                   </button>
                 ) : null}
               </div>
