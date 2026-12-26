@@ -92,6 +92,7 @@ export function ConversationView({ conversationId }: Props) {
 
   // 入力欄やメニューで表示域が縮んでも、リンクの写真があとから出て伸びても、最下部を見ていたなら最新を見せ続ける
   const atBottomRef = useRef(true);
+  const lastTopRef = useRef(0);
   const threadReady = Boolean(header && userId);
   useEffect(() => {
     const el = scrollRef.current;
@@ -439,7 +440,10 @@ export function ConversationView({ conversationId }: Props) {
         ref={scrollRef}
         onScroll={(e) => {
           const el = e.currentTarget;
-          atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+          // カードが後から伸びて下に離れただけなら、いちばん下のまま扱う。上へ動かしたときだけ外す
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) atBottomRef.current = true;
+          else if (el.scrollTop < lastTopRef.current) atBottomRef.current = false;
+          lastTopRef.current = el.scrollTop;
         }}
         className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-3 pt-2"
       >

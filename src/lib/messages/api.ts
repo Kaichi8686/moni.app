@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { InboxConversation, Message, MessageContentType, MessageSender } from "@/lib/types/messages";
 import { deliveredFilter } from "@/lib/messages/scheduled";
 import { mapInboxRow, mapMessageRow, profileToSender } from "@/lib/messages/mappers";
+import { INBOX_READ_EVENT } from "@/lib/messages/unreadCount";
 import { loadMutualFollowList } from "@/lib/profile/followActions";
 import { isFollowingUser } from "@/lib/profile/profileData";
 
@@ -754,6 +755,7 @@ export async function markConversationRead(
     .update({ last_read_at: new Date().toISOString() })
     .eq("conversation_id", conversationId)
     .eq("user_id", userId);
+  window.dispatchEvent(new Event(INBOX_READ_EVENT));
 }
 
 export async function sendMessage(
