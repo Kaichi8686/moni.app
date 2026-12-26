@@ -73,7 +73,7 @@ import {
   rememberIssueScreen,
   type RememberedIssueScreen,
 } from "@/lib/workspace/issueStepMemory";
-import type { Issue, Phase } from "@/lib/workspace/types";
+import type { Issue, Member, Phase } from "@/lib/workspace/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /** null = ステップ未設定の課題用バケット */
@@ -659,6 +659,12 @@ export default function WorkspaceIssues() {
       ? waiting.find((issue) => hasMissionStartArrived(issue.beginAt)) ?? waiting[0] ?? null
       : null;
   const todo = waiting.filter((issue) => issue !== upNext);
+  /** ミッションをやる人。抜けたメンバーは出さず、自分がいれば先頭にする */
+  const peopleOf = (issue: Issue): Member[] =>
+    issueAssigneeIds(issue)
+      .flatMap((id) => project?.members.find((member) => member.id === id) ?? [])
+      .sort((a, b) => Number(b.id === uid) - Number(a.id === uid));
+
   /** ほかの人だけが担当のもの。始めているものを先に、期限が近い順 */
   const othersIn = (pool: Issue[]): OthersMission[] => {
     const theirs = pool.filter((issue) => ownerOf(issue));
@@ -667,7 +673,7 @@ export default function WorkspaceIssues() {
       ...sortTodoMissions(theirs.filter((issue) => !isMissionDoing(issue))),
     ].map((issue) => ({
       issue,
-      people: issueAssigneeIds(issue).flatMap((id) => project?.members.find((member) => member.id === id) ?? []),
+      people: peopleOf(issue),
     }));
   };
   const stepOthers = othersIn(stepOpen);
@@ -843,13 +849,13 @@ export default function WorkspaceIssues() {
   const genreOf = (issue: Issue) => resolveGenreMeta(issue.genre, customGenres);
 
   /** 「つくる」「ゆいと」など、期限の前に出すひとこと */
-  function notesOf(issue: Issue, show: { genre?: boolean; you?: boolean }): string[] {
+  function notesOf(issue: Issue, show: { genre?: boolean }): string[] {
     const meta = genreOf(issue);
     const others = othersOf(issue);
     const mine = isIssueAssignedTo(issue, uid);
     return [
       show.genre ? (locale === "en" ? meta.en : meta.ja) : "",
-      mine && others ? tx(`${others}と`, `With ${others}`) : mine && show.you ? tx("あなた", "You") : "",
+      mine && others ? tx(`${others}と`, `With ${others}`) : "",
     ].filter(Boolean);
   }
 
@@ -860,7 +866,8 @@ export default function WorkspaceIssues() {
         className="w-full shrink-0 snap-start snap-always"
         issue={issue}
         genre={genreOf(issue)}
-        notes={notesOf(issue, { genre: true, you: true })}
+        genreLabel={locale === "en" ? genreOf(issue).en : genreOf(issue).ja}
+        people={peopleOf(issue)}
         doing={isMissionDoing(issue)}
         isNew={issue.id === startedId}
         busy={completingId === issue.id || startingId !== null}

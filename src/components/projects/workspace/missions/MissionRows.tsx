@@ -2,13 +2,14 @@
 
 import { CalendarDays, Check, ChevronRight, Pin } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { MissionFaces } from "@/components/projects/workspace/missions/MissionFaces";
 import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { dueLabel, isMissionDoing } from "@/lib/workspace/missionHelpers";
 import { missionSizeFromLabels, missionSizeLabel } from "@/lib/workspace/missionSize";
 import type { GenreDisplayMeta } from "@/lib/workspace/taskGenres";
-import type { Issue } from "@/lib/workspace/types";
+import type { Issue, Member } from "@/lib/workspace/types";
 
 /** 行のどこを押しても中が開くようにする（上に重なるボタンは z-[1] で前に出す） */
 export const MISSION_COVER = "text-left after:absolute after:inset-0 after:content-['']";
@@ -100,8 +101,10 @@ type CardProps = {
   className?: string;
   issue: Issue;
   genre: GenreDisplayMeta;
-  /** ジャンル・担当など。大きいカードでは左上に出す */
-  notes: string[];
+  /** 左上に出すジャンル名 */
+  genreLabel: string;
+  /** このミッションをやる人 */
+  people: Member[];
   /** 始めているか。まだなら「はじめる」を出す */
   doing: boolean;
   /** いま始めたばかり */
@@ -118,7 +121,8 @@ export function MissionCard({
   className = "",
   issue,
   genre,
-  notes,
+  genreLabel,
+  people,
   doing,
   isNew,
   busy,
@@ -135,14 +139,27 @@ export function MissionCard({
       } ${className}`}
     >
       <div className="flex min-h-[30px] items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-[12.5px] text-[#5f6368]">{notes.join("・")}</p>
+        <p className="min-w-0 truncate text-[12.5px] text-[#5f6368]">{genreLabel}</p>
         <CardDue issue={issue} doing={doing} onEditDue={onEditDue} />
       </div>
       <div className="mb-3.5 mt-2.5 flex items-center gap-3">
         <MissionGenreTile meta={genre} size="lg" />
-        <button type="button" onClick={onOpen} className={`min-w-0 flex-1 ${MISSION_COVER}`}>
-          <span className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[#202124]">{issue.title}</span>
-        </button>
+        <div className="min-w-0 flex-1">
+          <button type="button" onClick={onOpen} className={`block w-full ${MISSION_COVER}`}>
+            <span className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[#202124]">{issue.title}</span>
+          </button>
+          <p className="mt-1 flex min-h-7 items-center gap-2 text-[12.5px] text-[#5f6368]">
+            {tx("やる人", "Who")}
+            {people.length > 0 ? (
+              <>
+                <MissionFaces people={people} />
+                <span className="sr-only">{people.map((person) => person.name).join("・")}</span>
+              </>
+            ) : (
+              <span className="text-[#80868b]">{tx("まだいない", "No one yet")}</span>
+            )}
+          </p>
+        </div>
       </div>
       <div className="mt-auto flex items-stretch gap-2.5">
         {doing ? (

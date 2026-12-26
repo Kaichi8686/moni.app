@@ -1,7 +1,7 @@
 "use client";
 
-import { ChevronRight, MoreHorizontal } from "lucide-react";
-import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
+import { ChevronRight } from "lucide-react";
+import { MAX_FACES, MissionFaces } from "@/components/projects/workspace/missions/MissionFaces";
 import { MISSION_COVER, StartButton } from "@/components/projects/workspace/missions/MissionRows";
 import { MissionSheet } from "@/components/projects/workspace/missions/MissionSheet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -11,33 +11,6 @@ import type { Issue, Member } from "@/lib/workspace/types";
 
 /** ほかの人だけが担当しているミッション */
 export type OthersMission = { issue: Issue; people: Member[] };
-
-/** 顔を出す人数。これより多いときは「…」を足す */
-const MAX_FACES = 2;
-
-/** 担当の顔を少し重ねて並べる */
-function MissionFaces({ people }: { people: Member[] }) {
-  const face = "!h-7 !w-7 !text-[12px] !shadow-none";
-  return (
-    <span className="flex shrink-0 -space-x-1.5" aria-hidden>
-      {people.slice(0, MAX_FACES).map((person) => (
-        <MemberAvatarBubble
-          key={person.id}
-          userId={person.id}
-          name={person.name}
-          avatarUrl={person.avatarUrl}
-          size="sm"
-          className={face}
-        />
-      ))}
-      {people.length > MAX_FACES ? (
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#eceef0] text-[#5f6368] ring-2 ring-white">
-          <MoreHorizontal className="h-4 w-4" strokeWidth={2.6} />
-        </span>
-      ) : null}
-    </span>
-  );
-}
 
 /** 「ほかの人がやっているミッション」の入口 */
 export function OthersMissionsEntry({ missions, onOpen }: { missions: OthersMission[]; onOpen: () => void }) {
