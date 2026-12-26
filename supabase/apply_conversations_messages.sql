@@ -198,15 +198,8 @@ create policy "conversation_members: own select" on public.conversation_members
     or public.is_conversation_member(conversation_id)
   );
 
-drop policy if exists "conversation_members: insert self or admin" on public.conversation_members;
-create policy "conversation_members: insert self or admin" on public.conversation_members
-  for insert with check (
-    user_id = auth.uid()
-    or exists (
-      select 1 from public.conversation_members m
-      where m.conversation_id = conversation_id and m.user_id = auth.uid() and m.role = 'admin'
-    )
-  );
+-- 追加(insert)と更新できる列の制限は apply_conversation_members_rls_fix.sql で設定する。
+-- このファイルの後に必ず実行すること。
 
 drop policy if exists "conversation_members: update own" on public.conversation_members;
 create policy "conversation_members: update own" on public.conversation_members
