@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Flag, PenLine, Plus, Sparkles } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
+import { StarterRoad } from "@/components/projects/workspace/StarterRoad";
 import { ProjectOverviewBar } from "@/components/projects/workspace/ProjectOverviewBar";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
@@ -18,7 +19,9 @@ import { roadmapProgressPct } from "@/lib/roadmap/stepJourney";
 import { isIssueSubmitted } from "@/lib/workspace/issueWork";
 import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadmap/RoadmapWaypointPeekSheet";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
+import { shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   firstOpenWaypoint,
@@ -44,6 +47,7 @@ export default function WorkspaceOverview() {
     coachingContext,
     uid,
     saveCoachingContext,
+    reload,
   } = useProjectWorkspace();
   const roadmap = useRoadmapProject(projectId);
   /** ステップを決める → ミッション → 「できた？」 → 次のステップ（ミッションタブと同じ流れ） */
@@ -214,7 +218,55 @@ export default function WorkspaceOverview() {
     currentStep && currentStep.issueTotal > 0 && currentStep.issueDone >= currentStep.issueTotal,
   );
 
+  const idea = projectBrief.whatToDo.trim();
+  const starter = {
+    idea,
+    goal: projectGoal,
+    why: problemMotivation,
+    who: coachingContext.starterWho ?? "",
+    skipped: coachingContext.starterSkipped ?? [],
+    phaseCount: sortedPhases.length,
+    issueCount: issues.length,
+  };
+  if (canEdit && shouldShowStarterRoad(starter)) {
+    // flow.element は下の概要と同じ位置に置く（最初の一歩を保存した瞬間にシートが作り直されないように）
+    return (
+      <>
+      <div className="mx-auto max-w-3xl pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pt-3">
+        <ProjectDeletionVoteBanner />
+        <StarterRoad
+          projectName={project.name}
+          states={starterStates(starter)}
+          values={{ idea, goal: projectGoal, who: starter.who || problemMotivation }}
+          stepReady={roadmap.canEdit}
+          onSave={async (square, value) => {
+            if (square === "who") {
+              await saveCoachingContext({ starterWho: value });
+              return;
+            }
+            await persistProjectMotivationAndGoal({
+              projectId,
+              coachingContext,
+              description: project.description,
+              problemMotivation,
+              projectGoal: square === "goal" ? value : projectGoal,
+              whatToDo: square === "idea" ? value : idea,
+            });
+            await reload();
+          }}
+          onSkip={(square) =>
+            saveCoachingContext({ starterSkipped: [...starter.skipped.filter((item) => item !== square), square] })
+          }
+          onDecideStep={flow.openNextStep}
+        />
+      </div>
+      {flow.element}
+      </>
+    );
+  }
+
   return (
+    <>
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
       <ProjectOverviewBar hideUntilRoot={!problemMotivation} />
       <section className="-mx-4 -mt-4 border-b border-zinc-200 bg-white md:-mx-6 md:-mt-5">
@@ -514,9 +566,10 @@ export default function WorkspaceOverview() {
           }
         />
 
-        {flow.element}
       </div>
 
     </div>
+    {flow.element}
+    </>
   );
 }

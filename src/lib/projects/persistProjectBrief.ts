@@ -3,19 +3,22 @@ import {
   applyBriefToCoachingContext,
   composeProjectDescription,
   emptyProjectBrief,
+  hasProjectBriefContent,
   resolveProjectBrief,
   trimProjectBrief,
   type ProjectBrief,
 } from "@/lib/projects/projectBrief";
 import { supabase } from "@/lib/supabase";
 
-/** ゴール（必須）ときっかけ（最初のステップのあとで書く）を projects.description / coaching_context に保存 */
+/** ゴールときっかけ（どちらも、あとから書ける）を projects.description / coaching_context に保存 */
 export async function persistProjectMotivationAndGoal(input: {
   projectId: string;
   coachingContext?: unknown | CoachingContext;
   description?: string | null;
   problemMotivation: string;
   projectGoal: string;
+  /** 省略すると今のまま */
+  whatToDo?: string;
 }): Promise<ProjectBrief> {
   if (!supabase) throw new Error("Supabase is not configured");
 
@@ -25,12 +28,12 @@ export async function persistProjectMotivationAndGoal(input: {
   });
   const nextBrief: ProjectBrief = {
     ...emptyProjectBrief(),
-    whatToDo: current.whatToDo,
+    whatToDo: input.whatToDo ?? current.whatToDo,
     problemMotivation: input.problemMotivation,
     projectGoal: input.projectGoal,
   };
   const trimmed = trimProjectBrief(nextBrief);
-  if (!trimmed.projectGoal) {
+  if (!hasProjectBriefContent(trimmed)) {
     throw new Error("BRIEF_INCOMPLETE");
   }
 

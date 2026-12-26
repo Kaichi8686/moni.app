@@ -17,6 +17,10 @@ type Body = {
   projectName?: string;
   /** ゴール */
   goal?: string;
+  /** やりたいこと */
+  idea?: string;
+  /** 喜んでほしい人 */
+  who?: string;
   /** 社会にどのような影響を与えたいか（Why） */
   impact?: string;
   /** いま向かっている中間地点 */
@@ -117,6 +121,8 @@ export async function POST(req: Request) {
     const mode = body.mode === "reply" ? "reply" : "candidates";
     const name = clean(body.projectName, 120);
     const goal = clean(body.goal, 400);
+    const idea = clean(body.idea, 400);
+    const who = clean(body.who, 200);
     const impact = clean(body.impact, 400);
     const waypoint = clean(body.waypoint, 300);
     const doneSteps = cleanList(body.doneSteps, 8, 200);
@@ -126,6 +132,8 @@ export async function POST(req: Request) {
     const isFirst = doneSteps.length === 0 && openSteps.length === 0;
 
     const context = `プロジェクト: ${name || "（なし）"}
+やりたいこと: ${idea || "（なし）"}
+喜んでほしい人: ${who || "（なし）"}
 社会に与えたい影響（なぜやるのか）: ${impact || "（なし）"}
 ゴール: ${goal || "（なし）"}
 いま向かっている中間地点: ${waypoint || "（まだない）"}

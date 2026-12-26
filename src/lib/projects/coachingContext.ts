@@ -74,6 +74,10 @@ export type CoachingContext = {
   waypointHistory?: WaypointHistoryEntry[];
   /** 最後に「中間地点に向かってる？」を聞いた時点の、達成済み本線ステップ数 */
   waypointCheckAtCompleted?: number;
+  /** はじめの道で選んだ「誰に喜んでほしい？」。Why の書き出しに使う */
+  starterWho?: string;
+  /** はじめの道で「あとで決める」にしたマス */
+  starterSkipped?: string[];
 };
 
 export type WaypointHistoryEntry = {
@@ -195,6 +199,10 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
   const waypointCheckAtCompleted = parseCheckCount(o.waypointCheckAtCompleted);
   const waypointReachedSteps = parseWaypointReachedSteps(o.waypointReachedSteps);
   const projectOverview = parseStoredOverview(o.projectOverview);
+  const starterWho = typeof o.starterWho === "string" ? o.starterWho : undefined;
+  const starterSkipped = Array.isArray(o.starterSkipped)
+    ? o.starterSkipped.filter((item): item is string => typeof item === "string")
+    : undefined;
 
   return {
     dreamStatement,
@@ -218,6 +226,8 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     waypointCheckAtCompleted,
     waypointReachedSteps,
     projectOverview,
+    starterWho,
+    starterSkipped,
   };
 }
 

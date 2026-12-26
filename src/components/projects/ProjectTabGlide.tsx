@@ -676,7 +676,7 @@ export function ProjectTabGlide({
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           />
           <p className="text-[11px] leading-relaxed text-zinc-500">
-            ゴールは、作成したあとの画面で決めます。
+            作成したあと、4つ押していくだけで始められます。
           </p>
           <div className="space-y-2">
             <p className="text-xs font-semibold text-zinc-700">プロジェクトの系統</p>

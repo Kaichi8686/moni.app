@@ -12,6 +12,10 @@ export type NextStepContext = {
   projectName: string;
   /** ゴール */
   goal: string;
+  /** やりたいこと */
+  idea: string;
+  /** 喜んでほしい人 */
+  who: string;
   /** 社会にどのような影響を与えたいか（Why） */
   impact: string;
   doneSteps: string[];
@@ -60,6 +64,8 @@ export function RoadmapNextStepSheet({
     () => ({
       projectName: context.projectName,
       goal: context.goal,
+      idea: context.idea,
+      who: context.who,
       impact: context.impact,
       waypoint: waypointTitle ?? "",
       doneSteps: context.doneSteps,

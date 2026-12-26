@@ -351,6 +351,8 @@ export function useStepFlow({
     () => ({
       projectName: project?.name ?? "",
       goal: projectGoal,
+      idea: brief.whatToDo.trim(),
+      who: coachingContext.starterWho ?? "",
       impact,
       doneSteps: journey.nodes
         .filter((node) => node.kind === "step" && isPhaseCompleted(node.phase.status))
@@ -359,7 +361,7 @@ export function useStepFlow({
       openSteps: journey.nearSteps.filter((phase) => !isPhaseCompleted(phase.status)).map((phase) => phase.title),
       userSituation: resolveUserSituation(coachingContext),
     }),
-    [coachingContext, impact, journey, project?.name, projectGoal],
+    [brief.whatToDo, coachingContext, impact, journey, project?.name, projectGoal],
   );
 
   const goalKey = projectGoalDateKey(project);
@@ -373,6 +375,7 @@ export function useStepFlow({
           stepTitle={asking.after?.stepTitle}
           goal={projectGoal}
           rootText={loadConfirmedProjectRoot(uid).text}
+          who={coachingContext.starterWho}
           onSave={saveWhy}
           onLater={finishAsking}
         />

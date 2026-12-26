@@ -11,6 +11,8 @@ type Props = {
   goal: string;
   /** 確定済みの根っこ。あれば下書きとして入れておく */
   rootText: string;
+  /** はじめの道で選んだ人。根っこがなければ書き出しに使う */
+  who?: string;
   onSave: (why: string) => Promise<void>;
   onLater: () => void;
 };
@@ -19,12 +21,13 @@ type Props = {
  * Why（社会に与えたい影響）を聞くシート。
  * 最初のステップを終えて、書く材料ができてから出す。AIは使わず、自分の言葉で書く。
  */
-export function ProjectWhySheet({ stepTitle, goal, rootText, onSave, onLater }: Props) {
+export function ProjectWhySheet({ stepTitle, goal, rootText, who = "", onSave, onLater }: Props) {
   const { tx } = useI18n();
-  const [text, setText] = useState(rootText);
+  const initial = rootText || (who ? tx(`${who}の、`, `${who}: `) : "");
+  const [text, setText] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const edited = text.trim() !== rootText.trim();
+  const edited = text.trim() !== initial.trim();
 
   async function save() {
     const why = text.trim();
@@ -48,7 +51,7 @@ export function ProjectWhySheet({ stepTitle, goal, rootText, onSave, onLater }: 
           : tx("ここまでやってみて", "Now that you’ve started")}
       </p>
       <h2 id="project-why-title" className="mt-1 text-[22px] font-black leading-snug text-[#202124]">
-        {tx("誰の、どんな顔が見たいと思った？", "Whose face do you want to see light up?")}
+        {tx("誰の、どんな顔が見たい？", "Whose face do you want to see light up?")}
       </h2>
       {goal ? (
         <p className="mt-2 text-[13px] leading-relaxed text-[#5F6368]">
@@ -81,7 +84,7 @@ export function ProjectWhySheet({ stepTitle, goal, rootText, onSave, onLater }: 
           {error}
         </p>
       ) : null}
-      <DuoButton fullWidth className="mt-5" disabled={saving || !text.trim()} onClick={() => void save()}>
+      <DuoButton fullWidth className="mt-5" disabled={saving || !text.trim() || (!rootText && !edited)} onClick={() => void save()}>
         {saving ? tx("保存中…", "Saving…") : tx("これを残す", "Save this")}
       </DuoButton>
       <button
