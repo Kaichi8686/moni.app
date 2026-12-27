@@ -2,13 +2,16 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   cloneWorkFileForMemo,
+  fillMemoFilePhaseIds,
   getProjectMemoFiles,
+  groupMemoFilesByRoadmap,
   mergeMissionFilesIntoMemo,
   PROJECT_MEMO_FILE_LIMIT,
   PROJECT_MEMO_KEY,
   storedWorkFileRefInUse,
   upsertProjectMemoFiles,
 } from "@/lib/workspace/genreMemos";
+import { parseIssueWorkFiles, serializeIssueWorkFiles } from "@/lib/workspace/issueWorkFiles";
 import { createEmptyBoard } from "@/lib/workspace/issueWorkspaceBoard";
 import type { IssueWorkFile } from "@/lib/workspace/issueWorkFiles";
 
@@ -134,6 +137,60 @@ describe("upsertProjectMemoFiles", () => {
     );
     assert.deepEqual(Object.keys(next), [PROJECT_MEMO_KEY]);
     assert.equal(next[PROJECT_MEMO_KEY]?.workFiles[0]?.refId, "doc-kept");
+  });
+
+  it("keeps the roadmap category on saved files", () => {
+    const kept = { ...docFile("kept", "doc-kept"), phaseId: "phase-2" };
+    const next = upsertProjectMemoFiles(undefined, [kept]);
+    assert.equal(next[PROJECT_MEMO_KEY]?.workFiles[0]?.phaseId, "phase-2");
+  });
+});
+
+describe("memo roadmap categories", () => {
+  it("stamps the old step key onto files that have no category yet", () => {
+    const files = getProjectMemoFiles({
+      "phase-1": { workFiles: [docFile("memo-step-1", "doc-step-1")], updatedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    assert.equal(files[0]?.phaseId, "phase-1");
+  });
+
+  it("fills a missing category from the mission that still holds the same file", () => {
+    const memo = docFile("memo-1", "doc-1");
+    const filled = fillMemoFilePhaseIds([memo], [
+      { phaseId: "phase-idea", workFiles: [docFile("mission-1", "doc-1")] },
+    ]);
+    assert.equal(filled[0]?.phaseId, "phase-idea");
+  });
+
+  it("groups files in roadmap order and puts the rest in uncategorized", () => {
+    const idea = { ...docFile("a", "doc-a"), phaseId: "phase-idea" };
+    const later = { ...docFile("b", "doc-b"), phaseId: "phase-make" };
+    const loose = docFile("c", "doc-c");
+    const groups = groupMemoFilesByRoadmap([later, loose, idea], ["phase-idea", "phase-make"]);
+    assert.deepEqual(
+      groups.map((group) => [group.phaseId, group.files.map((file) => file.id)]),
+      [
+        ["phase-idea", ["a"]],
+        ["phase-make", ["b"]],
+        [null, ["c"]],
+      ],
+    );
+  });
+
+  it("keeps a category when a mission file is copied into the memo", () => {
+    const result = mergeMissionFilesIntoMemo([], [docFile("mission", "doc-1")], "phase-idea");
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.files[0]?.phaseId, "phase-idea");
+  });
+});
+
+describe("work file phaseId", () => {
+  it("round-trips the roadmap category", () => {
+    const parsed = parseIssueWorkFiles(
+      serializeIssueWorkFiles([{ ...docFile("a", "doc-a"), phaseId: "phase-idea" }]),
+    );
+    assert.equal(parsed[0]?.phaseId, "phase-idea");
   });
 });
 

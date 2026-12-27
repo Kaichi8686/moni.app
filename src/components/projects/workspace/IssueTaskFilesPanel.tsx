@@ -37,6 +37,7 @@ import { deleteProjectBoard } from "@/lib/projects/whiteboard/boardApi";
 import { supabase } from "@/lib/supabase";
 import { assigneeNames } from "@/lib/workspace/issueAssignees";
 import { daysUntilDue, isoToDateInput, isIssueSubmitted, type IssueWork } from "@/lib/workspace/issueWork";
+import { groupMemoFilesByRoadmap } from "@/lib/workspace/genreMemos";
 import {
   appendFileItem,
   createWorkFileId,
@@ -50,8 +51,10 @@ import {
   normalizeExternalUrl,
   removeFileItem,
   removeWorkFile,
+  renameWorkFile,
   requiredFilesReady,
   resolveDraftLinkCreation,
+  setWorkFilePhase,
   setWorkFilePinned,
   sortWorkFilesByUpdated,
   upsertWorkFile,
@@ -86,6 +89,8 @@ type Props = {
   onSaveFilesToMemo?: (files: IssueWorkFile[]) => Promise<void>;
   /** false のとき、ドキュメント／ボード本体は消さない（メモ側が同じ実体を使っている） */
   shouldDeleteStoredFile?: (file: IssueWorkFile) => boolean;
+  /** メモをロードマップごとに分けるときのステップ一覧 */
+  memoPhases?: Array<{ id: string; title: string }>;
 };
 
 function DocIcon() {
@@ -229,6 +234,7 @@ export function IssueTaskFilesPanel({
   variant = "issue",
   onSaveFilesToMemo,
   shouldDeleteStoredFile,
+  memoPhases,
 }: Props) {
   const { tx, locale } = useI18n();
   const isMemo = variant === "memo";
@@ -260,6 +266,8 @@ export function IssueTaskFilesPanel({
   const [linkUrl, setLinkUrl] = useState("");
   const [linkTitle, setLinkTitle] = useState("");
   const [namePrompt, setNamePrompt] = useState<IssueWorkFileKind | null>(null);
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [phasePickerId, setPhasePickerId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftSlotItems, setDraftSlotItems] = useState<IssueWorkFileItem[]>([]);
   const [draftLinkUrl, setDraftLinkUrl] = useState("");
@@ -283,6 +291,32 @@ export function IssueTaskFilesPanel({
     for (const member of members) map[member.id] = member.name;
     return map;
   }, [members]);
+
+  const memoPhaseTitle = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const phase of memoPhases ?? []) map[phase.id] = phase.title;
+    return map;
+  }, [memoPhases]);
+
+  const memoGroups = useMemo(() => {
+    if (!isMemo || !memoPhases || memoPhases.length === 0) return null;
+    return groupMemoFilesByRoadmap(
+      files,
+      memoPhases.map((phase) => phase.id),
+    );
+  }, [files, isMemo, memoPhases]);
+
+  const memoListEntries = useMemo(() => {
+    if (!memoGroups) return files.map((file) => ({ kind: "file" as const, file }));
+    const entries: Array<
+      { kind: "header"; phaseId: string | null } | { kind: "file"; file: IssueWorkFile }
+    > = [];
+    for (const group of memoGroups) {
+      entries.push({ kind: "header", phaseId: group.phaseId });
+      for (const file of group.files) entries.push({ kind: "file", file });
+    }
+    return entries;
+  }, [files, memoGroups]);
 
   useEffect(() => {
     setFiles(sortWorkFilesByUpdated(issue.workFiles ?? []));
@@ -379,6 +413,8 @@ export function IssueTaskFilesPanel({
     setDocContent("");
     setFabOpen(false);
     setMenuId(null);
+    setRenameId(null);
+    setPhasePickerId(null);
     setLinkDraftOpen(false);
     setPhotoViewerItemId(null);
     setLinkItemMenuId(null);
@@ -483,11 +519,27 @@ export function IssueTaskFilesPanel({
     if (draftPhotoRef.current) draftPhotoRef.current.value = "";
   }
 
+  function stampMemoPhase(file: IssueWorkFile): IssueWorkFile {
+    if (!isMemo || file.phaseId || !issue.phaseId) return file;
+    return { ...file, phaseId: issue.phaseId };
+  }
+
   function openNamePrompt(kind: IssueWorkFileKind) {
     setFabOpen(false);
+    setRenameId(null);
     setNamePrompt(kind);
     setDraftName(defaultTitle(kind));
     clearDraftSlotExtras();
+    setError("");
+  }
+
+  function openRename(file: IssueWorkFile) {
+    setFabOpen(false);
+    setMenuId(null);
+    setNamePrompt(null);
+    setPhasePickerId(null);
+    setRenameId(file.id);
+    setDraftName(file.title || defaultTitle(file.kind));
     setError("");
   }
 
@@ -557,25 +609,26 @@ export function IssueTaskFilesPanel({
           .select("id,title,content,updated_at")
           .single();
         if (err || !data) throw new Error(err?.message ?? tx("ドキュメントの作成に失敗しました", "Couldn’t create document"));
-        next = {
+        next = stampMemoPhase({
           id: createWorkFileId(),
           kind: "doc",
           title: data.title || name,
           refId: data.id,
           updatedAt: data.updated_at || new Date().toISOString(),
-        };
+        });
         await persistFiles(upsertWorkFile(files, next));
         setDocTitle(next.title);
         setDocContent("");
         setOpenFileId(next.id);
       } else if (namePrompt === "canvas") {
-        next = newCanvasWorkFile(name);
+        next = stampMemoPhase(newCanvasWorkFile(name));
         await persistFiles(upsertWorkFile(files, next), next.canvasBoard ?? createEmptyBoard());
         setCanvasDraft(next.canvasBoard ?? createEmptyBoard());
         setOpenFileId(next.id);
       } else if (namePrompt === "photo") {
         next = newPhotoSlotFile(name);
         for (const item of draftSlotItems) next = appendFileItem(next, item);
+        next = stampMemoPhase(next);
         await persistFiles(upsertWorkFile(files, next));
         setOpenFileId(next.id);
       } else {
@@ -593,6 +646,7 @@ export function IssueTaskFilesPanel({
         }
         next = newLinkSlotFile(resolved.title);
         for (const item of resolved.items) next = appendFileItem(next, item);
+        next = stampMemoPhase(next);
         await persistFiles(upsertWorkFile(files, next));
         setOpenFileId(next.id);
       }
@@ -603,6 +657,54 @@ export function IssueTaskFilesPanel({
       setError(e instanceof Error ? e.message : tx("作成に失敗しました", "Couldn’t create"));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function saveRename() {
+    if (!canEdit || !renameId) return;
+    const file = files.find((item) => item.id === renameId);
+    if (!file) {
+      setRenameId(null);
+      return;
+    }
+    const name = draftName.trim() || defaultTitle(file.kind);
+    setCreating(true);
+    setError("");
+    try {
+      if (file.kind === "doc" && supabase) {
+        const { error: err } = await supabase.from("project_documents").update({ title: name }).eq("id", file.refId);
+        if (err) throw new Error(err.message);
+      }
+      if (canvasSaveTimer.current) {
+        clearTimeout(canvasSaveTimer.current);
+        canvasSaveTimer.current = null;
+      }
+      const renamed = renameWorkFile(file, name);
+      const next =
+        file.kind === "canvas" && openFileId === file.id ? { ...renamed, canvasBoard: canvasDraft } : renamed;
+      await persistFiles(
+        upsertWorkFile(files, next),
+        file.kind === "canvas" && openFileId === file.id ? canvasDraft : undefined,
+      );
+      if (openFileId === file.id && file.kind === "doc") setDocTitle(name);
+      setRenameId(null);
+      setDraftName("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tx("名前を変えられませんでした", "Couldn’t rename"));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function moveFileToPhase(file: IssueWorkFile, phaseId: string | null) {
+    if (!canEdit || !isMemo) return;
+    setPhasePickerId(null);
+    setMenuId(null);
+    setError("");
+    try {
+      await persistFiles(upsertWorkFile(files, setWorkFilePhase(file, phaseId)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tx("分けられませんでした", "Couldn’t move the file"));
     }
   }
 
@@ -1171,15 +1273,32 @@ export function IssueTaskFilesPanel({
             onChange={persistCanvas}
             onRequestPhoto={() => fileRef.current?.click()}
             toolbarStart={
-              <button
-                type="button"
-                data-board-ui
-                onClick={closeEditor}
-                className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl border border-zinc-200 bg-white px-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
-              >
-                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
-                <span>{tx("戻る", "Back")}</span>
-              </button>
+              <div className="flex max-w-[min(70vw,320px)] items-center gap-1">
+                <button
+                  type="button"
+                  data-board-ui
+                  onClick={closeEditor}
+                  className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl border border-zinc-200 bg-white px-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
+                  <span>{tx("戻る", "Back")}</span>
+                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    data-board-ui
+                    onClick={() => openRename(openFile)}
+                    className="min-w-0 truncate rounded-xl border border-zinc-200 bg-white px-2.5 py-2 text-left text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+                    aria-label={tx("作業スペースの名前を変える", "Rename workspace")}
+                  >
+                    {openFile.title?.trim() || defaultTitle("canvas")}
+                  </button>
+                ) : (
+                  <p className="min-w-0 truncate rounded-xl bg-white/90 px-2.5 py-2 text-xs font-semibold text-zinc-800">
+                    {openFile.title?.trim() || defaultTitle("canvas")}
+                  </p>
+                )}
+              </div>
             }
           />
           <input
@@ -1195,6 +1314,52 @@ export function IssueTaskFilesPanel({
               {error}
             </p>
           ) : null}
+          {renameId && portalReady
+            ? createPortal(
+                <div className="fixed inset-0 z-[520] flex items-end justify-center bg-black/40 p-4 sm:items-center">
+                  <button
+                    type="button"
+                    className="absolute inset-0"
+                    aria-label={tx("閉じる", "Close")}
+                    onClick={() => setRenameId(null)}
+                  />
+                  <div className="relative z-10 w-full max-w-md rounded-2xl bg-white p-4 shadow-xl">
+                    <h2 className="text-base font-bold text-zinc-900">{tx("作業スペースの名前", "Workspace name")}</h2>
+                    <input
+                      value={draftName}
+                      onChange={(e) => setDraftName(e.target.value)}
+                      className="mt-3 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-[15px] outline-none focus:border-[#FF9600]"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void saveRename();
+                        }
+                      }}
+                    />
+                    {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
+                    <div className="mt-4 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        className="rounded-full px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100"
+                        onClick={() => setRenameId(null)}
+                      >
+                        {tx("キャンセル", "Cancel")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={creating}
+                        onClick={() => void saveRename()}
+                        className="inline-flex items-center justify-center rounded-full bg-[#FF9600] px-4 py-2 text-[14px] font-bold text-white shadow-sm transition hover:bg-[#F08900] disabled:opacity-50"
+                      >
+                        {creating ? tx("保存中…", "Saving…") : tx("保存", "Save")}
+                      </button>
+                    </div>
+                  </div>
+                </div>,
+                document.body,
+              )
+            : null}
         </CanvasEditorViewport>,
         document.body,
       );
@@ -1340,8 +1505,8 @@ export function IssueTaskFilesPanel({
       ) : (
         <p className="text-[13px] font-semibold text-zinc-500">
           {tx(
-            "課題タブのメモです。ステップが変わっても残ります。ミッションで使ったドキュメントや写真なども置けます。",
-            "Notes for the issues tab. They stay when the step changes, including files from missions.",
+            "課題タブのメモです。ステップが変わっても残ります。ロードマップごとに分けて、ドキュメントや作業スペースを置けます。",
+            "Notes for the issues tab. They stay when the step changes, grouped by roadmap.",
           )}
         </p>
       )}
@@ -1382,7 +1547,21 @@ export function IssueTaskFilesPanel({
               {tx("まだファイルはありません。右下の＋から追加できます。", "No files yet. Add one with + below.")}
             </li>
           ) : (
-            files.map((file) => {
+            memoListEntries.map((entry) => {
+              if (entry.kind === "header") {
+                const title = entry.phaseId
+                  ? memoPhaseTitle[entry.phaseId] || tx("不明なステップ", "Unknown step")
+                  : tx("未分類", "Uncategorized");
+                return (
+                  <li
+                    key={`memo-phase-${entry.phaseId ?? "none"}`}
+                    className="sticky top-0 z-[5] border-l-4 border-l-transparent bg-[#f8f9fa] px-4 py-2 text-[12px] font-bold tracking-wide text-[#5f6368]"
+                  >
+                    {title}
+                  </li>
+                );
+              }
+              const file = entry.file;
               const items = fileItems(file);
               return (
               <li
@@ -1476,6 +1655,25 @@ export function IssueTaskFilesPanel({
                           ? tx("ピン留めを解除", "Unpin")
                           : tx("ピン留め", "Pin")}
                       </button>
+                      <button
+                        type="button"
+                        className="block w-full px-4 py-2.5 text-left text-[14px] font-medium text-zinc-600 hover:bg-[#f8f9fa]"
+                        onClick={() => openRename(file)}
+                      >
+                        {tx("名前を変更", "Rename")}
+                      </button>
+                      {isMemo && memoPhases && memoPhases.length > 0 ? (
+                        <button
+                          type="button"
+                          className="block w-full px-4 py-2.5 text-left text-[14px] font-medium text-zinc-600 hover:bg-[#f8f9fa]"
+                          onClick={() => {
+                            setMenuId(null);
+                            setPhasePickerId(file.id);
+                          }}
+                        >
+                          {tx("ロードマップを変更", "Move to another step")}
+                        </button>
+                      ) : null}
                       {!isMemo && onSaveFilesToMemo ? (
                         <button
                           type="button"
@@ -1603,7 +1801,7 @@ export function IssueTaskFilesPanel({
           )
         : null}
 
-      {namePrompt && portalReady
+      {(namePrompt || renameId) && portalReady
         ? createPortal(
             <div className="fixed inset-0 z-[250] flex items-end justify-center bg-black/40 p-4 sm:items-center">
               <button
@@ -1612,11 +1810,18 @@ export function IssueTaskFilesPanel({
                 aria-label={tx("閉じる", "Close")}
                 onClick={() => {
                   setNamePrompt(null);
+                  setRenameId(null);
                   clearDraftSlotExtras();
                 }}
               />
               <div className="relative z-10 max-h-[min(90dvh,720px)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 shadow-xl">
-                <h2 className="text-base font-bold text-zinc-900">{tx("ファイル名", "File name")}</h2>
+                <h2 className="text-base font-bold text-zinc-900">
+                  {renameId
+                    ? tx("名前を変更", "Rename")
+                    : namePrompt === "canvas"
+                      ? tx("作業スペースの名前", "Workspace name")
+                      : tx("ファイル名", "File name")}
+                </h2>
                 <input
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
@@ -1625,12 +1830,13 @@ export function IssueTaskFilesPanel({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      if (namePrompt !== "photo" && namePrompt !== "link") void createNamedFile();
+                      if (renameId) void saveRename();
+                      else if (namePrompt !== "photo" && namePrompt !== "link") void createNamedFile();
                     }
                   }}
                 />
 
-                {namePrompt === "photo" ? (
+                {!renameId && namePrompt === "photo" ? (
                   <div className="mt-4 space-y-2">
                     <p className="text-[12px] font-semibold text-zinc-600">
                       {tx("写真（任意・何枚でも）", "Photos (optional, any number)")}
@@ -1673,7 +1879,7 @@ export function IssueTaskFilesPanel({
                   </div>
                 ) : null}
 
-                {namePrompt === "link" ? (
+                {!renameId && namePrompt === "link" ? (
                   <div className="mt-4 space-y-2">
                     <p className="text-[12px] font-semibold text-zinc-600">
                       {tx(
@@ -1746,6 +1952,7 @@ export function IssueTaskFilesPanel({
                     className="rounded-full px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100"
                     onClick={() => {
                       setNamePrompt(null);
+                      setRenameId(null);
                       clearDraftSlotExtras();
                     }}
                   >
@@ -1754,10 +1961,19 @@ export function IssueTaskFilesPanel({
                   <button
                     type="button"
                     disabled={creating || uploadingDraft}
-                    onClick={() => void createNamedFile()}
+                    onClick={() => {
+                      if (renameId) void saveRename();
+                      else void createNamedFile();
+                    }}
                     className="inline-flex items-center justify-center rounded-full bg-[#FF9600] px-4 py-2 text-[14px] font-bold text-white shadow-sm transition hover:bg-[#F08900] active:bg-[#E07E00] disabled:opacity-50"
                   >
-                    {creating ? tx("作成中…", "Creating…") : tx("追加", "Add")}
+                    {creating
+                      ? renameId
+                        ? tx("保存中…", "Saving…")
+                        : tx("作成中…", "Creating…")
+                      : renameId
+                        ? tx("保存", "Save")
+                        : tx("追加", "Add")}
                   </button>
                 </div>
               </div>
@@ -1767,6 +1983,66 @@ export function IssueTaskFilesPanel({
         : null}
 
       {linkDraftPortal}
+
+      {phasePickerId && portalReady && memoPhases
+        ? createPortal(
+            <div className="fixed inset-0 z-[250] flex items-end justify-center bg-black/40 p-4 sm:items-center">
+              <button
+                type="button"
+                className="absolute inset-0"
+                aria-label={tx("閉じる", "Close")}
+                onClick={() => setPhasePickerId(null)}
+              />
+              <div className="relative z-10 max-h-[min(80dvh,560px)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-4 shadow-xl">
+                <h2 className="text-base font-bold text-zinc-900">{tx("ロードマップを選ぶ", "Choose a roadmap step")}</h2>
+                <ul className="mt-3 divide-y divide-zinc-100">
+                  {memoPhases.map((phase) => {
+                    const file = files.find((item) => item.id === phasePickerId);
+                    const selected = file?.phaseId === phase.id;
+                    return (
+                      <li key={phase.id}>
+                        <button
+                          type="button"
+                          className={`flex w-full items-center justify-between px-1 py-3 text-left text-[15px] ${
+                            selected ? "font-bold text-[#C76F00]" : "font-medium text-zinc-800"
+                          }`}
+                          onClick={() => {
+                            if (!file) return;
+                            void moveFileToPhase(file, phase.id);
+                          }}
+                        >
+                          <span className="min-w-0 truncate">{phase.title}</span>
+                          {selected ? <span className="text-[12px]">{tx("いまここ", "Current")}</span> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                  <li>
+                    <button
+                      type="button"
+                      className={`flex w-full items-center justify-between px-1 py-3 text-left text-[15px] ${
+                        !files.find((item) => item.id === phasePickerId)?.phaseId
+                          ? "font-bold text-[#C76F00]"
+                          : "font-medium text-zinc-800"
+                      }`}
+                      onClick={() => {
+                        const file = files.find((item) => item.id === phasePickerId);
+                        if (!file) return;
+                        void moveFileToPhase(file, null);
+                      }}
+                    >
+                      <span>{tx("未分類", "Uncategorized")}</span>
+                      {!files.find((item) => item.id === phasePickerId)?.phaseId ? (
+                        <span className="text-[12px]">{tx("いまここ", "Current")}</span>
+                      ) : null}
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       {confirmDeleteIssue ? (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
