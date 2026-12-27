@@ -11,9 +11,11 @@ import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVis
 export const DISCOVER_FOCUS =
   "outline-none focus-visible:outline-solid focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#FFD84D]";
 
-export const DISCOVER_PEOPLE_GRID = "grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-3";
+export const DISCOVER_GRID = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
 
-const TILE_GRID = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+/** 一覧のカードの外側（人・プロジェクト・募集で共通） */
+export const DISCOVER_CARD =
+  "flex h-full w-full min-w-0 flex-col overflow-hidden rounded-[18px] border-2 border-[#e3e5e8] bg-white text-left shadow-[0_4px_0_#e3e5e8] transition-[transform,box-shadow] duration-75 active:translate-y-[4px] active:shadow-none";
 
 export const DISCOVER_TEXTAREA =
   "w-full resize-none rounded-2xl border-2 border-[#eceef0] bg-white px-3.5 py-3 text-base text-[#202124] outline-none placeholder:text-[#80868b] focus:border-[#FF9600]";
@@ -92,22 +94,9 @@ export function DiscoverEmpty({ title, hint }: { title: string; hint?: string })
   );
 }
 
-export function DiscoverPeopleSkeleton({ count = 5 }: { count?: number }) {
-  return (
-    <div role="status" aria-busy="true" aria-label="Loading" className={DISCOVER_PEOPLE_GRID}>
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="flex items-start gap-3.5">
-          <Skeleton className="mt-2 h-14 w-14 shrink-0 rounded-full" />
-          <Skeleton className="h-[104px] flex-1 rounded-[18px]" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function DiscoverTileSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div role="status" aria-busy="true" aria-label="Loading" className={TILE_GRID}>
+    <div role="status" aria-busy="true" aria-label="Loading" className={DISCOVER_GRID}>
       {Array.from({ length: count }, (_, i) => (
         <Skeleton key={i} className="aspect-[4/5] w-full rounded-[18px]" />
       ))}
@@ -116,7 +105,7 @@ export function DiscoverTileSkeleton({ count = 6 }: { count?: number }) {
 }
 
 export function DiscoverTileGrid({ children }: { children: ReactNode }) {
-  return <ul className={TILE_GRID}>{children}</ul>;
+  return <ul className={DISCOVER_GRID}>{children}</ul>;
 }
 
 /** プロジェクトと募集の一覧で共通のカード */
@@ -150,7 +139,7 @@ export function DiscoverTile({
       <button
         type="button"
         onClick={onOpen}
-        className={`flex h-full w-full min-w-0 flex-col overflow-hidden rounded-[18px] border-2 border-[#e3e5e8] bg-white text-left shadow-[0_4px_0_#e3e5e8] transition-[transform,box-shadow] duration-75 active:translate-y-[4px] active:shadow-none ${DISCOVER_FOCUS}`}
+        className={`${DISCOVER_CARD} ${DISCOVER_FOCUS}`}
       >
         <span className="relative block aspect-[4/3] w-full overflow-hidden bg-[#f1f3f4]">
           {thumb ? (

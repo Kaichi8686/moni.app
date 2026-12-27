@@ -11,10 +11,10 @@ import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import {
   DISCOVER_FOCUS,
-  DISCOVER_PEOPLE_GRID,
+  DISCOVER_GRID,
   DiscoverEmpty,
   DiscoverListTitle,
-  DiscoverPeopleSkeleton,
+  DiscoverTileSkeleton,
   DiscoverSearchField,
 } from "@/components/explore/discoverUi";
 import { ExploreFriendCard } from "@/components/explore/ExploreFriendCard";
@@ -719,7 +719,7 @@ export function ExploreSearchApp() {
                         : matchNotice}
                     </DiscoverListTitle>
                   ) : null}
-                  {matchLoading ? <DiscoverPeopleSkeleton /> : null}
+                  {matchLoading ? <DiscoverTileSkeleton /> : null}
                   {!matchLoading && matches.length === 0 ? (
                     <DiscoverEmpty
                       title={
@@ -733,7 +733,7 @@ export function ExploreSearchApp() {
                       }
                     />
                   ) : null}
-                  <ul className={`pb-2 ${DISCOVER_PEOPLE_GRID}`}>
+                  <ul className={`pb-2 ${DISCOVER_GRID}`}>
                     {!matchLoading
                       ? matches.map((m) => (
                           <ExploreFriendCard
@@ -754,7 +754,7 @@ export function ExploreSearchApp() {
                                 userId={m.id}
                                 name={m.name}
                                 avatarUrl={m.avatarUrl}
-                                size="md"
+                                size="lg"
                                 className="!bg-[#FFE0A8] !bg-none !text-[#8A4A00] !shadow-none"
                               />
                             }
