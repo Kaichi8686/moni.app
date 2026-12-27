@@ -33,13 +33,10 @@ function SlideArrow({ dir, disabled, onClick }: { dir: "prev" | "next"; disabled
  */
 export function DoingCarousel({
   ids,
-  label,
   children,
 }: {
   /** 並んでいるミッション（最近開いた順） */
   ids: string[];
-  /** 読み上げ用の名前。ミッション以外を並べるときに渡す */
-  label?: string;
   children: ReactNode;
 }) {
   const { tx } = useI18n();
@@ -119,7 +116,7 @@ export function DoingCarousel({
           event.stopPropagation();
         }}
         className="-mx-4 flex select-none snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        aria-label={label ?? tx("いまやってるミッション", "Missions you’re doing")}
+        aria-label={tx("いまやってるミッション", "Missions you’re doing")}
       >
         {children}
       </ul>
