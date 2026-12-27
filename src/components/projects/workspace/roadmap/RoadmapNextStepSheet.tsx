@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Flag, RefreshCw, Send, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, Flag, RefreshCw, Send, Sparkles, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const VIOLET = "#8A3FFC";
@@ -25,6 +25,8 @@ export type NextStepContext = {
 
 type Props = {
   open: boolean;
+  /** シートではなく全画面で出す（はじめの道から開いたとき。切り替えの演出は親が行う） */
+  fullScreen?: boolean;
   /** いま向かっている中間地点（なければ非表示） */
   waypointTitle?: string;
   context: NextStepContext;
@@ -32,6 +34,8 @@ type Props = {
   /** 「目印を見直す」 */
   onReviewWaypoint?: () => void;
   onSubmit: (title: string) => Promise<void>;
+  /** 追加できたあと。なければ onClose */
+  onSubmitted?: () => void;
 };
 
 /**
@@ -40,11 +44,13 @@ type Props = {
  */
 export function RoadmapNextStepSheet({
   open,
+  fullScreen = false,
   waypointTitle,
   context,
   onClose,
   onReviewWaypoint,
   onSubmit,
+  onSubmitted,
 }: Props) {
   const { tx } = useI18n();
   const [visible, setVisible] = useState(false);
@@ -110,6 +116,11 @@ export function RoadmapNextStepSheet({
       return;
     }
     if (!open && visible) {
+      if (fullScreen) {
+        // 親のベールの裏で、すぐ消す
+        setVisible(false);
+        return;
+      }
       setClosing(true);
       const t = window.setTimeout(() => {
         setVisible(false);
@@ -164,7 +175,7 @@ export function RoadmapNextStepSheet({
     setError("");
     try {
       await onSubmit(title);
-      onClose();
+      (onSubmitted ?? onClose)();
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("追加できませんでした", "Could not add the step"));
     } finally {
@@ -178,8 +189,10 @@ export function RoadmapNextStepSheet({
 
   return (
     <div
-      className={`fixed inset-0 z-[200] flex items-end justify-center ${
-        closing ? "roadmap-phase-sheet-root-out" : "roadmap-phase-sheet-root-in"
+      className={`fixed inset-0 flex justify-center ${
+        fullScreen
+          ? "z-[400] bg-white"
+          : `z-[200] items-end ${closing ? "roadmap-phase-sheet-root-out" : "roadmap-phase-sheet-root-in"}`
       }`}
       role="presentation"
     >
@@ -192,19 +205,29 @@ export function RoadmapNextStepSheet({
         onClick={onClose}
       />
       <div
-        className={`relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_-12px_40px_rgba(0,0,0,0.15)] sm:mx-4 sm:mb-4 sm:rounded-2xl ${
-          closing ? "roadmap-phase-sheet-panel-out" : "roadmap-phase-sheet-panel-in"
+        className={`relative z-10 flex w-full max-w-lg flex-col overflow-hidden bg-white ${
+          fullScreen
+            ? "h-dvh pt-[env(safe-area-inset-top)]"
+            : `max-h-[88dvh] rounded-t-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.15)] sm:mx-4 sm:mb-4 sm:rounded-2xl ${
+                closing ? "roadmap-phase-sheet-panel-out" : "roadmap-phase-sheet-panel-in"
+              }`
         }`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="roadmap-next-step-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-200 sm:hidden" aria-hidden />
-        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3">
+        {fullScreen ? null : (
+          <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-200 sm:hidden" aria-hidden />
+        )}
+        <div
+          className={`flex shrink-0 items-center gap-3 px-4 pb-2 pt-3 ${
+            fullScreen ? "flex-row-reverse justify-end" : "justify-between"
+          }`}
+        >
           <h2
             id="roadmap-next-step-title"
-            className="inline-flex items-center gap-1.5 text-[13px] font-bold"
+            className={`inline-flex items-center gap-1.5 ${fullScreen ? "text-[20px] font-black" : "text-[13px] font-bold"}`}
             style={{ color: VIOLET }}
           >
             <Sparkles className="h-4 w-4" aria-hidden />
@@ -214,9 +237,9 @@ export function RoadmapNextStepSheet({
             type="button"
             className="rounded-full p-2 text-zinc-500 hover:bg-zinc-100"
             onClick={onClose}
-            aria-label={tx("閉じる", "Close")}
+            aria-label={fullScreen ? tx("戻る", "Back") : tx("閉じる", "Close")}
           >
-            <X className="h-4 w-4" />
+            {fullScreen ? <ArrowLeft className="h-5 w-5" aria-hidden /> : <X className="h-4 w-4" />}
           </button>
         </div>
 

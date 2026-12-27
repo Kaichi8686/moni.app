@@ -261,7 +261,7 @@ export default function WorkspaceOverview() {
           onSkip={(square) =>
             saveCoachingContext({ starterSkipped: [...starter.skipped.filter((item) => item !== square), square] })
           }
-          onDecideStep={flow.openNextStep}
+          onDecideStep={flow.openFirstStep}
         />
       </div>
       {flow.element}
