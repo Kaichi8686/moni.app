@@ -541,6 +541,7 @@ export function ConversationView({ conversationId }: Props) {
         <GroupInfoPanel
           conversationId={conversationId}
           title={header.title}
+          canLeave={header.type === "group"}
           onClose={() => setShowGroupInfo(false)}
         />
       ) : null}
