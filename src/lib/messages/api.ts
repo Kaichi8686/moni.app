@@ -847,6 +847,17 @@ export async function joinByInviteCode(client: SupabaseClient, code: string): Pr
   return data as string;
 }
 
+/** グループを抜ける（プロジェクトのチャットは対象外） */
+export async function leaveGroupConversation(client: SupabaseClient, conversationId: string): Promise<boolean> {
+  const { error } = await client.rpc("leave_group_conversation", { p_conversation_id: conversationId });
+  if (error) {
+    console.error("leave_group_conversation", error);
+    return false;
+  }
+  window.dispatchEvent(new Event(INBOX_READ_EVENT));
+  return true;
+}
+
 export async function softDeleteMessage(client: SupabaseClient, messageId: string): Promise<boolean> {
   const { error } = await client.from("messages").update({ is_deleted: true }).eq("id", messageId);
   return !error;
