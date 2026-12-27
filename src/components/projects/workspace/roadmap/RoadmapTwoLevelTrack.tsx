@@ -29,6 +29,13 @@ type Props = {
   startEntries?: readonly StartEntry[];
   /** 詳細の「詳しく」を押したとき（中間地点のシートを開く） */
   onSelectWaypoint?: (index: number) => void;
+  /** ゴールを押したとき、ここまでのまとめを開ける */
+  summary?: {
+    exists: boolean;
+    busy: boolean;
+    error: string;
+    onOpen: () => void;
+  };
 };
 
 function pct(v: number) {
@@ -142,6 +149,7 @@ export function RoadmapTwoLevelTrack({
   goalTitle,
   startEntries = [],
   onSelectWaypoint,
+  summary,
 }: Props) {
   const { tx, locale } = useI18n();
   const reduceMotion = useReducedMotion();
@@ -262,6 +270,29 @@ export function RoadmapTwoLevelTrack({
         <p className="mt-0.5 text-[17px] font-black leading-snug text-[#202124]">
           {goalTitle?.trim() || tx("ゴール", "Goal")}
         </p>
+        {summary ? (
+          <div className="mt-3">
+            <p className="text-[12px] leading-relaxed text-[#5F6368]">
+              {tx(
+                "ここまでやってきたことを、ドキュメントにまとめて残そう",
+                "Write up what you did in a document",
+              )}
+            </p>
+            <button
+              type="button"
+              disabled={summary.busy}
+              onClick={summary.onOpen}
+              className="mt-2 flex min-h-11 w-full items-center justify-center rounded-xl bg-[#FF9600] px-3 text-[14px] font-bold text-white active:brightness-95 disabled:opacity-50"
+            >
+              {summary.busy
+                ? tx("用意しています…", "Getting it ready…")
+                : summary.exists
+                  ? tx("まとめを開く", "Open the summary")
+                  : tx("ドキュメントにまとめる", "Write the summary")}
+            </button>
+            {summary.error ? <p className="mt-1.5 text-[12px] text-[#c5221f]">{summary.error}</p> : null}
+          </div>
+        ) : null}
       </>
     );
   } else if (selectedItem?.kind === "flag") {

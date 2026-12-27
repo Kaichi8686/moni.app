@@ -29,6 +29,7 @@ import {
 } from "@/lib/roadmap/nearHorizon";
 import { buildStepJourney, roadmapProgressPct } from "@/lib/roadmap/stepJourney";
 import { promptsAfterStep, type StepPrompt } from "@/lib/roadmap/stepPrompts";
+import { useRoadmapSummary } from "@/components/projects/workspace/roadmap/useRoadmapSummary";
 import type { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { isIssueSubmitted } from "@/lib/workspace/issueWork";
 import {
@@ -93,6 +94,7 @@ export function useStepFlow({
     reload,
   } = useProjectWorkspace();
 
+  const summary = useRoadmapSummary();
   const [plan, setPlan] = useState<Plan | null>(null);
   const [gateId, setGateId] = useState<string | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
@@ -555,6 +557,17 @@ export function useStepFlow({
             if (achieved.next) onShowStep?.(achieved.next.id);
             setAchieved(null);
           }}
+          onSummarize={
+            summary.visible
+              ? () => {
+                  void summary.openSummary().then((ok) => {
+                    if (ok) setAchieved(null);
+                  });
+                }
+              : undefined
+          }
+          summaryBusy={summary.busy}
+          summaryError={summary.error}
         />
       ) : null}
 
