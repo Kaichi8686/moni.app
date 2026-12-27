@@ -11,20 +11,17 @@ import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import {
   DISCOVER_FOCUS,
-  DISCOVER_GRID,
   DiscoverEmpty,
   DiscoverListTitle,
-  DiscoverTileSkeleton,
   DiscoverSearchField,
 } from "@/components/explore/discoverUi";
-import { ExploreFriendCard } from "@/components/explore/ExploreFriendCard";
-import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
+import { PeopleRows, PeopleSkeleton, RecommendedPeople } from "@/components/explore/ExplorePeople";
 import { ProjectNoticeBell } from "@/components/projects/ProjectNoticeBell";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { ageFromBirthday } from "@/lib/profile/birthday";
 import { toggleFollowRelation } from "@/lib/profile/followActions";
-import { fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
+import { fetchMySimilarityTags } from "@/lib/discover/mySimilarityTags";
 import { profilesOverlapOrFilter } from "@/lib/discover/serverMatch";
 import {
   hasAnySimilarityTags,
@@ -154,6 +151,8 @@ function mapProfileToMatchMember(row: {
 /** おすすめ候補を何人から選ぶか（新着順にこの人数を読み、似ている順に並べ替える） */
 const RECOMMEND_POOL_SIZE = 200;
 const RECOMMEND_SHOW_COUNT = 12;
+/** そのうち、共通点がなくても出す新しい人の数 */
+const RECOMMEND_NEW_MIN = 4;
 
 /** 列が未作成の環境でも動くよう、多い順に試す */
 const RECOMMEND_SELECTS = [
@@ -203,7 +202,7 @@ function parseExploreParams(params: URLSearchParams): { segment: ExploreSegment;
 export function ExploreSearchApp() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { locale: language, t, tx } = useI18n();
+  const { t, tx } = useI18n();
 
   const [exploreSegment, setExploreSegment] = useState<ExploreSegment>(
     () => parseExploreParams(new URLSearchParams(searchParams.toString())).segment,
@@ -370,7 +369,12 @@ export function ExploreSearchApp() {
             reasonTags: result.reasonTags,
           }))
         : pool;
-      const mapped = ranked.slice(0, RECOMMEND_SHOW_COUNT);
+      // 興味が近い人だけで埋まらないよう、新しく入った人の分も残す
+      const others = ranked.filter((m) => !m.reasonKind);
+      const similar = ranked
+        .filter((m) => m.reasonKind)
+        .slice(0, RECOMMEND_SHOW_COUNT - Math.min(others.length, RECOMMEND_NEW_MIN));
+      const mapped = [...similar, ...others].slice(0, RECOMMEND_SHOW_COUNT);
 
       setMatches(mapped);
       setMatchSource("recommended");
@@ -710,16 +714,7 @@ export function ExploreSearchApp() {
 
               {exploreSegment === "friends" ? (
                 <div className="flex flex-col pt-6" role="tabpanel">
-                  {!matchLoading && matches.length > 0 ? (
-                    <DiscoverListTitle>
-                      {matchSource === "recommended"
-                        ? matches.some((m) => m.reasonKind)
-                          ? tx("興味が近い人", "People with similar interests")
-                          : tx("新しく入った人", "New people")
-                        : matchNotice}
-                    </DiscoverListTitle>
-                  ) : null}
-                  {matchLoading ? <DiscoverTileSkeleton /> : null}
+                  {matchLoading ? <PeopleSkeleton /> : null}
                   {!matchLoading && matches.length === 0 ? (
                     <DiscoverEmpty
                       title={
@@ -733,36 +728,16 @@ export function ExploreSearchApp() {
                       }
                     />
                   ) : null}
-                  <ul className={`pb-2 ${DISCOVER_GRID}`}>
-                    {!matchLoading
-                      ? matches.map((m) => (
-                          <ExploreFriendCard
-                            key={m.id ?? `${m.name}-${m.goal}`}
-                            member={{
-                              id: m.id,
-                              name: m.name,
-                              goal: m.goal,
-                              strength: m.strength,
-                              avatarUrl: m.avatarUrl,
-                              reason:
-                                matchSource === "recommended"
-                                  ? similarityReasonLabel(m.reasonKind, m.reasonTags, language === "en" ? "en" : "ja", "people")
-                                  : null,
-                            }}
-                            avatar={
-                              <MemberAvatarBubble
-                                userId={m.id}
-                                name={m.name}
-                                avatarUrl={m.avatarUrl}
-                                size="lg"
-                                className="!bg-[#FFE0A8] !bg-none !text-[#8A4A00] !shadow-none"
-                              />
-                            }
-                            onOpenProfile={() => setActiveProfileMember(m)}
-                          />
-                        ))
-                      : null}
-                  </ul>
+                  {!matchLoading && matches.length > 0 ? (
+                    matchSource === "recommended" ? (
+                      <RecommendedPeople people={matches} onOpen={setActiveProfileMember} />
+                    ) : (
+                      <>
+                        <DiscoverListTitle>{matchNotice}</DiscoverListTitle>
+                        <PeopleRows people={matches} onOpen={setActiveProfileMember} />
+                      </>
+                    )
+                  ) : null}
                 </div>
               ) : (
                 <div className="flex-1 pt-6" role="tabpanel">
