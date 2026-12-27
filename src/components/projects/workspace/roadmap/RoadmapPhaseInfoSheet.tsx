@@ -249,7 +249,7 @@ export function RoadmapPhaseInfoSheet({
                   </div>
                 ) : (
                   <p className="rounded-2xl border border-dashed border-orange-200 bg-orange-50/40 px-3 py-3 text-sm text-zinc-500">
-                    {tx("このマスに紐づくミッションはまだありません", "No tasks linked to this step yet")}
+                    {tx("このステップのミッションはまだありません", "No tasks linked to this step yet")}
                   </p>
                 )}
               </div>

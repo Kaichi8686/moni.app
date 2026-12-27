@@ -301,6 +301,38 @@ export function placeCaretAtEnd(el: HTMLElement) {
   selection.addRange(range);
 }
 
+/** タップした位置にキャレットを置く。枠の外なら末尾 */
+export function placeCaretFromClientPoint(el: HTMLElement, clientX: number, clientY: number) {
+  const doc = el.ownerDocument;
+  const selection = doc.defaultView?.getSelection();
+  if (!selection) {
+    placeCaretAtEnd(el);
+    return;
+  }
+  type CaretDoc = Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  const caretDoc = doc as CaretDoc;
+  let range: Range | null = null;
+  if (typeof caretDoc.caretRangeFromPoint === "function") {
+    range = caretDoc.caretRangeFromPoint(clientX, clientY);
+  } else if (typeof caretDoc.caretPositionFromPoint === "function") {
+    const pos = caretDoc.caretPositionFromPoint(clientX, clientY);
+    if (pos) {
+      range = doc.createRange();
+      range.setStart(pos.offsetNode, pos.offset);
+      range.collapse(true);
+    }
+  }
+  if (!range || !el.contains(range.startContainer)) {
+    placeCaretAtEnd(el);
+    return;
+  }
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 export function queryInlineFormatState() {
   try {
     return {
@@ -447,8 +479,56 @@ export function applyInlineFormat(command: InlineFormatCommand, value?: string) 
   }
 }
 
-/** 作業スペース上のシートプレビューで、カード編集時と同じ相対サイズに近づける基準幅 */
+/** カード上の文字サイズの基準幅。この幅のとき fontSize がそのまま px になる */
 export const SHEET_TEXT_REF_WIDTH = 360;
+/** カード本文の行間。日本語でもカーソルと文字が窮屈にならない値 */
+export const SHEET_OVERLAY_TEXT_LINE_HEIGHT = 1.45;
+export const SHEET_OVERLAY_DEFAULT_FONT_SIZE = 18;
+
+/** カード幅に対する文字の拡大率。基準幅 360px で 1 */
+export function sheetOverlayTextScale(cardWidthPx: number): number {
+  if (!(cardWidthPx > 0)) return 1;
+  return cardWidthPx / SHEET_TEXT_REF_WIDTH;
+}
+
+/** 保存してある文字サイズを、いま見えているカード幅の px に直す */
+export function sheetOverlayFontPx(logicalPx: number, cardWidthPx: number): number {
+  const size = Number.isFinite(logicalPx) ? logicalPx : SHEET_OVERLAY_DEFAULT_FONT_SIZE;
+  return Math.max(8, size * sheetOverlayTextScale(cardWidthPx));
+}
+
+/**
+ * 装飾 HTML 内の font-size を倍率変換する。
+ * 編集中の見た目は拡大後、保存時は逆倍率で論理サイズに戻す。
+ */
+export function mapRichHtmlFontSizes(html: string, factor: number): string {
+  if (!html || !Number.isFinite(factor) || Math.abs(factor - 1) < 0.001) return html;
+  return html.replace(/font-size:\s*([\d.]+)px/gi, (full, raw: string) => {
+    const px = Number(raw);
+    if (!Number.isFinite(px)) return full;
+    const next = Math.max(1, px * factor);
+    const rounded = Math.round(next * 10) / 10;
+    return `font-size: ${rounded}px`;
+  });
+}
+
+/** タップ位置を中心に、数行書ける初期テキスト枠を置く */
+export function defaultSheetOverlayTextFrame(
+  cardWidthPx: number,
+  cardHeightPx: number,
+  at: { x: number; y: number },
+): { x: number; y: number; w: number; h: number } {
+  const width = cardWidthPx > 0 ? cardWidthPx : SHEET_TEXT_REF_WIDTH;
+  const height = cardHeightPx > 0 ? cardHeightPx : width * 0.68;
+  const fontPx = sheetOverlayFontPx(SHEET_OVERLAY_DEFAULT_FONT_SIZE, width);
+  const widthPx = Math.min(width * 0.78, Math.max(width * 0.52, fontPx * 12));
+  const heightPx = fontPx * SHEET_OVERLAY_TEXT_LINE_HEIGHT * 3 + fontPx * 0.55;
+  const w = Math.min(78, Math.max(40, (widthPx / width) * 100));
+  const h = Math.min(48, Math.max(16, (heightPx / height) * 100));
+  const x = Math.max(0, Math.min(100 - w, at.x - w / 2));
+  const y = Math.max(0, Math.min(100 - h, at.y - h / 2));
+  return { x, y, w, h };
+}
 
 export type BoardShape = {
   id: string;

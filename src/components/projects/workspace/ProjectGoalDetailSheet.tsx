@@ -71,12 +71,12 @@ export function ProjectGoalDetailSheet({
     if (!onSave || !editable) return;
     const nextGoal = goalDraft.trim();
     const nextMotivation = motivationDraft.trim();
-    if (!nextGoal || !nextMotivation) {
+    // Why はあとで書けるので空でもよい。書いてあったものを空にはしない
+    if (!nextGoal || (problemMotivation.trim() && !nextMotivation)) {
       setError(
-        tx(
-          "社会に与えたい影響とゴールの両方を入力してください。",
-          "Please fill in both the impact you want to have and the goal.",
-        ),
+        nextGoal
+          ? tx("社会に与えたい影響を入力してください。", "Please fill in the impact you want to have.")
+          : tx("ゴールを入力してください。", "Please write your goal."),
       );
       return;
     }

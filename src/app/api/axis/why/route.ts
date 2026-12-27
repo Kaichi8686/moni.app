@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { REBUILD_MS, WHY_LOCK_COOKIE, whyHash } from "@/lib/axis-onboarding/whyLock";
+import { REBUILD_MS, WHY_LOCK_COOKIE, whyHash, whyTextHash } from "@/lib/axis-onboarding/whyLock";
 
 export const runtime = "nodejs";
 
@@ -9,6 +9,7 @@ type LockRecord = {
   confirmedAt: string;
   contribution: string;
   impact: string;
+  text: string;
 };
 
 type Body = {
@@ -16,6 +17,7 @@ type Body = {
   ownerKey?: string;
   contribution?: string;
   impact?: string;
+  text?: string;
   confirmedAt?: string;
 };
 
@@ -38,7 +40,8 @@ function readCookie(req: Request): LockRecord | null {
     .find((s) => s.startsWith(`${WHY_LOCK_COOKIE}=`));
   if (!part) return null;
   try {
-    return JSON.parse(decodeURIComponent(part.slice(WHY_LOCK_COOKIE.length + 1))) as LockRecord;
+    const parsed = JSON.parse(decodeURIComponent(part.slice(WHY_LOCK_COOKIE.length + 1))) as LockRecord;
+    return { ...parsed, text: parsed.text ?? "" };
   } catch {
     return null;
   }
@@ -55,6 +58,16 @@ function currentLock(req: Request, ownerKey: string): LockRecord | null {
   return null;
 }
 
+function incomingHash(body: Body): string | null {
+  const text = (body.text ?? "").trim();
+  if (text) return whyTextHash(text);
+  const contribution = (body.contribution ?? "").trim();
+  const impact = (body.impact ?? "").trim();
+  if (contribution && impact) return whyHash(contribution, impact);
+  if (contribution && !impact) return whyTextHash(contribution);
+  return null;
+}
+
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const ownerKey = (url.searchParams.get("ownerKey") ?? "guest").trim() || "guest";
@@ -65,6 +78,7 @@ export async function GET(req: Request) {
     confirmedAt: lock?.confirmedAt ?? null,
     contribution: lock?.contribution ?? null,
     impact: lock?.impact ?? null,
+    text: lock?.text || lock?.contribution || null,
   });
 }
 
@@ -78,37 +92,41 @@ export async function POST(req: Request) {
 
   const ownerKey = (body.ownerKey ?? "guest").trim() || "guest";
   const action = body.action ?? "check";
-  const contribution = (body.contribution ?? "").trim();
+  const text = (body.text ?? "").trim();
+  const contribution = (body.contribution ?? "").trim() || text;
   const impact = (body.impact ?? "").trim();
   const lock = currentLock(req, ownerKey);
+  const hash = incomingHash(body);
 
   if (action === "check" || action === "draft" || action === "note") {
-    if (lock && contribution && impact) {
-      const hash = whyHash(contribution, impact);
-      if (hash !== lock.hash) {
-        return NextResponse.json({ error: "confirmed_why_locked", locked: true }, { status: 409 });
-      }
+    if (lock && hash && hash !== lock.hash) {
+      return NextResponse.json({ error: "confirmed_why_locked", locked: true }, { status: 409 });
     }
     return NextResponse.json({ ok: true, locked: Boolean(lock) });
   }
 
   if (action === "confirm") {
-    if (!contribution || !impact) {
+    const sentence = text || (contribution && !impact ? contribution : "");
+    if (!sentence && (!contribution || !impact)) {
       return NextResponse.json({ error: "empty" }, { status: 400 });
     }
-    const hash = whyHash(contribution, impact);
-    if (lock && lock.hash !== hash) {
+    if (sentence && Array.from(sentence).length < 8) {
+      return NextResponse.json({ error: "too_short" }, { status: 400 });
+    }
+    const nextHash = sentence ? whyTextHash(sentence) : whyHash(contribution, impact);
+    if (lock && lock.hash !== nextHash) {
       return NextResponse.json({ error: "confirmed_why_locked", locked: true }, { status: 409 });
     }
     const record: LockRecord = {
       ownerKey,
-      hash,
-      confirmedAt: body.confirmedAt || new Date().toISOString(),
-      contribution,
-      impact,
+      hash: nextHash,
+      confirmedAt: lock?.confirmedAt || body.confirmedAt || new Date().toISOString(),
+      contribution: sentence || contribution,
+      impact: sentence ? "" : impact,
+      text: sentence,
     };
     locks.set(ownerKey, record);
-    const res = NextResponse.json({ ok: true, locked: true, hash });
+    const res = NextResponse.json({ ok: true, locked: true, hash: nextHash });
     res.headers.append("Set-Cookie", cookieHeader(record));
     return res;
   }

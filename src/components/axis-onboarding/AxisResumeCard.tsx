@@ -72,8 +72,8 @@ export function AxisResumeCard({
         href="/idea?spark=axis"
         className={`block rounded-xl border border-[#EE7430]/30 bg-[#FFF7F2] px-3.5 py-3 text-sm transition active:scale-[0.99] ${className}`}
       >
-        <p className="font-semibold text-[#1E2430]">軸づくりの続きから</p>
-        <p className="mt-0.5 text-[13px] text-[#6B7280]">保存したマスから再開できます</p>
+        <p className="font-semibold text-[#1E2430]">根っこづくりの続きから</p>
+        <p className="mt-0.5 text-[13px] text-[#6B7280]">置いた言葉から再開できます</p>
       </Link>
     );
   }
@@ -86,7 +86,7 @@ export function AxisResumeCard({
       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--startup-accent)]">
         Axis
       </p>
-      <p className="mt-1 text-sm font-semibold text-zinc-900">軸づくりの続きから</p>
+      <p className="mt-1 text-sm font-semibold text-zinc-900">根っこづくりの続きから</p>
       <p className="mt-1.5 text-sm font-semibold text-[var(--startup-accent)]">続きを開く →</p>
     </Link>
   );
@@ -102,7 +102,7 @@ function StartCard({ className = "" }: { className?: string }) {
         Axis
       </p>
       <p className="mt-1 text-sm font-semibold text-zinc-900">
-        Why → 情報収集 → What → How で軸をつくる
+        根っこの一文をつくる
       </p>
       <p className="mt-1.5 text-sm font-semibold text-[var(--startup-accent)]">軸づくりを開く →</p>
     </Link>

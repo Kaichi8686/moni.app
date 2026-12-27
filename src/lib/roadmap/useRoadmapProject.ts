@@ -164,7 +164,7 @@ export function useRoadmapProject(projectId: string) {
         // icon 列未適用でも黙って捨てると「編集したのに戻る」ように見えるので明示エラーにする
         if (patch.icon !== undefined && /icon|column|schema cache|42703/i.test(err.message)) {
           throw new Error(
-            "マスの絵を保存できません。Supabase で apply_roadmap_phase_icon.sql を実行してください。",
+            "ステップの絵を保存できません。Supabase で apply_roadmap_phase_icon.sql を実行してください。",
           );
         }
         throw new Error(err.message);
@@ -265,14 +265,14 @@ export function useRoadmapProject(projectId: string) {
           const fallback = await supabase.from("project_phases").insert(base).select("id").single();
           if (fallback.error && input.sideOf && /side_of|lane|column|schema cache|42703/i.test(fallback.error.message)) {
             throw new Error(
-              "横置きマスを保存できません。Supabase で apply_roadmap_phase_side.sql を実行してください。",
+              "横のステップを保存できません。Supabase で apply_roadmap_phase_side.sql を実行してください。",
             );
           }
           if (fallback.error) throw new Error(fallback.error.message);
           insertedId = typeof fallback.data?.id === "string" ? fallback.data.id : null;
         } else if (err && input.sideOf && /side_of|lane|column|schema cache|42703/i.test(err.message)) {
           throw new Error(
-            "横置きマスを保存できません。Supabase で apply_roadmap_phase_side.sql を実行してください。",
+            "横のステップを保存できません。Supabase で apply_roadmap_phase_side.sql を実行してください。",
           );
         } else if (err) {
           throw new Error(err.message);

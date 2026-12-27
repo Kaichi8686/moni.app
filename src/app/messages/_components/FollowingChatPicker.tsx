@@ -16,15 +16,12 @@ import { supabase } from "@/lib/supabase";
 
 type Props = {
   currentUserId: string;
-  /** Peers already shown in the inbox list — omit so they only appear once */
-  excludePeerIds?: ReadonlySet<string>;
   onClose: () => void;
   onOpened: () => void;
 };
 
 export function FollowingChatPicker({
   currentUserId,
-  excludePeerIds,
   onClose,
   onOpened,
 }: Props) {
@@ -51,19 +48,14 @@ export function FollowingChatPicker({
     };
   }, [currentUserId]);
 
-  const availablePeers = useMemo(() => {
-    if (!excludePeerIds || excludePeerIds.size === 0) return peers;
-    return peers.filter((u) => !excludePeerIds.has(u.id));
-  }, [peers, excludePeerIds]);
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return availablePeers;
-    return availablePeers.filter(
+    if (!q) return peers;
+    return peers.filter(
       (u) =>
         u.displayName.toLowerCase().includes(q) || u.username.toLowerCase().includes(q),
     );
-  }, [availablePeers, query]);
+  }, [peers, query]);
 
   async function openChat(peerId: string) {
     if (!supabase || openingId) return;
@@ -104,7 +96,7 @@ export function FollowingChatPicker({
       >
         <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
           <h2 id="following-chat-title" className="text-base font-semibold text-zinc-900">
-            {tx("フォロー中の人とチャット", "Chat with people you follow")}
+            {tx("新しいメッセージ", "New message")}
           </h2>
           <button
             type="button"
@@ -138,12 +130,7 @@ export function FollowingChatPicker({
                     "まだ誰もフォローしていません。探すタブから友達をフォローしてみましょう。",
                     "You’re not following anyone yet. Find friends in Discover.",
                   )
-                : availablePeers.length === 0
-                  ? tx(
-                      "フォロー中の人はすでにメッセージ一覧にいます。",
-                      "Everyone you follow is already in your message list.",
-                    )
-                  : tx("一致する人がいません", "No matches")}
+                : tx("一致する人がいません", "No matches")}
             </p>
           ) : (
             <ul className="divide-y divide-zinc-50">

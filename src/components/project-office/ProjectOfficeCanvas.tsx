@@ -3,11 +3,12 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
-import { DollhouseCamera } from "@/components/project-office/DollhouseCamera";
+import { useReducedMotion } from "framer-motion";
 import { RoomInteriorCamera } from "@/components/project-office/RoomInteriorCamera";
+import { OfficeCameraFeed, useShotCycle } from "@/components/project-office/OfficeCameraFeed";
+import { SHOT_FADE_MS } from "@/lib/project-office/officeShots";
 import { stageForPoints } from "@/lib/project-office/expansion";
 import {
-  DOLLHOUSE_PLINTH,
   OfficeInteriorScene,
   officeCameraForStage,
 } from "@/components/project-office/OfficeInteriorScene";
@@ -32,14 +33,14 @@ type Props = {
   interactive?: boolean;
   /**
    * interior: 部屋の中から見る（外は映さない）。
-   * dollhouse: 外から斜め上に見下ろす断面模型。部屋全体が必ず収まる。
+   * security: 室内の隅のカメラと、建物の外観を順番に映す。人は自分で動いて作業し、建物を出入りする。
    */
-  view?: "interior" | "dollhouse";
-  /** dollhouse 表示で、下に重ねる文字のぶん空ける余白（px） */
-  bottomInset?: number;
+  view?: "interior" | "security";
   className?: string;
   onFloorClick?: (tileX: number, tileY: number) => void;
 };
+
+const NO_PEERS: OfficePresenceMeta[] = [];
 
 /** 画面外にあるあいだは描画を止める */
 function useOnScreen<T extends Element>() {
@@ -61,7 +62,6 @@ export function ProjectOfficeCanvas({
   peers,
   interactive = false,
   view = "interior",
-  bottomInset = 0,
   className,
   onFloorClick,
 }: Props) {
@@ -70,35 +70,38 @@ export function ProjectOfficeCanvas({
     [office.totalEarned, interactive],
   );
   const stage = useMemo(() => stageForPoints(office.totalEarned), [office.totalEarned]);
-  const dollhouse = view === "dollhouse";
+  const security = view === "security";
   const [wrapRef, onScreen] = useOnScreen<HTMLDivElement>();
+  const still = useReducedMotion() ?? false;
+  const shots = useShotCycle(security && onScreen && !still);
   // 名札（Html）の置き場所。キャンバスと同じ大きさで上に重ねる
   const labelLayerRef = useRef<HTMLDivElement>(null);
 
   return (
     <div ref={wrapRef} className={className ?? "h-full w-full"}>
-      <div className="relative h-full w-full">
+      {/* isolate: 名札（Html）の大きな z-index を中に閉じ込め、メニューなどの手前に出ないようにする */}
+      <div className="relative isolate h-full w-full">
       <Canvas
         key={view}
         shadows
-        orthographic={dollhouse}
         frameloop={onScreen ? "always" : "never"}
-        dpr={dollhouse ? [1, 1.25] : [1, 1.5]}
-        camera={
-          dollhouse
-            ? { position: [10, 10, 10], zoom: 30, near: 0.1, far: 200 }
-            : { position: cam.position, fov: cam.fov, near: 0.1, far: 60 }
-        }
+        dpr={[1, 1.5]}
+        camera={{ position: cam.position, fov: cam.fov, near: 0.1, far: 60 }}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         style={{ background: "transparent" }}
       >
-        {dollhouse ? (
-          <DollhouseCamera
-            width={stage.width}
-            depth={stage.height}
-            plinth={DOLLHOUSE_PLINTH}
-            padding={{ top: 18, right: 18, bottom: 14 + bottomInset, left: 18 }}
-          />
+        {security ? (
+          <Suspense fallback={null}>
+            <OfficeCameraFeed
+              shotIndex={shots.index}
+              still={still}
+              office={office}
+              stage={stage}
+              self={self}
+              peers={peers ?? NO_PEERS}
+              labelLayer={labelLayerRef}
+            />
+          </Suspense>
         ) : (
           <>
             {/* 部屋の外は映さない。万一の隙間も外の空色ではなく暗い室内色にする */}
@@ -109,58 +112,40 @@ export function ProjectOfficeCanvas({
               fov={interactive ? 46 : 32}
               pitchDeg={interactive ? 40 : 30}
             />
-          </>
-        )}
-        <Suspense fallback={null}>
-          <OfficeInteriorScene
-            office={office}
-            self={self}
-            peers={peers}
-            interactive={interactive}
-            onFloorClick={onFloorClick}
-            cutaway={dollhouse}
-            labelLayer={labelLayerRef}
-          />
-          {dollhouse ? (
-            <>
-              {/* 室内の家具・人の影（床の範囲だけ） */}
+            <Suspense fallback={null}>
+              <OfficeInteriorScene
+                office={office}
+                self={self}
+                peers={peers}
+                interactive={interactive}
+                onFloorClick={onFloorClick}
+                labelLayer={labelLayerRef}
+              />
               <ContactShadows
                 position={[0, 0.01, 0]}
                 opacity={0.25}
-                scale={[stage.width, stage.height]}
+                scale={24}
                 blur={2.2}
                 far={8}
                 resolution={256}
                 color="#6b5344"
               />
-              {/* 台座が地面に落とす影 */}
-              <ContactShadows
-                position={[0, -DOLLHOUSE_PLINTH - 0.01, 0]}
-                opacity={0.35}
-                scale={Math.max(stage.width, stage.height) * 1.6}
-                blur={3}
-                far={1.5}
-                resolution={256}
-                color="#3b4a3f"
-              />
-            </>
-          ) : (
-            <ContactShadows
-              position={[0, 0.01, 0]}
-              opacity={0.25}
-              scale={24}
-              blur={2.2}
-              far={8}
-              resolution={256}
-              color="#6b5344"
-            />
-          )}
-        </Suspense>
+            </Suspense>
+          </>
+        )}
       </Canvas>
       <div
         ref={labelLayerRef}
-        className="pointer-events-none absolute inset-0 overflow-hidden"
+        className="pointer-events-none absolute inset-0 isolate overflow-hidden"
       />
+      {/* カットの切り替わりの暗転 */}
+      {security ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 bg-[#1d211f] transition-opacity ease-in-out"
+          style={{ opacity: shots.covered ? 1 : 0, transitionDuration: `${SHOT_FADE_MS}ms` }}
+        />
+      ) : null}
       </div>
     </div>
   );

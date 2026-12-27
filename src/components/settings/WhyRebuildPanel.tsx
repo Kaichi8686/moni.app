@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import {
   archiveAndResetWhy,
-  formatAxisLine,
   loadBestAxisState,
   saveAxisState,
+  statementLine,
 } from "@/lib/axis-onboarding/storage";
 import { canRebuildWhy, postWhyLock, rebuildUnlockAt } from "@/lib/axis-onboarding/whyLock";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
@@ -28,7 +28,7 @@ export function WhyRebuildPanel() {
         return;
       }
       setReady(true);
-      setLine(formatAxisLine(state.why.contribution, state.why.impact));
+      setLine(statementLine(state.why));
       const ok = canRebuildWhy(state);
       setAllowed(ok);
       const at = rebuildUnlockAt(state);
@@ -45,9 +45,9 @@ export function WhyRebuildPanel() {
     return (
       <div className="border-t border-[#E5E7EB] bg-white px-4 py-4 sm:px-6">
         <p className="text-[14px] text-[#1A1A1A]">
-          作り直すと、今のWhyは履歴に残り、プロジェクトの起点も新しいWhyに紐づけ直されます。
+          作り直すと、今の一文は履歴に残ります。
         </p>
-        <p className="mt-2 text-[12px] text-[#6B7280]">いまの軸: {line}</p>
+        <p className="mt-2 text-[12px] text-[#6B7280]">いまの一文: {line}</p>
         <div className="mt-3 flex gap-2">
           <button
             type="button"
@@ -71,7 +71,7 @@ export function WhyRebuildPanel() {
               saveAxisState(next, ownerId);
               setConfirming(false);
               setReady(false);
-              setMessage("以前のWhyを履歴に残し、マス①からやり直せます。");
+              setMessage("以前の一文を履歴に残し、根っこからやり直せます。");
             }}
           >
             作り直す
@@ -83,7 +83,7 @@ export function WhyRebuildPanel() {
 
   return (
     <div className="border-t border-[#E5E7EB] px-4 py-4 sm:px-6">
-      <p className="text-[12px] text-[#9CA3AF]">軸づくり</p>
+      <p className="text-[12px] text-[#9CA3AF]">根っこ</p>
       {stateArchiveNote()}
       <button
         type="button"
@@ -91,7 +91,7 @@ export function WhyRebuildPanel() {
         onClick={() => setConfirming(true)}
         className="mt-2 min-h-12 w-full text-left text-[14px] text-[#1A1A1A] disabled:text-[#9CA3AF]"
       >
-        Whyを作り直す
+        作り直す
       </button>
       {!allowed ? (
         <p className="text-[12px] text-[#6B7280]">
@@ -107,7 +107,7 @@ export function WhyRebuildPanel() {
     if (!state.whyArchive.length) return null;
     return (
       <p className="mt-1 text-[12px] text-[#6B7280]">
-        以前のWhy: {state.whyArchive[state.whyArchive.length - 1]?.text}
+        以前の一文: {state.whyArchive[state.whyArchive.length - 1]?.text}
       </p>
     );
   }

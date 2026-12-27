@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { missionSizeFromLabels } from "@/lib/workspace/missionSize";
 import type { Issue } from "@/lib/workspace/types";
 import type { Phase } from "@/lib/workspace/types";
 import { hasMeaningfulTargetDate, planIssueDueDates, type PhaseWindow } from "@/lib/workspace/issueDueSchedule";
@@ -28,7 +29,8 @@ export async function applyIssueDueDatesForProject(input: {
     projectStart: input.projectStart,
     projectTarget: input.projectTarget,
     phases: buildPhaseWindows(input.phases),
-    issues: input.issues.map((i) => ({ id: i.id, phaseId: i.phaseId, status: i.status })),
+    // 大きさで決めたミッションの期限は、始めた日から数えるので動かさない
+    issues: input.issues.filter((i) => missionSizeFromLabels(i.labels) === null).map((i) => ({ id: i.id, phaseId: i.phaseId, status: i.status })),
     blockedDateKeys: input.blockedDateKeys,
   });
 

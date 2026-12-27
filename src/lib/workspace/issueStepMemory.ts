@@ -160,17 +160,3 @@ export function readRecentIssueStep(
   if (!screen || screen.phaseId === null) return undefined;
   return screen.phaseId;
 }
-
-/** Overview と同じく本線を優先して「いまのステップ」を決める */
-export function resolveCurrentPhaseId(
-  phases: { id: string; status: string; order: number; sideOf?: string | null }[],
-): string | null {
-  const sorted = [...phases].sort((a, b) => a.order - b.order);
-  const main = sorted.filter((phase) => !phase.sideOf);
-  const pool = main.length > 0 ? main : sorted;
-  const inProgress = pool.find((item) => item.status === "in_progress");
-  if (inProgress) return inProgress.id;
-  const firstOpen = pool.find((item) => item.status !== "completed");
-  if (firstOpen) return firstOpen.id;
-  return pool[0]?.id ?? sorted[0]?.id ?? null;
-}

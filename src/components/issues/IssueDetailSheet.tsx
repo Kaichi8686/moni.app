@@ -215,11 +215,11 @@ export function IssueDetailSheet({
                 </dl>
               </section>
 
-              {issue.labels.filter((label) => !label.startsWith("genre:") && !label.startsWith("begin:")).length > 0 ? (
+              {issue.labels.filter((label) => !label.startsWith("genre:") && !label.startsWith("begin:") && !label.startsWith("size:")).length > 0 ? (
                 <section>
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">{tx("ラベル", "Labels")}</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {issue.labels.filter((label) => !label.startsWith("genre:") && !label.startsWith("begin:")).map((label) => (
+                    {issue.labels.filter((label) => !label.startsWith("genre:") && !label.startsWith("begin:") && !label.startsWith("size:")).map((label) => (
                       <span key={label} className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600">
                         {label}
                       </span>

@@ -9,7 +9,7 @@ type Props = {
    * compact: 中間地点どうし・最終地点の手前（線だけ）
    */
   variant?: "main" | "compact";
-  /** 指定があるときだけ「次の一歩を決める」を出す */
+  /** 指定があるときだけ「次のステップを決める」を出す */
   onAddNext?: () => void;
   addDisabled?: boolean;
   /** 中間地点がまだないときだけ「中間地点を決める」を出す */
@@ -65,7 +65,7 @@ export function RoadmapTrailSegment({
             className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border-[1.5px] border-orange-500 px-4 text-[14px] font-semibold text-orange-600 transition hover:bg-orange-50 active:scale-[0.98] active:brightness-[0.85] disabled:opacity-50"
           >
             <Plus className="h-4 w-4" strokeWidth={2.5} aria-hidden />
-            {tx("次の一歩を決める", "Decide the next step")}
+            {tx("次のステップを決める", "Decide the next step")}
           </button>
         ) : null}
         {onDecideWaypoint ? (

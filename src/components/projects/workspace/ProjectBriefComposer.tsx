@@ -7,11 +7,10 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Props = {
   projectName: string;
-  problemMotivation: string;
   projectGoal: string;
   saving: boolean;
   error: string;
-  onChange: (next: { problemMotivation: string; projectGoal: string }) => void;
+  onChange: (projectGoal: string) => void;
   onBack: () => void;
   onConfirmDiscard: () => void;
   onCancelDiscard: () => void;
@@ -33,7 +32,6 @@ function useIsClient() {
  */
 export function ProjectBriefComposer({
   projectName,
-  problemMotivation,
   projectGoal,
   saving,
   error,
@@ -49,7 +47,7 @@ export function ProjectBriefComposer({
   const [exiting, setExiting] = useState(false);
 
   const name = projectName.trim() || tx("プロジェクト", "Project");
-  const title = tx(`「${name}」の影響とゴール`, `Impact and goal of “${name}”`);
+  const title = tx(`「${name}」のゴール`, `Goal of “${name}”`);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -108,36 +106,14 @@ export function ProjectBriefComposer({
         <div className="mx-auto flex w-full min-w-0 max-w-lg flex-col gap-5">
           <p className="text-[13px] leading-relaxed text-zinc-600">
             {tx(
-              "社会にどのような影響を与えたいかと、目指すゴールを書いておきましょう。ロードマップの土台になります。",
-              "Write the impact you want to have on society and the goal you’re aiming for. It becomes the base for your roadmap.",
+              "いま決めるのは、これだけ。ざっくりで大丈夫。あとで直せます。",
+              "This is all you need for now. Rough is fine, and you can change it later.",
             )}
           </p>
 
           <label className="block">
-            <span className="text-[12px] font-semibold text-zinc-700">
-              {tx(
-                "社会にどのような影響を与えたいですか？",
-                "What impact do you want to have on society?",
-              )}
-            </span>
-            <textarea
-              className="mt-1.5 min-h-[7rem] w-full resize-y rounded-2xl border border-orange-200/80 bg-white px-3.5 py-3 text-base text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-orange-300 focus:ring-2 focus:ring-orange-100"
-              rows={4}
-              placeholder={tx(
-                "例: 学校の行事を、だれも見逃さずに参加できる学校にしたい",
-                "e.g. Make school events something nobody misses",
-              )}
-              value={problemMotivation}
-              onChange={(e) =>
-                onChange({ problemMotivation: e.target.value, projectGoal })
-              }
-              disabled={saving || exiting}
-            />
-          </label>
-
-          <label className="block">
-            <span className="text-[12px] font-semibold text-zinc-700">
-              {tx("このプロジェクトのゴール", "Project goal")}
+            <span className="text-[18px] font-bold leading-snug text-zinc-900">
+              {tx("いつまでに、何ができていたらうれしい？", "By when, and what would you love to have done?")}
             </span>
             <textarea
               className="mt-1.5 min-h-[5.5rem] w-full resize-y rounded-2xl border border-orange-200/80 bg-white px-3.5 py-3 text-base font-semibold text-zinc-900 outline-none transition placeholder:text-zinc-400 placeholder:font-normal focus:border-orange-300 focus:ring-2 focus:ring-orange-100"
@@ -148,7 +124,7 @@ export function ProjectBriefComposer({
               )}
               value={projectGoal}
               onChange={(e) =>
-                onChange({ problemMotivation, projectGoal: e.target.value })
+                onChange(e.target.value)
               }
               disabled={saving || exiting}
             />
@@ -188,8 +164,8 @@ export function ProjectBriefComposer({
             </h3>
             <p className="mt-2 text-sm text-[#5f6368]">
               {tx(
-                "戻ると、社会に与えたい影響とゴールの下書きは捨てられます。この操作は取り消せません。",
-                "Going back discards your impact and goal draft. This can’t be undone.",
+                "戻ると、ゴールの下書きは捨てられます。この操作は取り消せません。",
+                "Going back discards your goal draft. This can’t be undone.",
               )}
             </p>
             <div className="mx-auto mt-6 flex w-full max-w-[220px] flex-col items-stretch gap-3">

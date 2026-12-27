@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { motion } from "framer-motion";
 import { ProjectBriefComposer } from "@/components/projects/workspace/ProjectBriefComposer";
 import { ProjectGoalBanner } from "@/components/projects/workspace/ProjectGoalBanner";
+import { SceneVeil } from "@/components/projects/workspace/SceneVeil";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
@@ -20,9 +20,9 @@ import {
   type ProjectBrief,
 } from "@/lib/projects/projectBrief";
 
+/** 最初に決めるのはゴールだけ。Why は最初のステップのあとで聞く */
 function hasCoreBrief(brief: ProjectBrief): boolean {
-  const t = trimProjectBrief(brief);
-  return Boolean(t.problemMotivation && t.projectGoal);
+  return Boolean(trimProjectBrief(brief).projectGoal);
 }
 
 function reduceMotion(): boolean {
@@ -40,27 +40,7 @@ function useIsClient() {
   return useSyncExternalStore(subscribeNoop, () => true, () => false);
 }
 
-/**
- * アイデアタブ「育てる」と同じうっすらベール切替（色は薄いオレンジ）。
- * in: 0 → 0.88 / out: 0.88 → 0（画面差し替えはベールの裏で行う）
- */
-function SceneVeil({ phase }: { phase: "in" | "out" }) {
-  return (
-    <motion.div
-      key={phase === "in" ? "brief-veil-in" : "brief-veil-out"}
-      className="pointer-events-none fixed inset-0 z-[310] bg-[#FFF4E8]"
-      initial={{ opacity: phase === "in" ? 0 : 0.88 }}
-      animate={{ opacity: phase === "in" ? 0.88 : 0 }}
-      transition={{
-        duration: phase === "in" ? 0.34 : 0.4,
-        ease: phase === "in" ? "easeInOut" : "easeOut",
-      }}
-      aria-hidden
-    />
-  );
-}
-
-export function ProjectBriefSection() {
+export function ProjectBriefSection({ onSaved }: { /** ゴールを保存し、画面に反映したあと */ onSaved?: () => void }) {
   const { tx } = useI18n();
   const portalReady = useIsClient();
   const { project, coachingContext, canEdit, reload, registerBackHandler } = useProjectWorkspace();
@@ -251,11 +231,11 @@ export function ProjectBriefSection() {
     if (!canEdit || !project) return;
     const trimmedMotivation = draft.problemMotivation.trim();
     const trimmedGoal = draft.projectGoal.trim();
-    if (!trimmedMotivation || !trimmedGoal) {
+    if (!trimmedGoal) {
       setError(
         tx(
-          "社会に与えたい影響とゴールの両方を入力してください。",
-          "Please fill in both the impact you want to have and the goal.",
+          "ゴールを入力してください。",
+          "Please write your goal.",
         ),
       );
       return;
@@ -276,12 +256,13 @@ export function ProjectBriefSection() {
       setComposerOpen(false);
       setConfirmDiscard(false);
       await reload();
+      onSaved?.();
     } catch (e) {
       if (e instanceof Error && e.message === "BRIEF_INCOMPLETE") {
         setError(
           tx(
-            "社会に与えたい影響とゴールの両方を入力してください。",
-            "Please fill in both the impact you want to have and the goal.",
+            "ゴールを入力してください。",
+            "Please write your goal.",
           ),
         );
       } else {
@@ -305,8 +286,8 @@ export function ProjectBriefSection() {
             goal=""
             eyebrow={tx(`「${project.name}」を始めよう`, `Let’s start “${project.name}”`)}
             emptyHint={tx(
-              "社会に与えたい影響と、ゴールを決める",
-              "Set the impact you want to have, and your goal",
+              "まずはゴールを1つだけ決める",
+              "Start with just one goal",
             )}
             onClick={openComposerWithVeil}
           />
@@ -316,18 +297,11 @@ export function ProjectBriefSection() {
       {composerOpen && canEdit ? (
         <ProjectBriefComposer
           projectName={project.name}
-          problemMotivation={draft.problemMotivation}
           projectGoal={draft.projectGoal}
           saving={saving}
           error={error}
           confirmDiscard={confirmDiscard}
-          onChange={(next) =>
-            setDraft((prev) => ({
-              ...prev,
-              problemMotivation: next.problemMotivation,
-              projectGoal: next.projectGoal,
-            }))
-          }
+          onChange={(projectGoal) => setDraft((prev) => ({ ...prev, projectGoal }))}
           onBack={requestClose}
           onConfirmDiscard={discardAndClose}
           onCancelDiscard={() => setConfirmDiscard(false)}

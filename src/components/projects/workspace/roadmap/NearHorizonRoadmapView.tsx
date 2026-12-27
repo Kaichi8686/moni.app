@@ -210,10 +210,10 @@ export function NearHorizonRoadmapView({
         <div key={`seg-${k}`}>
           <p className="mb-2 text-[11px] font-semibold tracking-wide text-zinc-400">
             {k === 0
-              ? tx("いま決める到達状態", "Arrival states to decide now")
+              ? tx("いま決めるステップ", "Arrival states to decide now")
               : toGoal
-                ? tx("ゴールに向けた到達状態", "Arrival states toward the goal")
-                : tx(`中間地点 ${k + 1} に向けた到達状態`, `Arrival states toward waypoint ${k + 1}`)}
+                ? tx("ゴールに向けたステップ", "Arrival states toward the goal")
+                : tx(`中間地点 ${k + 1} に向けたステップ`, `Arrival states toward waypoint ${k + 1}`)}
           </p>
           {stepList(steps, true)}
         </div>,

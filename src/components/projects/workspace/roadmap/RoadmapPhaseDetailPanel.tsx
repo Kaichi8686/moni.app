@@ -127,7 +127,7 @@ export function RoadmapPhaseDetailPanel({
                         className="w-full px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
                         onClick={() => setDeleteConfirm(true)}
                       >
-                        フェーズを削除
+                        ステップを削除
                       </button>
                     )}
                   </div>
@@ -166,7 +166,7 @@ export function RoadmapPhaseDetailPanel({
 
         <div className="px-4 pb-3">
           <div className="mb-1 flex items-center justify-between gap-2">
-            <label className="block text-xs text-gray-500">このフェーズのゴール</label>
+            <label className="block text-xs text-gray-500">このステップのゴール</label>
             {canEdit ? (
               <button
                 type="button"
@@ -234,7 +234,7 @@ export function RoadmapPhaseDetailPanel({
             readOnly={!canEdit}
             rows={3}
             className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none ring-violet-500 focus:ring-2"
-            placeholder="このフェーズでやることや背景"
+            placeholder="このステップでやることや背景"
             value={descriptionDraft}
             onChange={(e) => setDescriptionDraft(e.target.value)}
             onBlur={() => {

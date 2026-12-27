@@ -37,6 +37,8 @@ type Props = {
   projectId?: string;
   /** 新規作成用の空き地 */
   createPlot?: boolean;
+  /** 倉庫のドアを開けておくか（省くと閉じたまま） */
+  isDoorOpen?: () => boolean;
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
   onPointerUp?: (e: ThreeEvent<PointerEvent>) => void;
   onPointerLeave?: () => void;
@@ -47,6 +49,7 @@ export function OfficeBuilding3D({
   expansionLevel,
   projectId = "default",
   createPlot = false,
+  isDoorOpen,
   onPointerDown,
   onPointerUp,
   onPointerLeave,
@@ -64,7 +67,7 @@ export function OfficeBuilding3D({
       {createPlot ? (
         <EmptyLot />
       ) : expansionLevel <= 0 ? (
-        <Warehouse3D />
+        <Warehouse3D isDoorOpen={isDoorOpen} />
       ) : (
         <NycBuilding level={Math.min(expansionLevel, 4)} palette={palette} />
       )}

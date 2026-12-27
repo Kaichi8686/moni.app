@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { isIssueAssignedTo } from "@/lib/workspace/issueAssignees";
 import { isoToDateInput } from "@/lib/workspace/issueWork";
+import { isMissionDoing } from "@/lib/workspace/missionHelpers";
 import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
 import { resolveGenreMeta } from "@/lib/workspace/taskGenres";
 import type { CustomTaskGenreDef, Issue } from "@/lib/workspace/types";
@@ -39,7 +40,11 @@ export function OverviewDueSoonTasks({ issues, userId, customGenres = [], onSele
   const isEn = locale === "en";
 
   const items = useMemo(() => {
-    const open = issues.filter((issue) => issue.status !== "done" && issue.status !== "cancelled");
+    // まだ始めていなくて日にちも決めていないものは、期限が近いとは言えないので出さない
+    const open = issues.filter(
+      (issue) =>
+        issue.status !== "done" && issue.status !== "cancelled" && (Boolean(issue.dueDate) || isMissionDoing(issue)),
+    );
     const mine = userId ? open.filter((issue) => isIssueAssignedTo(issue, userId)) : [];
     return sortIssuesByDueDate(mine.length > 0 ? mine : open).slice(0, MAX_ITEMS);
   }, [issues, userId]);

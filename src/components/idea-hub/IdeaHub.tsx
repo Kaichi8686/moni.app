@@ -35,7 +35,7 @@ function viewFromTab(tab: IdeaHubTab, board: boolean): HubView {
 
 function parseSparkMode(raw: string | null, tab: IdeaHubTab): SparkMode {
   if (tab === "excavate" || tab === "qna") return "ai";
-  // 必須導線は軸づくりロードマップ。旧 why / office 等も寄せる
+  // 必須導線は根っこをつくる。旧 why / office 等も寄せる
   if (
     raw === "axis" ||
     raw === "why" ||

@@ -112,7 +112,7 @@ export function RoadmapAddPhaseModal({ open, onClose, projectStart, onBulkAddPha
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 p-4 sm:items-center">
       <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
-          <h2 className="text-sm font-bold text-gray-900">フェーズを追加</h2>
+          <h2 className="text-sm font-bold text-gray-900">ステップを追加</h2>
           <button type="button" onClick={onClose} className="rounded-md p-1 hover:bg-gray-100" aria-label="閉じる">
             <X className="h-4 w-4" />
           </button>
@@ -126,7 +126,7 @@ export function RoadmapAddPhaseModal({ open, onClose, projectStart, onBulkAddPha
               onClick={() => setDrafts((rows) => [...rows, newEmptyDraftRow(start)])}
             >
               <Plus className="h-3.5 w-3.5" />
-              フェーズを1つ追加
+              ステップを1つ追加
             </button>
             <button
               type="button"
@@ -144,7 +144,7 @@ export function RoadmapAddPhaseModal({ open, onClose, projectStart, onBulkAddPha
                 className={`rounded-xl border p-3 ${row.enabled ? "border-gray-200 bg-white shadow-sm" : "border-gray-100 bg-gray-50 opacity-60"}`}
               >
                 <div className="mb-2 flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-gray-400">フェーズ {index + 1}</span>
+                  <span className="text-[11px] font-medium text-gray-400">ステップ {index + 1}</span>
                   <input
                     type="checkbox"
                     checked={row.enabled}
@@ -171,14 +171,14 @@ export function RoadmapAddPhaseModal({ open, onClose, projectStart, onBulkAddPha
                   disabled={!row.enabled}
                   onChange={(e) => updateDraft(row.id, { title: e.target.value })}
                   className="mb-2 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm font-medium outline-none ring-violet-500 focus:ring-2 disabled:bg-gray-100"
-                  placeholder="フェーズ名（例：ヒアリング）"
+                  placeholder="ステップ名（例：ヒアリング）"
                 />
                 <input
                   value={row.goal}
                   disabled={!row.enabled}
                   onChange={(e) => updateDraft(row.id, { goal: e.target.value })}
                   className="mb-2 w-full rounded-lg border border-gray-200 px-2 py-2 text-sm outline-none ring-violet-500 focus:ring-2 disabled:bg-gray-100"
-                  placeholder="このフェーズのゴール（例：10人に話を聞く）"
+                  placeholder="このステップのゴール（例：10人に話を聞く）"
                 />
                 <textarea
                   value={row.description}
@@ -186,7 +186,7 @@ export function RoadmapAddPhaseModal({ open, onClose, projectStart, onBulkAddPha
                   onChange={(e) => updateDraft(row.id, { description: e.target.value })}
                   rows={2}
                   className="mb-2 w-full resize-none rounded-lg border border-gray-200 px-2 py-2 text-sm outline-none ring-violet-500 focus:ring-2 disabled:bg-gray-100"
-                  placeholder="概要（このフェーズでやること）"
+                  placeholder="概要（このステップでやること）"
                 />
                 <div className="flex gap-2">
                   <div className="flex-1">
@@ -268,7 +268,7 @@ export function RoadmapAddPhaseModal({ open, onClose, projectStart, onBulkAddPha
             className="flex-1 rounded-lg bg-violet-600 py-2 text-sm font-semibold text-white disabled:opacity-50"
             onClick={() => void confirmAdd()}
           >
-            {busy ? "追加中..." : enabledCount === 0 ? "フェーズ名を入力してください" : `${enabledCount}件を追加`}
+            {busy ? "追加中..." : enabledCount === 0 ? "ステップ名を入力してください" : `${enabledCount}件を追加`}
           </button>
         </div>
       </div>

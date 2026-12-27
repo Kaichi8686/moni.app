@@ -107,7 +107,7 @@ export function RoadmapPhaseDetailExpand({
             value={iconDraft}
             onChange={setIconDraft}
             disabled={busy}
-            label={tx("マスの絵", "Step icon")}
+            label={tx("ステップの絵", "Step icon")}
           />
           <div>
             <label className={`block font-bold text-orange-900 ${compact ? "text-[10px]" : "text-xs"}`}>

@@ -8,7 +8,7 @@ type Props = { params: Promise<{ conversationId: string }> };
 function ConversationRoute({ conversationId }: { conversationId: string }) {
   return (
     <ConversationSlideIn>
-      <Suspense fallback={<ConversationSkeleton />}>
+      <Suspense fallback={<ConversationSkeleton className="!bg-white" />}>
         <ConversationView conversationId={conversationId} />
       </Suspense>
     </ConversationSlideIn>

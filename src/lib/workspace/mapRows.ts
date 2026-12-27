@@ -1,6 +1,7 @@
 import type { Issue, IssueStatus, Member, Phase, Priority, Project, ProjectStatus } from "@/lib/workspace/types";
 import { parseWorkflowFromDescription, workflowFromJson } from "@/lib/workspace/issueWorkflow";
 import { beginAtFromLabels, readIssueWork } from "@/lib/workspace/issueWork";
+import { missionSizeFromLabels } from "@/lib/workspace/missionSize";
 import { resolveAssigneeIds } from "@/lib/workspace/issueAssignees";
 import type { ProjectRow, ProjectMemberRow } from "@/lib/projects/types";
 
@@ -75,6 +76,9 @@ export function mapIssueRow(row: IssueRowDb): Issue {
     workflowFromJson(row.workflow_json) ?? parseWorkflowFromDescription(row.description ?? undefined) ?? undefined;
   const work = readIssueWork(row);
   const assigneeIds = resolveAssigneeIds(row.assignee_ids, row.assignee_id, row.labels);
+  // 大きさ（2日など）で決めたミッションの期限は、始めた日から数える。始めるまでは期限なし
+  const waitsForStart =
+    (row.status === "todo" || row.status === "backlog") && missionSizeFromLabels(row.labels) !== null;
   return {
     id: row.id,
     title: row.title,
@@ -84,7 +88,7 @@ export function mapIssueRow(row: IssueRowDb): Issue {
     assigneeIds,
     projectId: row.project_id,
     phaseId: row.phase_id ?? undefined,
-    dueDate: row.due_date ?? undefined,
+    dueDate: waitsForStart ? undefined : row.due_date ?? undefined,
     beginAt: row.begin_at ?? beginAtFromLabels(row.labels) ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

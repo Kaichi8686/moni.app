@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Flag, RefreshCw, Send, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, Flag, RefreshCw, Send, Sparkles, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const VIOLET = "#8A3FFC";
@@ -12,6 +12,10 @@ export type NextStepContext = {
   projectName: string;
   /** ゴール */
   goal: string;
+  /** やりたいこと */
+  idea: string;
+  /** 喜んでほしい人 */
+  who: string;
   /** 社会にどのような影響を与えたいか（Why） */
   impact: string;
   doneSteps: string[];
@@ -21,6 +25,8 @@ export type NextStepContext = {
 
 type Props = {
   open: boolean;
+  /** シートではなく全画面で出す（はじめの道から開いたとき。切り替えの演出は親が行う） */
+  fullScreen?: boolean;
   /** いま向かっている中間地点（なければ非表示） */
   waypointTitle?: string;
   context: NextStepContext;
@@ -28,19 +34,23 @@ type Props = {
   /** 「目印を見直す」 */
   onReviewWaypoint?: () => void;
   onSubmit: (title: string) => Promise<void>;
+  /** 追加できたあと。なければ onClose */
+  onSubmitted?: () => void;
 };
 
 /**
- * 次の一歩（到達状態）を決めるシート。
+ * 次のステップ（到達状態）を決めるシート。
  * AIは候補を出し、相談には答えではなく問いで返す。決めるのはユーザー。
  */
 export function RoadmapNextStepSheet({
   open,
+  fullScreen = false,
   waypointTitle,
   context,
   onClose,
   onReviewWaypoint,
   onSubmit,
+  onSubmitted,
 }: Props) {
   const { tx } = useI18n();
   const [visible, setVisible] = useState(false);
@@ -54,10 +64,14 @@ export function RoadmapNextStepSheet({
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  /** まだ1つもステップがないとき。今週できる小さな一歩を聞く（追加中に文言が変わらないよう、開いた時点で決める） */
+  const [isFirst, setIsFirst] = useState(false);
   const payloadBase = useCallback(
     () => ({
       projectName: context.projectName,
       goal: context.goal,
+      idea: context.idea,
+      who: context.who,
       impact: context.impact,
       waypoint: waypointTitle ?? "",
       doneSteps: context.doneSteps,
@@ -97,10 +111,16 @@ export function RoadmapNextStepSheet({
       setDraft("");
       setError("");
       setCandidates([]);
+      setIsFirst(context.doneSteps.length === 0 && context.openSteps.length === 0);
       void loadCandidates();
       return;
     }
     if (!open && visible) {
+      if (fullScreen) {
+        // 親のベールの裏で、すぐ消す
+        setVisible(false);
+        return;
+      }
       setClosing(true);
       const t = window.setTimeout(() => {
         setVisible(false);
@@ -148,14 +168,14 @@ export function RoadmapNextStepSheet({
   const submit = async () => {
     const title = draft.trim();
     if (!title) {
-      setError(tx("次の一歩を選ぶか、書いてください", "Pick or write the next step"));
+      setError(tx("候補から選ぶか、書いてください", "Pick one or write your own"));
       return;
     }
     setSaving(true);
     setError("");
     try {
       await onSubmit(title);
-      onClose();
+      (onSubmitted ?? onClose)();
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("追加できませんでした", "Could not add the step"));
     } finally {
@@ -169,8 +189,10 @@ export function RoadmapNextStepSheet({
 
   return (
     <div
-      className={`fixed inset-0 z-[200] flex items-end justify-center ${
-        closing ? "roadmap-phase-sheet-root-out" : "roadmap-phase-sheet-root-in"
+      className={`fixed inset-0 flex justify-center ${
+        fullScreen
+          ? "z-[400] bg-white"
+          : `z-[200] items-end ${closing ? "roadmap-phase-sheet-root-out" : "roadmap-phase-sheet-root-in"}`
       }`}
       role="presentation"
     >
@@ -183,31 +205,41 @@ export function RoadmapNextStepSheet({
         onClick={onClose}
       />
       <div
-        className={`relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_-12px_40px_rgba(0,0,0,0.15)] sm:mx-4 sm:mb-4 sm:rounded-2xl ${
-          closing ? "roadmap-phase-sheet-panel-out" : "roadmap-phase-sheet-panel-in"
+        className={`relative z-10 flex w-full max-w-lg flex-col overflow-hidden bg-white ${
+          fullScreen
+            ? "h-dvh pt-[env(safe-area-inset-top)]"
+            : `max-h-[88dvh] rounded-t-2xl shadow-[0_-12px_40px_rgba(0,0,0,0.15)] sm:mx-4 sm:mb-4 sm:rounded-2xl ${
+                closing ? "roadmap-phase-sheet-panel-out" : "roadmap-phase-sheet-panel-in"
+              }`
         }`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="roadmap-next-step-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-200 sm:hidden" aria-hidden />
-        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3">
+        {fullScreen ? null : (
+          <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-zinc-200 sm:hidden" aria-hidden />
+        )}
+        <div
+          className={`flex shrink-0 items-center gap-3 px-4 pb-2 pt-3 ${
+            fullScreen ? "flex-row-reverse justify-end" : "justify-between"
+          }`}
+        >
           <h2
             id="roadmap-next-step-title"
-            className="inline-flex items-center gap-1.5 text-[13px] font-bold"
+            className={`inline-flex items-center gap-1.5 ${fullScreen ? "text-[20px] font-black" : "text-[13px] font-bold"}`}
             style={{ color: VIOLET }}
           >
             <Sparkles className="h-4 w-4" aria-hidden />
-            {tx("次の一歩を決める", "Decide the next step")}
+            {isFirst ? tx("最初の一歩を決める", "Decide your first step") : tx("次のステップを決める", "Decide the next step")}
           </h2>
           <button
             type="button"
             className="rounded-full p-2 text-zinc-500 hover:bg-zinc-100"
             onClick={onClose}
-            aria-label={tx("閉じる", "Close")}
+            aria-label={fullScreen ? tx("戻る", "Back") : tx("閉じる", "Close")}
           >
-            <X className="h-4 w-4" />
+            {fullScreen ? <ArrowLeft className="h-5 w-5" aria-hidden /> : <X className="h-4 w-4" />}
           </button>
         </div>
 
@@ -261,7 +293,12 @@ export function RoadmapNextStepSheet({
           {tab === "ai" ? (
             <div className="pt-3">
               <p className="max-w-[90%] rounded-2xl bg-violet-50 px-3.5 py-2.5 text-[14px] leading-relaxed text-violet-950">
-                {wp
+                {isFirst
+                  ? tx(
+                      "1週間後、どうなっていたらうれしい？小さくて大丈夫。候補から選んでもいいよ。",
+                      "Where would you like to be in a week? Small is fine. You can pick one of these.",
+                    )
+                  : wp
                   ? tx(
                       "中間地点に近づくために、次はどうなっていたい？候補を出してみたよ。",
                       "To get closer to the waypoint, what should be true next? Here are some ideas.",
@@ -344,7 +381,7 @@ export function RoadmapNextStepSheet({
           ) : (
             <p className="py-6 text-[13px] leading-relaxed text-zinc-500">
               {tx(
-                "メンバーに「次の一歩、どうする？」と聞いて、意見を集められるようにする予定です。",
+                "メンバーに「次のステップ、どうする？」と聞いて、意見を集められるようにする予定です。",
                 "Soon you’ll be able to ask teammates what the next step should be.",
               )}
             </p>
@@ -353,7 +390,9 @@ export function RoadmapNextStepSheet({
 
         <div className="shrink-0 border-t border-zinc-100 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
           <label htmlFor="roadmap-next-step-draft" className="text-[11px] font-semibold text-zinc-400">
-            {tx("次の一歩（選ぶか、自分で書く）", "Next step (pick or write your own)")}
+            {isFirst
+              ? tx("最初の一歩（選ぶか、自分で書く）", "First step (pick or write your own)")
+              : tx("次のステップ（選ぶか、自分で書く）", "Next step (pick or write your own)")}
           </label>
           <input
             id="roadmap-next-step-draft"
@@ -363,7 +402,9 @@ export function RoadmapNextStepSheet({
               setDraft(e.target.value);
               setError("");
             }}
-            placeholder={tx("例：友達10人の悩みが集まっている", "e.g. 10 friends’ worries are collected")}
+            placeholder={isFirst
+                ? tx("例：友達1人に話して、感想をもらえている", "e.g. Told one friend and got their reaction")
+                : tx("例：友達10人の悩みが集まっている", "e.g. 10 friends’ worries are collected")}
             className="mt-1 min-h-[42px] w-full rounded-xl border border-zinc-200 px-3 text-[14px] outline-none focus:border-violet-400"
           />
           <p className="mt-1 text-[11px] text-zinc-400">
@@ -377,7 +418,11 @@ export function RoadmapNextStepSheet({
             className="mt-2 min-h-[46px] w-full rounded-xl text-[15px] font-semibold text-white transition active:scale-[0.98] active:brightness-[0.85] disabled:opacity-60"
             style={{ background: VIOLET }}
           >
-            {saving ? tx("追加しています…", "Adding…") : tx("これを次の一歩にする", "Make this the next step")}
+            {saving
+              ? tx("追加しています…", "Adding…")
+              : isFirst
+                ? tx("これを最初の一歩にする", "Make this my first step")
+                : tx("これを次のステップにする", "Make this the next step")}
           </button>
         </div>
       </div>

@@ -3,19 +3,22 @@ import {
   applyBriefToCoachingContext,
   composeProjectDescription,
   emptyProjectBrief,
+  hasProjectBriefContent,
   resolveProjectBrief,
   trimProjectBrief,
   type ProjectBrief,
 } from "@/lib/projects/projectBrief";
 import { supabase } from "@/lib/supabase";
 
-/** きっかけ・ゴールを projects.description / coaching_context に保存 */
+/** ゴールときっかけ（どちらも、あとから書ける）を projects.description / coaching_context に保存 */
 export async function persistProjectMotivationAndGoal(input: {
   projectId: string;
   coachingContext?: unknown | CoachingContext;
   description?: string | null;
   problemMotivation: string;
   projectGoal: string;
+  /** 省略すると今のまま */
+  whatToDo?: string;
 }): Promise<ProjectBrief> {
   if (!supabase) throw new Error("Supabase is not configured");
 
@@ -25,18 +28,27 @@ export async function persistProjectMotivationAndGoal(input: {
   });
   const nextBrief: ProjectBrief = {
     ...emptyProjectBrief(),
-    whatToDo: current.whatToDo,
+    whatToDo: input.whatToDo ?? current.whatToDo,
     problemMotivation: input.problemMotivation,
     projectGoal: input.projectGoal,
   };
   const trimmed = trimProjectBrief(nextBrief);
-  if (!trimmed.problemMotivation || !trimmed.projectGoal) {
+  if (!hasProjectBriefContent(trimmed)) {
     throw new Error("BRIEF_INCOMPLETE");
   }
 
+  /** 作業の途中でも保存するので、仲間の同時の書き込みを消さないよう DB の最新値に重ねる */
+  const { data: latest } = await supabase
+    .from("projects")
+    .select("coaching_context")
+    .eq("id", input.projectId)
+    .maybeSingle();
+  const latestContext =
+    (latest as { coaching_context?: unknown } | null)?.coaching_context ?? input.coachingContext;
+
   const descriptionText = composeProjectDescription(trimmed);
   const nextCoaching = applyBriefToCoachingContext(
-    parseCoachingContext(input.coachingContext),
+    parseCoachingContext(latestContext),
     trimmed,
   );
   const payload: Record<string, unknown> = {

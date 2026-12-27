@@ -1,95 +1,155 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { useState } from "react";
+import { format } from "date-fns";
+import { Chips, Field, FIELD_CLASS, FormSheet } from "@/app/messages/_components/FormSheet";
+import { useMyProjects } from "@/app/messages/_components/useMyProjects";
 import type { CollabRequestMetadata } from "@/lib/types/messages";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Props = {
+  userId: string;
+  /** プロジェクト側のメールから開いているとき、候補をそのプロジェクトだけにする */
+  scopeProjectId?: string | null;
   onClose: () => void;
   onSubmit: (metadata: CollabRequestMetadata) => void;
 };
 
-export function CollabRequestModal({ onClose, onSubmit }: Props) {
-  const { tx } = useI18n();
-  const [title, setTitle] = useState(tx("一緒にプロジェクトをやりませんか？", "Want to work on a project together?"));
-  const [projectId, setProjectId] = useState("");
-  const [projectName, setProjectName] = useState("");
-  const [skill, setSkill] = useState("");
-  const [duration, setDuration] = useState(tx("1ヶ月程度", "About 1 month"));
-  const [compensation, setCompensation] = useState(tx("成果報酬 or 経験として", "Revenue share or for experience"));
-  const [projects, setProjects] = useState<Array<{ id: string; name: string }>>([]);
+const ROLES = [
+  ["企画", "Planning"],
+  ["デザイン", "Design"],
+  ["開発", "Development"],
+  ["動画・写真", "Video & photo"],
+  ["文章", "Writing"],
+  ["SNS・広報", "Social & PR"],
+  ["営業・交渉", "Sales"],
+  ["お金の管理", "Finance"],
+] as const;
+const DURATIONS = [
+  ["1日だけ", "One day"],
+  ["1週間", "1 week"],
+  ["1ヶ月", "1 month"],
+  ["3ヶ月", "3 months"],
+  ["期間は未定", "Open-ended"],
+] as const;
+const WEEKLY = [
+  ["週1〜2時間", "1–2 h/week"],
+  ["週3〜5時間", "3–5 h/week"],
+  ["週5時間以上", "5+ h/week"],
+] as const;
+const REWARDS = [
+  ["経験として", "For experience"],
+  ["成果に応じて", "Based on results"],
+  ["報酬あり", "Paid"],
+  ["相談して決める", "To be discussed"],
+] as const;
 
-  useEffect(() => {
-    if (!supabase) return;
-    void supabase.auth.getSession().then(async ({ data }) => {
-      const client = supabase;
-      if (!client) return;
-      const uid = data.session?.user.id;
-      if (!uid) return;
-      const { data: rows } = await client
-        .from("projects")
-        .select("id, name")
-        .eq("owner_id", uid)
-        .limit(20);
-      const list = (rows ?? []) as Array<{ id: string; name: string }>;
-      setProjects(list);
-      if (list[0]) {
-        setProjectId(list[0].id);
-        setProjectName(list[0].name);
-      }
-    });
-  }, []);
+export function CollabRequestModal({ userId, scopeProjectId, onClose, onSubmit }: Props) {
+  const { tx } = useI18n();
+  const projects = useMyProjects(userId, scopeProjectId);
+  const [pickedProject, setPickedProject] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [roles, setRoles] = useState<string[]>([]);
+  const [otherRole, setOtherRole] = useState("");
+  const [duration, setDuration] = useState("");
+  const [weekly, setWeekly] = useState("");
+  const [reward, setReward] = useState("");
+  const [replyBy, setReplyBy] = useState("");
+
+  // 未選択のうちは先頭のプロジェクト。"" は「プロジェクトなし」
+  const projectId = pickedProject ?? projects?.[0]?.id ?? "";
+  const options = (list: ReadonlyArray<readonly [string, string]>) =>
+    list.map(([ja, en]) => ({ value: tx(ja, en), label: tx(ja, en) }));
+  const single = (current: string, set: (v: string) => void) => (v: string) => set(current === v ? "" : v);
+  const allRoles = [...roles, otherRole.trim()].filter(Boolean);
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center">
-      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 sm:rounded-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="font-semibold">{tx("コラボ依頼", "Collab request")}</h2>
-          <button type="button" onClick={onClose}>
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmit({
-              title,
-              project_id: projectId,
-              project_name: projectName || tx("プロジェクト", "Project"),
-              skill_needed: skill || tx("未設定", "Not set"),
-              duration,
-              compensation,
-              status: "pending",
-            });
-          }}
-        >
-          <input className="w-full rounded-xl border px-3 py-2 text-sm" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tx("タイトル", "Title")} />
-          <select
-            className="w-full rounded-xl border px-3 py-2 text-sm"
-            value={projectId}
-            onChange={(e) => {
-              const id = e.target.value;
-              setProjectId(id);
-              setProjectName(projects.find((p) => p.id === id)?.name ?? "");
-            }}
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <input className="w-full rounded-xl border px-3 py-2 text-sm" value={skill} onChange={(e) => setSkill(e.target.value)} placeholder={tx("必要なスキル", "Skills needed")} />
-          <input className="w-full rounded-xl border px-3 py-2 text-sm" value={duration} onChange={(e) => setDuration(e.target.value)} placeholder={tx("期間", "Duration")} />
-          <input className="w-full rounded-xl border px-3 py-2 text-sm" value={compensation} onChange={(e) => setCompensation(e.target.value)} placeholder={tx("報酬", "Compensation")} />
-          <button type="submit" className="w-full rounded-xl bg-violet-600 py-2.5 text-sm font-semibold text-white">
-            {tx("送信", "Send")}
-          </button>
-        </form>
-      </div>
-    </div>
+    <FormSheet
+      title={tx("コラボ依頼", "Collab request")}
+      submitLabel={tx("依頼を送る", "Send request")}
+      canSubmit={projects !== null && title.trim().length > 0 && allRoles.length > 0}
+      onClose={onClose}
+      onSubmit={() =>
+        onSubmit({
+          title: title.trim(),
+          message: message.trim() || undefined,
+          project_id: projectId,
+          project_name: projects?.find((p) => p.id === projectId)?.name ?? "",
+          skill_needed: allRoles.join(tx("、", ", ")),
+          duration,
+          weekly_time: weekly || undefined,
+          compensation: reward,
+          reply_by: replyBy || undefined,
+          status: "pending",
+        })
+      }
+    >
+      <Field label={tx("お願いしたいこと", "What do you need?")}>
+        <input
+          className={FIELD_CLASS}
+          value={title}
+          maxLength={60}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder={tx("例：ロゴを一緒に作ってほしい", "e.g. Help me design a logo")}
+          aria-label={tx("お願いしたいこと", "What do you need?")}
+        />
+        <textarea
+          className={`${FIELD_CLASS} mt-2 resize-none`}
+          rows={3}
+          value={message}
+          maxLength={400}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder={tx("くわしい内容（任意）", "Details (optional)")}
+          aria-label={tx("くわしい内容", "Details")}
+        />
+      </Field>
+      <Field label={tx("プロジェクト", "Project")}>
+        <Chips
+          options={[...(projects ?? []).map((p) => ({ value: p.id, label: p.name })), { value: "", label: tx("プロジェクトなし", "No project") }]}
+          selected={projects ? [projectId] : []}
+          onToggle={setPickedProject}
+        />
+        {projectId ? (
+          <p className="mt-2 text-[13px] text-zinc-500">
+            {tx("相手が承諾すると、このプロジェクトのメンバーになります。", "If they accept, they join this project as a member.")}
+          </p>
+        ) : null}
+      </Field>
+      <Field label={tx("任せたい役割（複数可）", "Roles (choose any)")}>
+        <Chips
+          options={options(ROLES)}
+          selected={roles}
+          onToggle={(v) => setRoles((r) => (r.includes(v) ? r.filter((x) => x !== v) : [...r, v]))}
+        />
+        <input
+          className={`${FIELD_CLASS} mt-2`}
+          value={otherRole}
+          maxLength={30}
+          onChange={(e) => setOtherRole(e.target.value)}
+          placeholder={tx("ほかの役割", "Another role")}
+          aria-label={tx("ほかの役割", "Another role")}
+        />
+      </Field>
+      <Field label={tx("期間", "Duration")}>
+        <Chips options={options(DURATIONS)} selected={[duration]} onToggle={single(duration, setDuration)} />
+      </Field>
+      <Field label={tx("かかる時間", "Time needed")}>
+        <Chips options={options(WEEKLY)} selected={[weekly]} onToggle={single(weekly, setWeekly)} />
+      </Field>
+      <Field label={tx("お礼", "In return")}>
+        <Chips options={options(REWARDS)} selected={[reward]} onToggle={single(reward, setReward)} />
+      </Field>
+      <Field label={tx("返事の期限（任意）", "Reply by (optional)")}>
+        <input
+          type="date"
+          className={FIELD_CLASS}
+          min={format(new Date(), "yyyy-MM-dd")}
+          value={replyBy}
+          onChange={(e) => setReplyBy(e.target.value)}
+          aria-label={tx("返事の期限", "Reply by")}
+        />
+      </Field>
+    </FormSheet>
   );
 }

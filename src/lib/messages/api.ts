@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { InboxConversation, Message, MessageContentType } from "@/lib/types/messages";
+import type { InboxConversation, Message, MessageContentType, MessageSender } from "@/lib/types/messages";
+import { deliveredFilter } from "@/lib/messages/scheduled";
 import { mapInboxRow, mapMessageRow, profileToSender } from "@/lib/messages/mappers";
+import { INBOX_READ_EVENT } from "@/lib/messages/unreadCount";
 import { loadMutualFollowList } from "@/lib/profile/followActions";
 import { isFollowingUser } from "@/lib/profile/profileData";
 
@@ -546,6 +548,7 @@ export async function fetchInboxConversations(
     .from("messages")
     .select("id, conversation_id, sender_id, content, content_type, is_deleted, created_at")
     .in("conversation_id", convIds)
+    .or(deliveredFilter())
     .order("created_at", { ascending: false })
     .limit(Math.min(Math.max(convIds.length * 3, 60), 300));
 
@@ -613,7 +616,8 @@ export async function fetchInboxConversations(
   // Only hit count queries for threads that might have unread (last msg after last_read).
   const unreadCandidates = convIds.filter((cid) => {
     const last = lastByConv.get(cid);
-    if (!last || last.sender_id === userId || last.is_deleted) return false;
+    // 最後の1通が取り消されていても、その前の未読は数える（件数の集計では取り消し分を除く）
+    if (!last || last.sender_id === userId) return false;
     const lastRead = readMap.get(cid);
     if (!lastRead) return true;
     return new Date(last.created_at).getTime() > new Date(lastRead).getTime();
@@ -626,7 +630,8 @@ export async function fetchInboxConversations(
       .eq("conversation_id", cid)
       .gt("created_at", lastRead)
       .neq("sender_id", userId)
-      .eq("is_deleted", false);
+      .eq("is_deleted", false)
+      .or(deliveredFilter());
     return [cid, count ?? 0] as const;
   });
   const unreadMap = new Map(unreadCounts);
@@ -638,7 +643,8 @@ export async function fetchInboxConversations(
     const otherId = members.find((mid) => mid !== userId);
     const projectId = (c.project_id as string | null) ?? null;
 
-    return mapInboxRow(c, {
+    // 予約送信は last_message_at を未来にするので、届いた最新メッセージの時刻を使う
+    return mapInboxRow({ ...c, last_message_at: last?.created_at ?? c.last_message_at }, {
       thumbnailUrl:
         c.type === "project" && projectId ? (thumbnailByProject.get(projectId) ?? null) : null,
       unreadCount: unreadMap.get(id) ?? 0,
@@ -661,14 +667,13 @@ export async function fetchConversationMessages(
   client: SupabaseClient,
   conversationId: string,
 ): Promise<Message[]> {
-  const now = new Date().toISOString();
   const { data: rows, error } = await client
     .from("messages")
     .select(
       "id, conversation_id, sender_id, content, content_type, metadata, reply_to_id, is_edited, is_deleted, pinned_at, scheduled_at, created_at",
     )
     .eq("conversation_id", conversationId)
-    .or(`scheduled_at.is.null,scheduled_at.lte.${now}`)
+    .or(deliveredFilter())
     .order("created_at", { ascending: true });
 
   if (error || !rows?.length) return [];
@@ -698,6 +703,21 @@ export async function fetchConversationMessages(
       createdAt: r.created_at as string,
     });
     reactionsByMessage.set(mid, list);
+  }
+
+  // プロジェクト側で完了・再開されたミッションを、カードにも反映する
+  const taskIds = rows
+    .filter((row) => row.content_type === "task_card")
+    .map((row) => (row.metadata as { task_id?: unknown } | null)?.task_id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (taskIds.length > 0) {
+    const { data: issues } = await client.from("project_issues").select("id, status").in("id", taskIds);
+    const statusById = new Map((issues ?? []).map((issue) => [issue.id as string, issue.status as string]));
+    for (const row of rows) {
+      const meta = row.metadata as { task_id?: string } | null;
+      const status = meta?.task_id ? statusById.get(meta.task_id) : undefined;
+      if (status) row.metadata = { ...meta, status: status === "done" ? "done" : "created" };
+    }
   }
 
   const byId = new Map<string, Message>();
@@ -736,6 +756,7 @@ export async function markConversationRead(
     .update({ last_read_at: new Date().toISOString() })
     .eq("conversation_id", conversationId)
     .eq("user_id", userId);
+  window.dispatchEvent(new Event(INBOX_READ_EVENT));
 }
 
 export async function sendMessage(
@@ -747,7 +768,6 @@ export async function sendMessage(
     replyToId?: string;
     contentType?: MessageContentType;
     metadata?: Record<string, unknown>;
-    scheduledAt?: string;
   },
 ): Promise<Message | null> {
   const { data, error } = await client
@@ -759,7 +779,6 @@ export async function sendMessage(
       content_type: params.contentType ?? "text",
       metadata: params.metadata ?? {},
       reply_to_id: params.replyToId ?? null,
-      scheduled_at: params.scheduledAt ?? null,
     })
     .select(
       "id, conversation_id, sender_id, content, content_type, metadata, reply_to_id, is_edited, is_deleted, pinned_at, scheduled_at, created_at",
@@ -768,10 +787,6 @@ export async function sendMessage(
 
   if (error || !data) {
     console.error("sendMessage", error);
-    return null;
-  }
-
-  if (params.scheduledAt && new Date(params.scheduledAt) > new Date()) {
     return null;
   }
 
@@ -800,15 +815,6 @@ export const sendTextMessage = (
     metadata?: Record<string, unknown>;
   },
 ) => sendMessage(client, { ...params, content: params.content });
-
-export async function updateMessageMetadata(
-  client: SupabaseClient,
-  messageId: string,
-  metadata: Record<string, unknown>,
-): Promise<boolean> {
-  const { error } = await client.from("messages").update({ metadata }).eq("id", messageId);
-  return !error;
-}
 
 export async function fetchMemberReadMap(
   client: SupabaseClient,
@@ -928,11 +934,14 @@ export async function fetchConversationHeader(
   subtitle?: string;
   type: string;
   memberCount: number;
-  otherUserId?: string;
+  otherUser?: MessageSender;
+  projectId?: string | null;
+  iconEmoji?: string | null;
+  thumbnailUrl?: string | null;
 } | null> {
   const { data: conv } = await client
     .from("conversations")
-    .select("id, type, name, icon_emoji")
+    .select("id, type, name, icon_emoji, project_id")
     .eq("id", conversationId)
     .maybeSingle();
 
@@ -954,12 +963,20 @@ export async function fetchConversationHeader(
       .select("id, display_name, avatar_url")
       .eq("id", otherId)
       .maybeSingle();
-    const name = profile ? profileToSender(profile).displayName : "ユーザー";
-    return { id: conversationId, title: name, type: conv.type as string, memberCount: count, otherUserId: otherId };
+    const otherUser = profile ? profileToSender(profile) : { id: otherId, displayName: "ユーザー" };
+    return { id: conversationId, title: otherUser.displayName, type: conv.type as string, memberCount: count, otherUser };
   }
+
+  const projectId = conv.type === "project" ? (conv.project_id as string | null) : null;
+  const { data: project } = projectId
+    ? await client.from("projects").select("thumbnail_url").eq("id", projectId).maybeSingle()
+    : { data: null };
 
   return {
     id: conversationId,
+    projectId,
+    iconEmoji: conv.icon_emoji as string | null,
+    thumbnailUrl: (project?.thumbnail_url as string | null | undefined)?.trim() || null,
     title: (conv.name as string | null)?.trim() || "グループ",
     subtitle: `${count}人`,
     type: conv.type as string,

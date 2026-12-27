@@ -335,6 +335,7 @@ export default function WorkspaceDocuments() {
           }
           hideSidebar
           fullscreen
+          appearance="paper"
           onUploadImage={canEdit ? uploadDocImage : undefined}
           onBack={backToList}
         />

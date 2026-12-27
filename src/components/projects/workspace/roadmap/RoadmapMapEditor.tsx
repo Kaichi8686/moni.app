@@ -423,7 +423,7 @@ export function RoadmapMapEditor() {
           </div>
           <p className="mt-1 text-[13px] text-zinc-500">
             {tx(
-              "いまの区間の到達状態を決め、中間地点はゴールへ向かう状態として置きます。あいだは霧のまま。",
+              "いまの区間のステップ（どうなっていたいか）を決め、ゴールの手前に中間地点を置きます。あいだは霧のまま。",
               "Decide the arrival states for this section, place waypoints as states toward the goal, and leave the gaps foggy.",
             )}
           </p>
@@ -465,7 +465,7 @@ export function RoadmapMapEditor() {
             {aiMessages.length === 0 ? (
               <p className="px-1 py-2 text-sm text-zinc-600">
                 {tx(
-                  "やりたいことを話すと、到達状態の叩き台を提案します。",
+                  "やりたいことを話すと、ステップの案を出します。",
                   "Describe the challenge and I’ll draft arrival states.",
                 )}
               </p>
@@ -533,7 +533,7 @@ export function RoadmapMapEditor() {
       <section className="space-y-3">
         <div>
           <h2 className="text-sm font-semibold text-zinc-900">
-            {tx("いまの区間の到達状態", "Arrival states in this section")}
+            {tx("いまの区間のステップ", "Arrival states in this section")}
           </h2>
           <p className="mt-1 text-[12px] text-zinc-500">
             {tx(
@@ -570,10 +570,10 @@ export function RoadmapMapEditor() {
           emptyNearSteps={
             <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-10 text-center">
               <p className="text-sm font-semibold text-zinc-800">
-                {tx("まだ到達状態がありません", "No arrival states yet")}
+                {tx("まだステップがありません", "No arrival states yet")}
               </p>
               <p className="mt-1 text-[13px] text-zinc-500">
-                {tx("右下から到達状態を追加できます。", "Add arrival states from the button below.")}
+                {tx("右下からステップを追加できます。", "Add arrival states from the button below.")}
               </p>
             </div>
           }
@@ -609,11 +609,11 @@ export function RoadmapMapEditor() {
             type="button"
             onClick={openCreateStep}
             disabled={busy}
-            aria-label={tx("到達状態を作成", "Create arrival state")}
+            aria-label={tx("ステップを作る", "Create arrival state")}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#FF9600] px-4 py-3 text-[15px] font-semibold tracking-tight text-white shadow-[0_1px_3px_rgba(0,0,0,0.14),0_4px_14px_rgba(255,150,0,0.28)] transition hover:bg-[#F08C00] active:scale-[0.97] disabled:opacity-40"
           >
             <Plus className="h-5 w-5 shrink-0" aria-hidden strokeWidth={2.25} />
-            {tx("到達状態を追加", "Add arrival state")}
+            {tx("ステップを追加", "Add arrival state")}
           </button>
         </div>
       ) : null}
@@ -699,8 +699,8 @@ export function RoadmapMapEditor() {
                     if (e instanceof Error && e.message === "BRIEF_INCOMPLETE") {
                       throw new Error(
                         tx(
-                          "社会に与えたい影響とゴールの両方を入力してください。",
-                          "Please fill in both the impact you want to have and the goal.",
+                          "ゴールを入力してください。",
+                          "Please write your goal.",
                         ),
                       );
                     }

@@ -120,8 +120,8 @@ export function RoadmapWaypointPeekSheet({
                 {done
                   ? tx("達成済み", "Completed")
                   : isActive
-                    ? tx("いま向かっている到達状態", "Where you’re heading now")
-                    : tx("まだ先の到達状態", "A later arrival state")}
+                    ? tx("いま向かっている中間地点", "Where you’re heading now")
+                    : tx("まだ先の中間地点", "A later arrival state")}
               </p>
             </div>
           </div>
@@ -164,7 +164,7 @@ export function RoadmapWaypointPeekSheet({
                     "If it stops feeling right as you go, you can review it anytime.",
                   )
                 : tx(
-                    "いまは手前の到達状態に集中。ここへ来たときにもう一度開けます。",
+                    "いまは手前のステップに集中。ここへ来たときにもう一度開けます。",
                     "Focus on the nearer state for now. You can open this again when you get here.",
                   )}
           </p>

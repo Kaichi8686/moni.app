@@ -275,7 +275,7 @@ export function RoadmapCreateSpace({
       if (!placement) {
         setError(
           tx(
-            `このマスの横は${ROADMAP_MAX_SIDES_PER_PARENT}個までです。別のマスへスライドしてください。`,
+            `このステップの横は${ROADMAP_MAX_SIDES_PER_PARENT}個までです。別のステップへスライドしてください。`,
             `Up to ${ROADMAP_MAX_SIDES_PER_PARENT} side steps here. Slide to another step.`,
           ),
         );
@@ -322,7 +322,7 @@ export function RoadmapCreateSpace({
       if (!placement) {
         setError(
           tx(
-            `横マスは各ステップ最大${ROADMAP_MAX_SIDES_PER_PARENT}個までです。`,
+            `横のステップは、1つにつき最大${ROADMAP_MAX_SIDES_PER_PARENT}個までです。`,
             `Each step can have up to ${ROADMAP_MAX_SIDES_PER_PARENT} side steps.`,
           ),
         );
@@ -409,7 +409,7 @@ export function RoadmapCreateSpace({
 
   function handlePickPosition() {
     if (!draft) {
-      setError(tx("追加するマスがありません。＋で追加してください", "No step to add. Tap + first."));
+      setError(tx("追加するステップがありません。＋で追加してください", "No step to add. Tap + first."));
       return;
     }
     if (introPhase !== "ready" || busy) return;
@@ -529,10 +529,10 @@ export function RoadmapCreateSpace({
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-36 pt-[max(4.25rem,calc(env(safe-area-inset-top)+3.5rem))]">
         <div className="mx-auto w-full max-w-lg px-4">
-          <h1 className="text-lg font-bold text-zinc-950">{tx("マスを追加してつなぐ", "Add and connect steps")}</h1>
+          <h1 className="text-lg font-bold text-zinc-950">{tx("ステップを追加してつなぐ", "Add and connect steps")}</h1>
           <p className="mt-1 text-[13px] leading-relaxed text-zinc-500">
             {tx(
-              `1つ目は広い側、2つ目以降は直前の横マスと逆側に置きます（各ステップ最大${ROADMAP_MAX_SIDES_PER_PARENT}個）。上下にスライドして場所を変えられます。`,
+              `1つ目は広い側、2つ目以降は直前のステップと逆側に置きます（各ステップ最大${ROADMAP_MAX_SIDES_PER_PARENT}個）。上下にスライドして場所を変えられます。`,
               `1st on the wider side, then alternate left/right (max ${ROADMAP_MAX_SIDES_PER_PARENT} per step). Slide to move.`,
             )}
           </p>
@@ -714,7 +714,7 @@ export function RoadmapCreateSpace({
                 selected
                 disabled={busy}
                 className="!w-auto pointer-events-none"
-                aria-label={tx("追加マス", "New step")}
+                aria-label={tx("追加するステップ", "New step")}
               >
                 <RoadmapStepMark markId={draft.icon} index={existingSteps.length} tone="create" />
               </RoadmapPathNode>

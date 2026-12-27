@@ -12,6 +12,7 @@ export function Block({
   r,
   rot,
   glow,
+  castShadow = true,
 }: {
   p: V3;
   s: V3;
@@ -19,10 +20,11 @@ export function Block({
   r?: number;
   rot?: V3;
   glow?: number;
+  castShadow?: boolean;
 }) {
   const radius = Math.min(r ?? 0.03, Math.min(...s) * 0.45);
   return (
-    <RoundedBox args={s} radius={radius} smoothness={3} position={p} rotation={rot} castShadow receiveShadow>
+    <RoundedBox args={s} radius={radius} smoothness={3} position={p} rotation={rot} castShadow={castShadow} receiveShadow>
       <meshStandardMaterial color={c} roughness={0.85} emissive={glow ? c : "#000000"} emissiveIntensity={glow ?? 0} />
     </RoundedBox>
   );
@@ -36,6 +38,7 @@ export function Cyl({
   rot,
   rTop,
   seg = 18,
+  castShadow = true,
 }: {
   p: V3;
   r: number;
@@ -44,9 +47,10 @@ export function Cyl({
   rot?: V3;
   rTop?: number;
   seg?: number;
+  castShadow?: boolean;
 }) {
   return (
-    <mesh position={p} rotation={rot} castShadow receiveShadow>
+    <mesh position={p} rotation={rot} castShadow={castShadow} receiveShadow>
       <cylinderGeometry args={[rTop ?? r, r, h, seg]} />
       <meshStandardMaterial color={c} roughness={0.8} />
     </mesh>

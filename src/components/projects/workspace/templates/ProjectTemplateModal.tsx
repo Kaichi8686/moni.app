@@ -88,7 +88,7 @@ export function ProjectTemplateModal({
     if (!canEdit) return;
     if (mode === "replace" && phases.length > 0) {
       const ok = window.confirm(
-        "既存のフェーズとタスクをすべて削除し、この型で置き換えます。よろしいですか？",
+        "既存のステップとタスクをすべて削除し、この型で置き換えます。よろしいですか？",
       );
       if (!ok) return;
     }
@@ -181,7 +181,7 @@ export function ProjectTemplateModal({
             <p className="mt-0.5 line-clamp-2 text-[11px] text-[#6B7280]">{item.description}</p>
           ) : null}
           <p className="mt-1 text-[10px] text-[#9CA3AF]">
-            {item.phaseCount} フェーズ
+            {item.phaseCount} ステップ
             {item.isBuiltin ? " · 標準" : item.isPublic ? " · 公開" : item.isOwn ? " · 自分" : ""}
           </p>
         </div>
@@ -278,7 +278,7 @@ export function ProjectTemplateModal({
             <div className="mb-4 rounded-md border border-rose-200 bg-rose-50/60 px-3 py-2.5">
               <p className="text-[12px] font-medium text-rose-900">いまのロードマップの形を消す</p>
               <p className="mt-1 text-[11px] leading-relaxed text-rose-800/90">
-                適用済みのフェーズ {phases.length} 件をまとめて削除します（ミッションは残ります）。
+                適用済みのステップ {phases.length} 件をまとめて削除します（ミッションは残ります）。
               </p>
               <button
                 type="button"
@@ -305,7 +305,7 @@ export function ProjectTemplateModal({
           {tab === "apply" ? (
             <div className="space-y-4">
               <p className="text-[12px] leading-relaxed text-[#6B7280]">
-                「内容を見る」で各フェーズのやることを確認してから適用できます。適用後もフェーズは自由に編集できます。
+                「内容を見る」で各ステップのやることを確認してから適用できます。適用後もステップは自由に編集できます。
               </p>
               {canEdit ? (
                 <fieldset className="rounded-md border border-[#E5E7EB] bg-[#FAFAFA] px-3 py-2">
@@ -317,7 +317,7 @@ export function ProjectTemplateModal({
                       checked={mode === "append"}
                       onChange={() => setMode("append")}
                     />
-                    末尾に追加（既存フェーズは残す）
+                    末尾に追加（既存ステップは残す）
                   </label>
                   <label className="mt-1 flex cursor-pointer items-center gap-2 text-[12px]">
                     <input
@@ -368,11 +368,11 @@ export function ProjectTemplateModal({
           ) : (
             <form className="space-y-3" onSubmit={(e) => void handleSave(e)}>
               <p className="text-[12px] leading-relaxed text-[#6B7280]">
-                いまのロードマップ（{phases.length} フェーズ）を型として保存し、別プロジェクトや次の挑戦で再利用できます。
+                いまのロードマップ（{phases.length} ステップ）を型として保存し、別プロジェクトや次の挑戦で再利用できます。
               </p>
               {phases.length === 0 ? (
                 <p className="rounded-md border border-dashed border-[#E5E7EB] px-3 py-4 text-center text-[12px] text-[#6B7280]">
-                  フェーズを追加してから保存してください。
+                  ステップを追加してから保存してください。
                 </p>
               ) : (
                 <>
