@@ -4,6 +4,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { addDays } from "date-fns";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
+import { useSceneVeil } from "@/components/projects/workspace/SceneVeil";
+import { StarterCelebration } from "@/components/projects/workspace/StarterCelebration";
 import { MissionPlanSheet } from "@/components/projects/workspace/missions/MissionPlanSheet";
 import { StepAchievedSheet } from "@/components/projects/workspace/missions/StepAchievedSheet";
 import { ProjectWhySheet } from "@/components/projects/workspace/missions/ProjectWhySheet";
@@ -29,9 +31,14 @@ import { buildStepJourney, roadmapProgressPct } from "@/lib/roadmap/stepJourney"
 import { promptsAfterStep, type StepPrompt } from "@/lib/roadmap/stepPrompts";
 import type { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { isIssueSubmitted } from "@/lib/workspace/issueWork";
-import { missionStreakDays, projectGoalDateKey, suggestGenreFromTitle } from "@/lib/workspace/missionHelpers";
+import {
+  isMissionDoing,
+  missionStreakDays,
+  projectGoalDateKey,
+  sortTodoMissions,
+  suggestGenreFromTitle,
+} from "@/lib/workspace/missionHelpers";
 import type { MissionIdea, MissionIdeaContext } from "@/lib/workspace/missionIdeas";
-import { sortIssuesByDueDate } from "@/lib/workspace/sortIssuesByDueDate";
 import { listStepTaskGenres } from "@/lib/workspace/taskGenres";
 
 type PhaseKind = "step" | "side" | "waypoint";
@@ -61,7 +68,7 @@ type Achieved = {
 
 /**
  * ロードマップとミッションをつなぐ1つの流れ。概要とミッションタブの両方で使う。
- * ステップを決める → ミッションを決める → こなす → 「できた？」 → 達成 → 次のステップ
+ * ステップを決める → ミッションを決める → こなす → ふり返って「できた！」 → 達成 → 次のステップ
  */
 export function useStepFlow({
   roadmap,
@@ -92,6 +99,10 @@ export function useStepFlow({
   const [gateError, setGateError] = useState("");
   const [achieved, setAchieved] = useState<Achieved | null>(null);
   const [nextStepOpen, setNextStepOpen] = useState(false);
+  /** はじめの道から開いたとき。全画面で決めて、できたら演出を出す */
+  const [nextStepFull, setNextStepFull] = useState(false);
+  const [firstStep, setFirstStep] = useState<{ id: string; title: string } | null>(null);
+  const { veil, runVeil } = useSceneVeil();
   const [reviewId, setReviewId] = useState<string | null>(null);
   /** 「中間地点に、まだ向かってる？」。答えたあと、next（なければ次のステップ決め）へ進む */
   const [check, setCheck] = useState<{
@@ -191,10 +202,18 @@ export function useStepFlow({
       endDate: addDays(start, isFirst ? 7 : 14).toISOString(),
       status: hasOpen ? "planned" : "in_progress",
     });
+    if (id && isFirst) {
+      // 「スタート」で見返すための記録。失敗しても、ステップ作りは止めない
+      await saveCoachingContext({
+        starterLog: { step: { text: values.title.trim(), at: start.toISOString() } },
+      }).catch(() => undefined);
+    }
     await reload();
     if (id) {
       onShowStep?.(id);
-      openPlan(id, { justDecided: true, known: values });
+      // 全画面のときは、演出を見せてからミッション決めへ進む
+      if (nextStepFull && nextStepOpen) setFirstStep({ id, title: values.title });
+      else openPlan(id, { justDecided: true, known: values });
     }
   }
 
@@ -256,9 +275,14 @@ export function useStepFlow({
     }
   }
 
+  function openNextStep() {
+    setNextStepFull(false);
+    setNextStepOpen(true);
+  }
+
   function goNext(next: { id: string; title: string } | null) {
     if (!next) {
-      if (canAdvance) setNextStepOpen(true);
+      if (canAdvance) openNextStep();
       return;
     }
     onShowStep?.(next.id);
@@ -392,7 +416,9 @@ export function useStepFlow({
         open={nextStepOpen}
         waypointTitle={activeWaypoint?.title}
         context={nextStepContext}
-        onClose={() => setNextStepOpen(false)}
+        fullScreen={nextStepFull}
+        onClose={() => (nextStepFull ? runVeil(() => setNextStepOpen(false)) : setNextStepOpen(false))}
+        onSubmitted={() => setNextStepOpen(false)}
         onReviewWaypoint={
           activeWaypoint && canAdvance
             ? () => {
@@ -403,6 +429,21 @@ export function useStepFlow({
         }
         onSubmit={(title) => createStep({ title })}
       />
+
+      {firstStep ? (
+        <StarterCelebration
+          finale
+          title={tx("最初の一歩が決まった！", "Your first step is set!")}
+          answer={firstStep.title}
+          onDone={() =>
+            runVeil(() => {
+              setFirstStep(null);
+              openPlan(firstStep.id, { justDecided: true, known: { title: firstStep.title } });
+            })
+          }
+        />
+      ) : null}
+      {veil}
 
       <RoadmapWaypointReviewSheet
         open={Boolean(reviewWaypoint)}
@@ -470,10 +511,11 @@ export function useStepFlow({
           kind={kindOf(gatePhase)}
           title={gatePhase.title}
           mark={gatePhase.goal?.trim() ?? ""}
-          clearedTitles={sortIssuesByDueDate(gateMissions.filter((issue) => isIssueSubmitted(issue))).map(
-            (issue) => issue.title,
-          )}
-          openCount={gateMissions.filter((issue) => !isIssueSubmitted(issue)).length}
+          key={gatePhase.id}
+          cleared={gateMissions
+            .filter((issue) => isIssueSubmitted(issue))
+            .sort((a, b) => (b.submittedAt ?? b.updatedAt).localeCompare(a.submittedAt ?? a.updatedAt))}
+          untouched={sortTodoMissions(gateMissions.filter((issue) => !isIssueSubmitted(issue) && !isMissionDoing(issue)))}
           busy={gateBusy}
           error={gateError}
           onClose={() => setGateId(null)}
@@ -538,7 +580,12 @@ export function useStepFlow({
     ideaContext,
     openPlan,
     openGate,
-    openNextStep: () => setNextStepOpen(true),
+    openNextStep,
+    openFirstStep: () =>
+      runVeil(() => {
+        setNextStepFull(true);
+        setNextStepOpen(true);
+      }),
     openWhy: () => setAsking({ prompt: "why", after: null }),
     openWaypointCreate: () => setAsking({ prompt: "waypoint", after: null }),
     openReview: (waypointId: string) => setReviewId(waypointId),

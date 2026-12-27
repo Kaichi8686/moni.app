@@ -21,7 +21,7 @@ import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadma
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
-import { shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
+import { buildStartEntries, shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   firstOpenWaypoint,
@@ -50,7 +50,7 @@ export default function WorkspaceOverview() {
     reload,
   } = useProjectWorkspace();
   const roadmap = useRoadmapProject(projectId);
-  /** ステップを決める → ミッション → 「できた？」 → 次のステップ（ミッションタブと同じ流れ） */
+  /** ステップを決める → ミッション → ふり返って「できた！」 → 次のステップ（ミッションタブと同じ流れ） */
   const flow = useStepFlow({ roadmap });
   const projectBrief = resolveProjectBrief({
     coachingContext,
@@ -233,15 +233,18 @@ export default function WorkspaceOverview() {
     return (
       <>
       <div className="mx-auto max-w-3xl pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pt-3">
+        <div className="-mx-4 -mt-7 mb-7 md:-mx-6 md:-mt-8">
+          <ProjectOfficePreview projectId={projectId} userId={uid} displayName={selfName} />
+        </div>
         <ProjectDeletionVoteBanner />
         <StarterRoad
-          projectName={project.name}
           states={starterStates(starter)}
           values={{ idea, goal: projectGoal, who: starter.who || problemMotivation }}
           stepReady={roadmap.canEdit}
           onSave={async (square, value) => {
+            const starterLog = { [square]: { text: value, at: new Date().toISOString() } };
             if (square === "who") {
-              await saveCoachingContext({ starterWho: value });
+              await saveCoachingContext({ starterWho: value, starterLog });
               return;
             }
             await persistProjectMotivationAndGoal({
@@ -252,12 +255,13 @@ export default function WorkspaceOverview() {
               projectGoal: square === "goal" ? value : projectGoal,
               whatToDo: square === "idea" ? value : idea,
             });
+            await saveCoachingContext({ starterLog });
             await reload();
           }}
           onSkip={(square) =>
             saveCoachingContext({ starterSkipped: [...starter.skipped.filter((item) => item !== square), square] })
           }
-          onDecideStep={flow.openNextStep}
+          onDecideStep={flow.openFirstStep}
         />
       </div>
       {flow.element}
@@ -365,6 +369,16 @@ export default function WorkspaceOverview() {
               currentStepId={currentStep?.id ?? null}
               listHref={roadmapEditHref}
               goalTitle={projectGoal}
+              startEntries={buildStartEntries({
+                log: coachingContext.starterLog,
+                skipped: starter.skipped,
+                current: {
+                  idea,
+                  goal: projectGoal,
+                  who: starter.who,
+                  step: segmentPhases.flat()[0]?.title ?? "",
+                },
+              })}
               onSelectWaypoint={(index) => {
                 const waypoint = waypointItems[index];
                 if (!waypoint) return;
@@ -419,7 +433,7 @@ export default function WorkspaceOverview() {
               <div className="mt-4 flex flex-col gap-3.5">
                 {stepCleared && flow.canAdvance ? (
                   <DuoButton fullWidth onClick={() => flow.openGate(currentStep.id)}>
-                    {tx("「できた？」をたしかめる", "Check the step")}
+                    {tx("次のステップへ", "Go to the next step")}
                   </DuoButton>
                 ) : currentStep.issueTotal === 0 && canEdit ? (
                   <DuoButton fullWidth onClick={() => flow.openPlan(currentStep.id)}>
@@ -439,7 +453,7 @@ export default function WorkspaceOverview() {
                     onClick={() => flow.openGate(currentStep.id)}
                     className={`${MISSION_BTN_WHITE} min-h-[50px] w-full rounded-2xl text-[15px] shadow-[0_4px_0_#e3e5e8] enabled:active:translate-y-[4px]`}
                   >
-                    {tx("「できた？」をたしかめる", "Check the step")}
+                    {tx("次のステップへ", "Go to the next step")}
                   </button>
                 ) : null}
               </div>

@@ -2996,3 +2996,88 @@ html.moni-goal-stuck .project-workspace-header {
   color: rgba(24, 24, 27, 0.38);
   pointer-events: none;
 }
+
+/* はじめの道：いまのマスから、黄色い輪が外へ広がる。消えきって、ひと呼吸おいてから、もう一度広がる */
+.starter-ring {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 2.5px);
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border: 4px solid #ffd84d;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: starter-ring-spread 1.9s ease-out infinite;
+}
+
+@keyframes starter-ring-spread {
+  0% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  12% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.9;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
+/* マスができたときの演出 */
+.starter-pop {
+  animation: starter-pop 0.55s cubic-bezier(0.34, 1.7, 0.5, 1) backwards;
+}
+
+.starter-burst {
+  position: absolute;
+  inset: 0;
+  border: 8px solid #ffd84d;
+  border-radius: 9999px;
+  animation: starter-burst 0.9s ease-out 0.15s both;
+}
+
+.starter-rise {
+  animation: starter-rise 0.4s ease-out 0.25s backwards;
+}
+
+@keyframes starter-pop {
+  from {
+    transform: scale(0.2);
+  }
+}
+
+@keyframes starter-burst {
+  from {
+    opacity: 1;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+@keyframes starter-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* 動きを減らす設定では、輪は止めて出し、演出は動かさない */
+@media (prefers-reduced-motion: reduce) {
+  .starter-ring,
+  .starter-pop,
+  .starter-rise {
+    animation: none;
+  }
+  .starter-burst {
+    display: none;
+  }
+}

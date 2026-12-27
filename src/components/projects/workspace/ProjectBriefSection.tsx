@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { motion } from "framer-motion";
 import { ProjectBriefComposer } from "@/components/projects/workspace/ProjectBriefComposer";
 import { ProjectGoalBanner } from "@/components/projects/workspace/ProjectGoalBanner";
+import { SceneVeil } from "@/components/projects/workspace/SceneVeil";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
@@ -38,26 +38,6 @@ function subscribeNoop() {
 
 function useIsClient() {
   return useSyncExternalStore(subscribeNoop, () => true, () => false);
-}
-
-/**
- * アイデアタブ「育てる」と同じうっすらベール切替（色は薄いオレンジ）。
- * in: 0 → 0.88 / out: 0.88 → 0（画面差し替えはベールの裏で行う）
- */
-function SceneVeil({ phase }: { phase: "in" | "out" }) {
-  return (
-    <motion.div
-      key={phase === "in" ? "brief-veil-in" : "brief-veil-out"}
-      className="pointer-events-none fixed inset-0 z-[310] bg-[#FFF4E8]"
-      initial={{ opacity: phase === "in" ? 0 : 0.88 }}
-      animate={{ opacity: phase === "in" ? 0.88 : 0 }}
-      transition={{
-        duration: phase === "in" ? 0.34 : 0.4,
-        ease: phase === "in" ? "easeInOut" : "easeOut",
-      }}
-      aria-hidden
-    />
-  );
 }
 
 export function ProjectBriefSection({ onSaved }: { /** ゴールを保存し、画面に反映したあと */ onSaved?: () => void }) {
