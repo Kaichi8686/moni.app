@@ -9,15 +9,13 @@ import {
   type ProjectRecruitment,
 } from "@/lib/projects/projectRecruitments";
 import { applyToRecruitment } from "@/lib/projects/projectRecruitmentApplications";
+import { DiscoverProjectLists, type DiscoverProjectItem } from "@/components/explore/DiscoverProjectLists";
 import {
   DISCOVER_LINK_BUTTON,
   DISCOVER_TEXTAREA,
   DiscoverDetailHeader,
   DiscoverEmpty,
-  DiscoverListTitle,
   DiscoverSearchField,
-  DiscoverTile,
-  DiscoverTileGrid,
   DiscoverTileSkeleton,
 } from "@/components/explore/discoverUi";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
@@ -172,7 +170,7 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       .map(({ r }) => r);
   }, [allRows, query, matchById]);
 
-  const hasSimilarInList = browseList.some((r) => (matchById.get(r.id)?.score ?? 0) > 0);
+  const searching = Boolean(query.trim());
 
   async function submitJoin(row: ProjectRecruitment) {
     if (!supabase || !uid) {
@@ -203,6 +201,25 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
 
   if (!supabase) return null;
 
+  const items: DiscoverProjectItem[] = browseList.map((r) => {
+    const match = matchById.get(r.id);
+    return {
+      id: r.id,
+      projectId: r.projectId,
+      title: r.title,
+      sub: r.projectName,
+      reason: similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project"),
+      category: lineLabel(r.projectBusinessType, tx),
+      thumbnailUrl: r.projectThumbnailUrl,
+      mine: memberIds.has(r.projectId),
+      onOpen: () => {
+        setDetail(r);
+        setJoinMsgDraft("");
+      },
+    };
+  });
+  const picks = searching ? [] : items.filter((item) => item.reason);
+
   return (
     <div className="h-full">
       {externalQuery === undefined ? (
@@ -217,15 +234,6 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       {toast ? <p className="mb-3 text-[14px] font-bold text-[#A85600]">{toast}</p> : null}
 
       <div className={externalQuery === undefined ? "mt-5" : ""}>
-        {!loading && browseList.length > 0 ? (
-          <DiscoverListTitle>
-            {query.trim()
-              ? tx(`${browseList.length}件見つかりました`, `${browseList.length} found`)
-              : hasSimilarInList
-                ? tx("あなたの興味に近い募集", "Open roles matching your interests")
-                : tx("仲間募集中（最近更新）", "Open roles (recently updated)")}
-          </DiscoverListTitle>
-        ) : null}
         {loading ? <DiscoverTileSkeleton /> : null}
         {!loading && browseList.length === 0 ? (
           <DiscoverEmpty
@@ -245,27 +253,17 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
           />
         ) : null}
         {!loading && browseList.length > 0 ? (
-          <DiscoverTileGrid>
-            {browseList.map((r) => {
-              const match = matchById.get(r.id);
-              return (
-                <DiscoverTile
-                  key={r.id}
-                  projectId={r.projectId}
-                  title={r.title}
-                  sub={r.projectName}
-                  reason={similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project")}
-                  category={lineLabel(r.projectBusinessType, tx)}
-                  thumbnailUrl={r.projectThumbnailUrl}
-                  mine={memberIds.has(r.projectId)}
-                  onOpen={() => {
-                    setDetail(r);
-                    setJoinMsgDraft("");
-                  }}
-                />
-              );
-            })}
-          </DiscoverTileGrid>
+          <DiscoverProjectLists
+            key={query.trim()}
+            picks={picks}
+            picksTitle={tx("興味が近い募集", "Roles matching your interests")}
+            rest={items.filter((item) => !picks.includes(item))}
+            restTitle={
+              searching
+                ? tx(`${items.length}件見つかりました`, `${items.length} found`)
+                : tx("新しい募集", "New open roles")
+            }
+          />
         ) : null}
       </div>
 

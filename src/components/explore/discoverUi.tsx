@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { ArrowLeft, Search, X } from "lucide-react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
 
 /** 探すタブの部品。はじめの道・ミッションと同じ「2pxの枠＋ぼかしなしの下の厚み」でそろえる */
 
@@ -101,77 +100,6 @@ export function DiscoverTileSkeleton({ count = 6 }: { count?: number }) {
         <Skeleton key={i} className="aspect-[4/5] w-full rounded-[18px]" />
       ))}
     </div>
-  );
-}
-
-export function DiscoverTileGrid({ children }: { children: ReactNode }) {
-  return <ul className={DISCOVER_GRID}>{children}</ul>;
-}
-
-/** プロジェクトと募集の一覧で共通のカード */
-export function DiscoverTile({
-  projectId,
-  title,
-  sub,
-  reason,
-  category,
-  thumbnailUrl,
-  recruiting,
-  mine,
-  onOpen,
-}: {
-  projectId: string;
-  title: string;
-  /** 題名の下の1行（求める人・プロジェクト名） */
-  sub?: string | null;
-  /** 自分との共通点。あれば系統の代わりに出す */
-  reason?: string | null;
-  category: string;
-  thumbnailUrl?: string | null;
-  recruiting?: boolean;
-  mine?: boolean;
-  onOpen: () => void;
-}) {
-  const { tx } = useI18n();
-  const thumb = thumbnailUrl?.trim();
-  return (
-    <li className="min-w-0">
-      <button
-        type="button"
-        onClick={onOpen}
-        className={`${DISCOVER_CARD} ${DISCOVER_FOCUS}`}
-      >
-        <span className="relative block aspect-[4/3] w-full overflow-hidden bg-[#f1f3f4]">
-          {thumb ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumb} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span
-              className={`flex h-full w-full items-center justify-center text-5xl font-black text-white ${PROJECT_ICON_BG[projectHashIndex(projectId, PROJECT_ICON_BG.length)]}`}
-              aria-hidden
-            >
-              {(title.trim().charAt(0) || "P").toUpperCase()}
-            </span>
-          )}
-          {mine || recruiting ? (
-            <span className="absolute bottom-2 left-2 rounded-full bg-white px-2.5 py-1 text-[11px] font-extrabold leading-none text-[#A85600]">
-              {mine ? tx("あなたの募集", "Yours") : tx("仲間募集中", "Recruiting")}
-            </span>
-          ) : null}
-        </span>
-        <span className="flex w-full min-w-0 flex-1 flex-col px-3 pb-3 pt-2.5">
-          <span className="line-clamp-2 w-full break-words text-[15px] font-extrabold leading-snug text-[#202124] [overflow-wrap:anywhere]">
-            {title}
-          </span>
-          {sub ? <span className="mt-0.5 line-clamp-1 w-full text-[12px] text-[#5F6368]">{sub}</span> : null}
-          <span
-            className={`mt-auto line-clamp-1 w-full pt-1.5 text-[12px] ${reason ? "font-bold text-[#A85600]" : "text-[#5F6368]"}`}
-          >
-            {reason || category}
-          </span>
-        </span>
-      </button>
-    </li>
   );
 }
 

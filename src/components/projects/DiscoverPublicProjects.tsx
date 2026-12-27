@@ -7,15 +7,13 @@ import { supabase } from "@/lib/supabase";
 import type { ProjectRow } from "@/lib/projects/types";
 import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
 import { hasProjectBriefContent, resolveProjectBrief } from "@/lib/projects/projectBrief";
+import { DiscoverProjectLists, type DiscoverProjectItem } from "@/components/explore/DiscoverProjectLists";
 import {
   DISCOVER_LINK_BUTTON,
   DISCOVER_TEXTAREA,
   DiscoverDetailHeader,
   DiscoverEmpty,
-  DiscoverListTitle,
   DiscoverSearchField,
-  DiscoverTile,
-  DiscoverTileGrid,
   DiscoverTileSkeleton,
 } from "@/components/explore/discoverUi";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
@@ -268,7 +266,7 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
     });
   }, [allProjects, memberIds, query, recruitBoard, matchById]);
 
-  const hasSimilarInList = browseList.some((p) => (matchById.get(p.id)?.score ?? 0) > 0);
+  const searching = Boolean(query.trim());
 
   async function submitJoin(projectId: string) {
     if (!supabase || !uid) {
@@ -319,6 +317,31 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
     return tx("系統未設定", "Uncategorized");
   }
 
+  const items: DiscoverProjectItem[] = browseList.map((p) => {
+    const recruiting = Boolean(p.recruitment_target?.trim() || p.recruitment_message?.trim());
+    const wanted = p.recruitment_target?.trim() || (recruiting ? tx("仲間募集", "Recruiting") : "");
+    const match = matchById.get(p.id);
+    return {
+      id: p.id,
+      projectId: p.id,
+      title: recruitBoard ? wanted : p.name,
+      sub: recruitBoard ? p.name : p.recruitment_target?.trim(),
+      reason: similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project"),
+      category: lineLabel(p.business_type),
+      thumbnailUrl: p.thumbnail_url,
+      recruiting: recruiting && !recruitBoard,
+      mine: memberIds.has(p.id),
+      onOpen: () => {
+        setDetailProject(p);
+        setJoinMsgDraft("");
+      },
+    };
+  });
+  const similar = items.filter((item) => item.reason);
+  // 興味が近いものが少ないときは、仲間を募集しているプロジェクトも一緒に並べる
+  const fill = similar.length < 3 ? items.filter((item) => !item.reason && item.recruiting) : [];
+  const picks = searching ? [] : [...similar, ...fill];
+
   return (
     <div className="h-full">
       {showSectionHeader ? (
@@ -360,22 +383,6 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       ) : null}
 
       <div className={externalQuery === undefined ? "mt-5" : ""}>
-        {!loading && browseList.length > 0 && !query.trim() ? (
-          <DiscoverListTitle>
-            {hasSimilarInList
-              ? recruitBoard
-                ? tx("あなたの興味に近い募集", "Open roles matching your interests")
-                : tx("あなたの興味に近いプロジェクト", "Projects matching your interests")
-              : recruitBoard
-                ? tx("仲間募集中（最近更新）", "Open roles (recently updated)")
-                : tx("注目のプロジェクト（最近更新）", "Featured projects (recently updated)")}
-          </DiscoverListTitle>
-        ) : null}
-        {!loading && browseList.length > 0 && query.trim() ? (
-          <DiscoverListTitle>
-            {tx(`${browseList.length}件見つかりました`, `${browseList.length} found`)}
-          </DiscoverListTitle>
-        ) : null}
         {loading ? <DiscoverTileSkeleton /> : null}
         {!loading && browseList.length === 0 ? (
           <DiscoverEmpty
@@ -400,30 +407,27 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
           />
         ) : null}
         {!loading && browseList.length > 0 ? (
-          <DiscoverTileGrid>
-            {browseList.map((p) => {
-              const recruiting = Boolean(p.recruitment_target?.trim() || p.recruitment_message?.trim());
-              const wanted = p.recruitment_target?.trim() || (recruiting ? tx("仲間募集", "Recruiting") : "");
-              const match = matchById.get(p.id);
-              return (
-                <DiscoverTile
-                  key={p.id}
-                  projectId={p.id}
-                  title={recruitBoard ? wanted : p.name}
-                  sub={recruitBoard ? p.name : p.recruitment_target?.trim()}
-                  reason={similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project")}
-                  category={lineLabel(p.business_type)}
-                  thumbnailUrl={p.thumbnail_url}
-                  recruiting={recruiting && !recruitBoard}
-                  mine={memberIds.has(p.id)}
-                  onOpen={() => {
-                    setDetailProject(p);
-                    setJoinMsgDraft("");
-                  }}
-                />
-              );
-            })}
-          </DiscoverTileGrid>
+          <DiscoverProjectLists
+            key={query.trim()}
+            picks={picks}
+            picksTitle={
+              recruitBoard
+                ? tx("興味が近い募集", "Roles matching your interests")
+                : fill.length === 0
+                  ? tx("興味が近いプロジェクト", "Projects matching your interests")
+                  : similar.length === 0
+                    ? tx("仲間を募集中", "Recruiting now")
+                    : tx("おすすめのプロジェクト", "Suggested projects")
+            }
+            rest={items.filter((item) => !picks.includes(item))}
+            restTitle={
+              searching
+                ? tx(`${items.length}件見つかりました`, `${items.length} found`)
+                : recruitBoard
+                  ? tx("新しい募集", "New open roles")
+                  : tx("ほかのプロジェクト", "More projects")
+            }
+          />
         ) : null}
       </div>
 
