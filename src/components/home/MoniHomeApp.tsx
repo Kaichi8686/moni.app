@@ -7,8 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
+import { DISCOVER_PEOPLE_GRID, DiscoverPeopleSkeleton } from "@/components/explore/discoverUi";
 import { ExploreFriendCard } from "@/components/explore/ExploreFriendCard";
-import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { HOME_PROJECTS_HREF, resolveAppEntryHref } from "@/lib/navigation/homeProjects";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
@@ -5125,7 +5125,7 @@ export function MoniHomeApp() {
                         : "Results"}
                   </p>
                 ) : null}
-                {matchLoading ? <CardGridSkeleton count={6} className="mt-4" /> : null}
+                {matchLoading ? <DiscoverPeopleSkeleton /> : null}
                 {!matchLoading && matches.length === 0 ? (
                   <div className="mt-4 rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-8 text-center">
                     <p className="text-sm font-medium text-zinc-700">
@@ -5136,7 +5136,7 @@ export function MoniHomeApp() {
                     <p className="mt-2 text-[12px] text-zinc-500">{tx("名前・得意分野・目標から検索できます", "Search by name, strengths, or goals.")}</p>
                   </div>
                 ) : null}
-                <ul className="mt-2 grid grid-cols-2 gap-3 pb-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                <ul className={`mt-2 pb-2 ${DISCOVER_PEOPLE_GRID}`}>
                   {!matchLoading
                     ? matches.map((m) => (
                         <ExploreFriendCard

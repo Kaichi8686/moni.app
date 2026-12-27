@@ -7,7 +7,18 @@ import { supabase } from "@/lib/supabase";
 import type { ProjectRow } from "@/lib/projects/types";
 import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
 import { hasProjectBriefContent, resolveProjectBrief } from "@/lib/projects/projectBrief";
-import { StackSkeleton } from "@/components/ui/Skeleton";
+import {
+  DISCOVER_LINK_BUTTON,
+  DISCOVER_TEXTAREA,
+  DiscoverDetailHeader,
+  DiscoverEmpty,
+  DiscoverListTitle,
+  DiscoverSearchField,
+  DiscoverTile,
+  DiscoverTileGrid,
+  DiscoverTileSkeleton,
+} from "@/components/explore/discoverUi";
+import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { EMPTY_SIMILARITY_TAGS, fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
 import { hasAnySimilarityTags, type SimilarityResult, type SimilarityTags } from "@/lib/discover/recommendFriends";
@@ -312,12 +323,12 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
     <div className="h-full">
       {showSectionHeader ? (
         <div className="mb-3">
-          <h4 className="text-sm font-semibold text-zinc-900">
+          <h4 className="text-sm font-semibold text-[#202124]">
             {recruitBoard
               ? tx("仲間を募集中のプロジェクト", "Projects recruiting teammates")
               : tx("プロジェクトを探す", "Discover projects")}
           </h4>
-          <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+          <p className="mt-1 text-[11px] leading-relaxed text-[#5F6368]">
             {recruitBoard
               ? tx(
                   "欲しい人材を公開しているプロジェクトだけ表示します。カードをタップして詳細を見られます。",
@@ -332,42 +343,25 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
       ) : null}
 
       {externalQuery === undefined ? (
-      <form
-        className="grid grid-cols-[minmax(0,1fr)_48px] gap-2 sm:grid-cols-[minmax(0,1fr)_112px]"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <input
-          className="min-h-[44px] w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 sm:text-sm"
-          placeholder={tx("欲しい人材・キーワードで検索", "Search by talent or keyword")}
+        <DiscoverSearchField
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label={
+          onChange={setQuery}
+          placeholder={tx("欲しい人材・キーワードで検索", "Search by talent or keyword")}
+          label={
             recruitBoard
               ? tx("募集を検索", "Search open roles")
               : tx("公開プロジェクトを検索", "Search public projects")
           }
         />
-        <button
-          type="submit"
-          className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-zinc-900 bg-zinc-900 px-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-zinc-800 active:scale-[0.98] sm:px-4 sm:text-sm"
-          aria-label={tx("絞り込む", "Search")}
-        >
-          <svg className="h-5 w-5 sm:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-4-4" />
-          </svg>
-          <span className="hidden sm:inline">{tx("絞り込む", "Search")}</span>
-        </button>
-      </form>
       ) : null}
 
       {toast ? (
-        <p className={`mt-2 text-xs font-medium ${toastOk ? "text-emerald-700" : "text-rose-600"}`}>{toast}</p>
+        <p className={`mb-3 text-[14px] font-bold ${toastOk ? "text-[#A85600]" : "text-rose-600"}`}>{toast}</p>
       ) : null}
 
-      <div className="mt-3">
+      <div className={externalQuery === undefined ? "mt-5" : ""}>
         {!loading && browseList.length > 0 && !query.trim() ? (
-          <p className="mb-2 text-[12px] font-semibold text-zinc-500">
+          <DiscoverListTitle>
             {hasSimilarInList
               ? recruitBoard
                 ? tx("あなたの興味に近い募集", "Open roles matching your interests")
@@ -375,18 +369,18 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
               : recruitBoard
                 ? tx("仲間募集中（最近更新）", "Open roles (recently updated)")
                 : tx("注目のプロジェクト（最近更新）", "Featured projects (recently updated)")}
-          </p>
+          </DiscoverListTitle>
         ) : null}
         {!loading && browseList.length > 0 && query.trim() ? (
-          <p className="mb-2 text-[12px] font-semibold text-zinc-500">
+          <DiscoverListTitle>
             {tx(`${browseList.length}件見つかりました`, `${browseList.length} found`)}
-          </p>
+          </DiscoverListTitle>
         ) : null}
-        {loading ? <StackSkeleton count={5} className="py-2" /> : null}
+        {loading ? <DiscoverTileSkeleton /> : null}
         {!loading && browseList.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-8 text-center">
-            <p className="text-sm font-medium text-zinc-700">
-              {query.trim()
+          <DiscoverEmpty
+            title={
+              query.trim()
                 ? recruitBoard
                   ? tx("条件に合う募集はありません。", "No open roles match your search.")
                   : tx("条件に合う公開プロジェクトはありません。", "No public projects match your search.")
@@ -394,93 +388,42 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                   ? tx("まだ公開中の募集がありません。", "No open recruitments yet.")
                   : uid
                     ? tx("まだおすすめが少ないです。検索して探してみましょう。", "Few recommendations yet. Try searching.")
-                    : tx("ログインすると公開プロジェクトに応募できます。", "Sign in to apply to public projects.")}
-            </p>
-            {!query.trim() ? (
-              <p className="mt-2 text-[12px] text-zinc-500">
-                {recruitBoard
+                    : tx("ログインすると公開プロジェクトに応募できます。", "Sign in to apply to public projects.")
+            }
+            hint={
+              query.trim()
+                ? undefined
+                : recruitBoard
                   ? tx("プロジェクトの「募集」から欲しい人材を公開できます", "Post open roles from a project’s Recruit screen.")
-                  : tx("名前・説明・カテゴリから検索できます", "Search by name, description, or category.")}
-              </p>
-            ) : null}
-          </div>
+                  : tx("名前・説明・カテゴリから検索できます", "Search by name, description, or category.")
+            }
+          />
         ) : null}
         {!loading && browseList.length > 0 ? (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <DiscoverTileGrid>
             {browseList.map((p) => {
-              const c = PROJECT_ICON_BG[projectHashIndex(p.id, PROJECT_ICON_BG.length)];
-              const thumb = p.thumbnail_url?.trim();
               const recruiting = Boolean(p.recruitment_target?.trim() || p.recruitment_message?.trim());
-              const isMine = memberIds.has(p.id);
+              const wanted = p.recruitment_target?.trim() || (recruiting ? tx("仲間募集", "Recruiting") : "");
               const match = matchById.get(p.id);
-              const reason = similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project");
               return (
-                <li key={p.id} className="min-w-0">
-                  <button
-                    type="button"
-                    className="group flex w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-200/90 bg-white text-left shadow-md transition hover:-translate-y-0.5 hover:shadow-lg active:opacity-90"
-                    onClick={() => {
-                      setDetailProject(p);
-                      setJoinMsgDraft("");
-                    }}
-                  >
-                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-zinc-100">
-                      {thumb ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={thumb}
-                          alt=""
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <span
-                          className={`flex h-full w-full items-center justify-center text-4xl font-semibold text-white sm:text-5xl ${c}`}
-                        >
-                          {(p.name.trim().charAt(0) || "P").toUpperCase()}
-                        </span>
-                      )}
-                      {isMine ? (
-                        <span className="absolute left-2 top-2 rounded-md bg-zinc-900/75 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                          {tx("あなた", "You")}
-                        </span>
-                      ) : null}
-                    </div>
-                    <span className="flex w-full min-w-0 flex-col gap-0.5 px-2.5 py-2.5">
-                      {recruitBoard ? (
-                        <>
-                          <span className="line-clamp-2 w-full break-words [overflow-wrap:anywhere] text-[14px] font-semibold leading-snug text-zinc-900 sm:text-[15px]">
-                            {p.recruitment_target?.trim() || tx("仲間募集", "Recruiting")}
-                          </span>
-                          <span className="line-clamp-1 w-full text-[11px] font-medium text-zinc-500">
-                            {p.name}
-                          </span>
-                          <span className="line-clamp-1 w-full text-[10px] font-semibold text-indigo-800 sm:text-[11px]">
-                            {reason ?? lineLabel(p.business_type)}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="line-clamp-2 w-full break-words [overflow-wrap:anywhere] text-[14px] font-semibold leading-snug text-zinc-900 sm:text-[15px]">
-                            {p.name}
-                          </span>
-                          <span className="line-clamp-1 w-full text-[10px] font-semibold text-indigo-800 sm:text-[11px]">
-                            {reason ?? lineLabel(p.business_type)}
-                          </span>
-                          <span
-                            className={`line-clamp-1 w-full text-[11px] font-medium ${recruiting ? "text-emerald-700" : "text-zinc-500"}`}
-                          >
-                            {recruiting
-                              ? p.recruitment_target?.trim() || tx("仲間募集", "Recruiting")
-                              : tx("公開中", "Public")}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  </button>
-                </li>
+                <DiscoverTile
+                  key={p.id}
+                  projectId={p.id}
+                  title={recruitBoard ? wanted : p.name}
+                  sub={recruitBoard ? p.name : p.recruitment_target?.trim()}
+                  reason={similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project")}
+                  category={lineLabel(p.business_type)}
+                  thumbnailUrl={p.thumbnail_url}
+                  recruiting={recruiting && !recruitBoard}
+                  mine={memberIds.has(p.id)}
+                  onOpen={() => {
+                    setDetailProject(p);
+                    setJoinMsgDraft("");
+                  }}
+                />
               );
             })}
-          </ul>
+          </DiscoverTileGrid>
         ) : null}
       </div>
 
@@ -492,25 +435,16 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
               aria-modal="true"
               aria-labelledby="project-detail-title"
             >
-              <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-3 py-2.5">
-                <button
-                  type="button"
-                  className="rounded-full p-2.5 text-lg leading-none text-zinc-700 transition hover:bg-zinc-100"
-                  onClick={() => setDetailProject(null)}
-                  aria-label={tx("閉じる", "Close")}
-                >
-                  ←
-                </button>
-                <h3 id="project-detail-title" className="text-sm font-semibold text-zinc-900">
-                  {tx("プロジェクト詳細", "Project details")}
-                </h3>
-                <span className="w-11 shrink-0" aria-hidden />
-              </div>
+              <DiscoverDetailHeader
+                id="project-detail-title"
+                title={tx("プロジェクト詳細", "Project details")}
+                onClose={() => setDetailProject(null)}
+              />
 
               <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4 pt-4">
                   <div className="flex gap-3">
-                    <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-indigo-50 ring-1 ring-indigo-100">
+                    <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-[#f1f3f4]">
                       {detail.thumbnail_url?.trim() ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={detail.thumbnail_url.trim()} alt="" className="h-full w-full object-cover" />
@@ -523,8 +457,8 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                       )}
                     </div>
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <p className="text-[22px] font-bold leading-tight tracking-tight text-zinc-900">{detail.name}</p>
-                      <p className="mt-1 text-xs text-zinc-500">{typeLabel(detail.business_type ?? null)}</p>
+                      <p className="text-[24px] font-black leading-tight text-[#202124]">{detail.name}</p>
+                      <p className="mt-1 text-xs text-[#5F6368]">{typeLabel(detail.business_type ?? null)}</p>
                       {detail.category?.trim() ? (
                         <p className="mt-1.5 inline-block rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
                           {detail.category}
@@ -544,33 +478,33 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                           <>
                             {brief.problemMotivation ? (
                               <div>
-                                <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                                <dt className="text-[13px] font-extrabold text-[#5F6368]">
                                   {tx(
                                     "どのようなことを解決したくて思いついたか",
                                     "What problem sparked this project",
                                   )}
                                 </dt>
-                                <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-zinc-800">
+                                <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-[#202124]">
                                   {brief.problemMotivation}
                                 </dd>
                               </div>
                             ) : null}
                             {brief.projectGoal ? (
                               <div>
-                                <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                                <dt className="text-[13px] font-extrabold text-[#5F6368]">
                                   {tx("このプロジェクトのゴール", "Project goal")}
                                 </dt>
-                                <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-zinc-800">
+                                <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-[#202124]">
                                   {brief.projectGoal}
                                 </dd>
                               </div>
                             ) : null}
                             {brief.whatToDo ? (
                               <div>
-                                <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                                <dt className="text-[13px] font-extrabold text-[#5F6368]">
                                   {tx("何をするのか", "What we’ll do")}
                                 </dt>
-                                <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-zinc-800">
+                                <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-[#202124]">
                                   {brief.whatToDo}
                                 </dd>
                               </div>
@@ -580,43 +514,43 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                       }
                       return (
                         <div>
-                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                          <dt className="text-[13px] font-extrabold text-[#5F6368]">
                             {tx("説明", "Description")}
                           </dt>
-                          <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-zinc-800">
+                          <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-[#202124]">
                             {detail.description?.trim() || tx("未設定", "Not set")}
                           </dd>
                         </div>
                       );
                     })()}
                     <div>
-                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                      <dt className="text-[13px] font-extrabold text-[#5F6368]">
                         {tx("発足", "Launched")}
                       </dt>
-                      <dd className="mt-1 text-zinc-800">{formatLaunchedAt(detail.created_at, locale)}</dd>
+                      <dd className="mt-1 text-[#202124]">{formatLaunchedAt(detail.created_at, locale)}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                      <dt className="text-[13px] font-extrabold text-[#5F6368]">
                         {tx("オーナー", "Owner")}
                       </dt>
-                      <dd className="mt-1 text-zinc-800">
+                      <dd className="mt-1 text-[#202124]">
                         {ownerNames[detail.owner_id] ?? tx("オーナー", "Owner")}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                      <dt className="text-[13px] font-extrabold text-[#5F6368]">
                         {tx("欲しい仲間・姿勢", "Who we’re looking for")}
                       </dt>
-                      <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-zinc-800">
+                      <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-[#202124]">
                         {detail.recruitment_target?.trim() || tx("未設定", "Not set")}
                       </dd>
                     </div>
                     {(detail.recruitment_message ?? "").trim() ? (
                       <div>
-                        <dt className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
+                        <dt className="text-[13px] font-extrabold text-[#5F6368]">
                           {tx("理念・ビジョン", "Vision")}
                         </dt>
-                        <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-zinc-800">
+                        <dd className="mt-1 whitespace-pre-wrap leading-relaxed text-[#202124]">
                           {detail.recruitment_message}
                         </dd>
                       </div>
@@ -624,14 +558,14 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                   </dl>
 
                   {memberIds.has(detail.id) ? (
-                    <p className="mt-6 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2 text-center text-[12px] leading-relaxed text-emerald-800">
+                    <p className="mt-6 rounded-2xl bg-[#FFF4E0] px-4 py-3 text-center text-[13px] leading-relaxed text-[#8A4A00]">
                       {tx(
                         "これはあなたのプロジェクトの募集です。探すタブにもこのように表示されます。",
                         "This is your project’s recruitment. This is how it appears on Discover.",
                       )}
                     </p>
                   ) : (
-                    <p className="mt-6 rounded-xl border border-zinc-100 bg-zinc-50 px-3 py-2 text-center text-[12px] leading-relaxed text-zinc-500">
+                    <p className="mt-6 rounded-2xl bg-[#f8f9fa] px-4 py-3 text-center text-[13px] leading-relaxed text-[#5F6368]">
                       {tx(
                         "探すタブからは説明と募集内容のみ確認できます。中身を見るには参加申請が承認される必要があります。",
                         "From Discover you can only view the description and recruitment info. Join and get approved to open the project.",
@@ -644,37 +578,36 @@ export function DiscoverPublicProjects({ showSectionHeader = true, recruitBoard 
                   {memberIds.has(detail.id) ? (
                     <Link
                       href={`/projects/${detail.id}/recruit`}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-zinc-900 text-sm font-semibold text-white"
+                      className={DISCOVER_LINK_BUTTON}
                       onClick={() => setDetailProject(null)}
                     >
                       {tx("募集を編集する", "Edit recruitment")}
                     </Link>
                   ) : uid ? (
                     detailPending ? (
-                      <p className="py-2 text-center text-sm font-medium text-amber-800">
+                      <p className="py-2 text-center text-sm font-extrabold text-[#A85600]">
                         {tx("参加申請済みです", "Join request already sent")}
                       </p>
                     ) : (
                       <div className="flex flex-col gap-2">
                         <textarea
-                          className="w-full resize-none rounded-xl border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-sky-500"
+                          className={DISCOVER_TEXTAREA}
                           rows={2}
                           placeholder={tx("参加申請のメッセージ（任意）", "Message with your request (optional)")}
                           value={joinMsgDraft}
                           onChange={(e) => setJoinMsgDraft(e.target.value)}
                         />
-                        <button
-                          type="button"
+                        <DuoButton
+                          fullWidth
                           disabled={detailBusy}
                           onClick={() => void submitJoin(detail.id)}
-                          className="min-h-[44px] rounded-xl border border-sky-600 bg-sky-50 text-sm font-semibold text-sky-900 disabled:opacity-50"
                         >
                           {detailBusy ? tx("送信中…", "Sending…") : tx("参加申請を送る", "Send join request")}
-                        </button>
+                        </DuoButton>
                       </div>
                     )
                   ) : (
-                    <p className="py-2 text-center text-xs text-zinc-500">
+                    <p className="py-2 text-center text-xs text-[#5F6368]">
                       {tx("参加申請にはログインが必要です", "Sign in to send a join request")}
                     </p>
                   )}
