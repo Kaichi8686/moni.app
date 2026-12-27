@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Search, SquarePen, X } from "lucide-react";
 import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
 import { FollowingChatPicker } from "@/app/messages/_components/FollowingChatPicker";
+import { GroupCreatePicker } from "@/app/messages/_components/GroupCreatePicker";
 import { InboxVoteCards } from "@/app/messages/_components/InboxVoteCards";
 import { InboxListSkeleton } from "@/components/ui/Skeleton";
 import {
@@ -78,6 +79,7 @@ export function InboxList() {
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [showFollowingPicker, setShowFollowingPicker] = useState(false);
+  const [showGroupCreate, setShowGroupCreate] = useState(false);
   const [followingIds, setFollowingIds] = useState<Set<string>>(() => new Set());
   const [projectPeerIds, setProjectPeerIds] = useState<Set<string>>(new Set());
   const [scopedMemberOk, setScopedMemberOk] = useState(false);
@@ -419,8 +421,23 @@ export function InboxList() {
         <FollowingChatPicker
           currentUserId={userId}
           onClose={() => setShowFollowingPicker(false)}
+          onCreateGroup={() => {
+            setShowFollowingPicker(false);
+            setShowGroupCreate(true);
+          }}
           onOpened={() => {
             setShowFollowingPicker(false);
+            void load({ syncPeers: false });
+          }}
+        />
+      ) : null}
+
+      {showGroupCreate && userId ? (
+        <GroupCreatePicker
+          currentUserId={userId}
+          onClose={() => setShowGroupCreate(false)}
+          onCreated={() => {
+            setShowGroupCreate(false);
             void load({ syncPeers: false });
           }}
         />

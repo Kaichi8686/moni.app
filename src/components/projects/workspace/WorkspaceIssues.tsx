@@ -51,6 +51,7 @@ import { dueKeyForSize, missionSizeFromLabels } from "@/lib/workspace/missionSiz
 import { shouldResumeGenreCreate } from "@/lib/workspace/genreCreateDraft";
 import { readIssueCreateDraft, readIssueCreateOpen } from "@/lib/workspace/issueCreateDraft";
 import {
+  fillMemoFilePhaseIds,
   getProjectMemoFiles,
   mergeMissionFilesIntoMemo,
   PROJECT_MEMO_FILE_LIMIT,
@@ -508,7 +509,7 @@ export default function WorkspaceIssues() {
   const memoIssue = useMemo((): Issue | null => {
     if (!screen || screen.kind !== "memo") return null;
     const now = new Date().toISOString();
-    const workFiles = getProjectMemoFiles(coachingContext.genreMemos).map((file) => ({
+    const workFiles = fillMemoFilePhaseIds(getProjectMemoFiles(coachingContext.genreMemos), issues).map((file) => ({
       ...file,
       required: undefined,
       completedAt: undefined,
@@ -530,7 +531,7 @@ export default function WorkspaceIssues() {
       workFiles,
       attachments: [],
     };
-  }, [coachingContext.genreMemos, projectId, screen, tx]);
+  }, [coachingContext.genreMemos, issues, projectId, screen, tx]);
 
   const stepGenres = useMemo(() => {
     if (!screen) return [] as TaskGenre[];
@@ -558,7 +559,11 @@ export default function WorkspaceIssues() {
   }
 
   async function saveMissionFilesToMemo(files: IssueWorkFile[]) {
-    const merged = mergeMissionFilesIntoMemo(getProjectMemoFiles(coachingContext.genreMemos), files);
+    const merged = mergeMissionFilesIntoMemo(
+      fillMemoFilePhaseIds(getProjectMemoFiles(coachingContext.genreMemos), issues),
+      files,
+      activeIssue?.phaseId,
+    );
     if (!merged.ok) {
       throw new Error(
         tx(
@@ -1640,6 +1645,7 @@ export default function WorkspaceIssues() {
             genreLabel=""
             uid={uid}
             canEdit={canEdit}
+            memoPhases={journey.nodes.map((node) => ({ id: node.phase.id, title: node.phase.title }))}
             onBack={() => {
               if (memoExiting) return;
               scheduleExit("memo", { kind: "step", phaseId: screen.phaseId });

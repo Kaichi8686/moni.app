@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { ChevronRight, Search, Users, X } from "lucide-react";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
 import { PeopleListSkeleton } from "@/components/ui/Skeleton";
 import { openDirectMessage } from "@/lib/messages/openDirectMessage";
@@ -17,12 +17,14 @@ import { supabase } from "@/lib/supabase";
 type Props = {
   currentUserId: string;
   onClose: () => void;
+  onCreateGroup: () => void;
   onOpened: () => void;
 };
 
 export function FollowingChatPicker({
   currentUserId,
   onClose,
+  onCreateGroup,
   onOpened,
 }: Props) {
   const { tx } = useI18n();
@@ -119,6 +121,20 @@ export function FollowingChatPicker({
             />
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={onCreateGroup}
+          className="flex w-full items-center gap-3 border-b border-zinc-100 px-4 py-3 text-left transition hover:bg-zinc-50"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-700">
+            <Users className="h-4 w-4" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900">
+            {tx("グループを作成", "Create a group")}
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-zinc-300" aria-hidden />
+        </button>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {loading ? (
