@@ -196,6 +196,12 @@ export function useStepFlow({
       endDate: addDays(start, isFirst ? 7 : 14).toISOString(),
       status: hasOpen ? "planned" : "in_progress",
     });
+    if (id && isFirst) {
+      // 「スタート」で見返すための記録。失敗しても、ステップ作りは止めない
+      await saveCoachingContext({
+        starterLog: { step: { text: values.title.trim(), at: start.toISOString() } },
+      }).catch(() => undefined);
+    }
     await reload();
     if (id) {
       onShowStep?.(id);

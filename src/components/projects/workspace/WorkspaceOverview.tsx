@@ -21,7 +21,7 @@ import { RoadmapWaypointPeekSheet } from "@/components/projects/workspace/roadma
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
-import { shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
+import { buildStartEntries, shouldShowStarterRoad, starterStates } from "@/lib/projects/starterRoad";
 import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
   firstOpenWaypoint,
@@ -233,15 +233,18 @@ export default function WorkspaceOverview() {
     return (
       <>
       <div className="mx-auto max-w-3xl pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] pt-3">
+        <div className="-mx-4 -mt-7 mb-7 md:-mx-6 md:-mt-8">
+          <ProjectOfficePreview projectId={projectId} userId={uid} displayName={selfName} />
+        </div>
         <ProjectDeletionVoteBanner />
         <StarterRoad
-          projectName={project.name}
           states={starterStates(starter)}
           values={{ idea, goal: projectGoal, who: starter.who || problemMotivation }}
           stepReady={roadmap.canEdit}
           onSave={async (square, value) => {
+            const starterLog = { [square]: { text: value, at: new Date().toISOString() } };
             if (square === "who") {
-              await saveCoachingContext({ starterWho: value });
+              await saveCoachingContext({ starterWho: value, starterLog });
               return;
             }
             await persistProjectMotivationAndGoal({
@@ -252,6 +255,7 @@ export default function WorkspaceOverview() {
               projectGoal: square === "goal" ? value : projectGoal,
               whatToDo: square === "idea" ? value : idea,
             });
+            await saveCoachingContext({ starterLog });
             await reload();
           }}
           onSkip={(square) =>
@@ -365,6 +369,16 @@ export default function WorkspaceOverview() {
               currentStepId={currentStep?.id ?? null}
               listHref={roadmapEditHref}
               goalTitle={projectGoal}
+              startEntries={buildStartEntries({
+                log: coachingContext.starterLog,
+                skipped: starter.skipped,
+                current: {
+                  idea,
+                  goal: projectGoal,
+                  who: starter.who,
+                  step: segmentPhases.flat()[0]?.title ?? "",
+                },
+              })}
               onSelectWaypoint={(index) => {
                 const waypoint = waypointItems[index];
                 if (!waypoint) return;
