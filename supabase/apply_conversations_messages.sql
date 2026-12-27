@@ -177,9 +177,8 @@ create policy "conversations: members select" on public.conversations
     or created_by = auth.uid()
   );
 
-drop policy if exists "conversations: authenticated insert" on public.conversations;
-create policy "conversations: authenticated insert" on public.conversations
-  for insert with check (auth.uid() = created_by);
+-- 作成(insert)の制限と更新できる列は apply_conversations_project_hijack_fix.sql で設定する。
+-- このファイルの後に必ず実行すること。
 
 drop policy if exists "conversations: admin update" on public.conversations;
 create policy "conversations: admin update" on public.conversations
