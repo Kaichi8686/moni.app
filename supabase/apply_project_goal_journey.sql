@@ -240,3 +240,11 @@ create policy "goal challenge notes write self" on public.project_goal_challenge
       and gm.user_id = auth.uid()
   )
 );
+
+-- 2026-10-30 以降、新しい表は明示的な GRANT がないと Data API から見えない
+grant select, insert, update, delete on public.project_goal_journeys to authenticated, service_role;
+grant select, insert, update, delete on public.project_goal_endorsements to authenticated, service_role;
+grant select, insert, update, delete on public.project_subgoals to authenticated, service_role;
+grant select, insert, update, delete on public.project_subgoal_members to authenticated, service_role;
+grant select, insert, update, delete on public.project_goal_challenges to authenticated, service_role;
+grant select, insert, update, delete on public.project_goal_challenge_notes to authenticated, service_role;
