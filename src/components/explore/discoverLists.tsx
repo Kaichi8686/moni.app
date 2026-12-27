@@ -147,7 +147,7 @@ export function DiscoverRows<T>({
   );
 }
 
-/** 一覧の1行（人・プロジェクト・募集で共通） */
+/** 一覧の1行 */
 export function DiscoverRow({
   leading,
   title,

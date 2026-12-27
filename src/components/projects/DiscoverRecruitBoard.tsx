@@ -29,13 +29,6 @@ import { ilikeOrFilter, mergeById, projectTagOrFilters } from "@/lib/discover/se
 /** 募集テーブルで「求める人材」「内容」として探す列 */
 const RECRUIT_MATCH_COLUMNS = { wanted: ["skill_name", "title"], topic: ["title", "message"] };
 
-function lineLabel(bt: string | null | undefined, tx: (ja: string, en: string) => string) {
-  if (bt === "maker") return tx("ものづくり・実験系", "Making & experiments");
-  if (bt === "software") return tx("アプリ・デジタル系", "Apps & digital");
-  if (bt === "social") return tx("社会・地域・奉仕系", "Social & community");
-  return tx("系統未設定", "Uncategorized");
-}
-
 type Props = {
   /** 親が検索欄を持つ場合の検索語（指定時は自前の検索欄を出さない） */
   query?: string;
@@ -209,7 +202,7 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       title: r.title,
       sub: r.projectName,
       reason: similarityReasonLabel(match?.reasonKind, match?.reasonTags, locale, "project"),
-      category: lineLabel(r.projectBusinessType, tx),
+      businessType: r.projectBusinessType,
       thumbnailUrl: r.projectThumbnailUrl,
       mine: memberIds.has(r.projectId),
       onOpen: () => {
@@ -218,7 +211,6 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       },
     };
   });
-  const picks = searching ? [] : items.filter((item) => item.reason);
 
   return (
     <div className="h-full">
@@ -255,14 +247,9 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
         {!loading && browseList.length > 0 ? (
           <DiscoverProjectLists
             key={query.trim()}
-            picks={picks}
-            picksTitle={tx("興味が近い募集", "Roles matching your interests")}
-            rest={items.filter((item) => !picks.includes(item))}
-            restTitle={
-              searching
-                ? tx(`${items.length}件見つかりました`, `${items.length} found`)
-                : tx("新しい募集", "New open roles")
-            }
+            items={items}
+            similarTitle={tx("興味が近い募集", "Roles matching your interests")}
+            resultTitle={searching ? tx(`${items.length}件見つかりました`, `${items.length} found`) : undefined}
           />
         ) : null}
       </div>

@@ -1,9 +1,21 @@
 "use client";
 
 import { DISCOVER_CARD, DISCOVER_FOCUS, DiscoverListTitle } from "@/components/explore/discoverUi";
-import { DiscoverRow, DiscoverRows, DiscoverSlide } from "@/components/explore/discoverLists";
+import { DiscoverSlide } from "@/components/explore/discoverLists";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
+
+/** 並べる順。どれにも当たらないものは「そのほか」 */
+const GENRES = [
+  { id: "software", ja: "アプリ・デジタル", en: "Apps & digital" },
+  { id: "maker", ja: "ものづくり・実験", en: "Making & experiments" },
+  { id: "social", ja: "社会・地域", en: "Social & community" },
+  { id: "other", ja: "そのほか", en: "Everything else" },
+] as const;
+
+function genreOf(item: DiscoverProjectItem): string {
+  return GENRES.some((genre) => genre.id === item.businessType) ? (item.businessType as string) : "other";
+}
 
 export type DiscoverProjectItem = {
   id: string;
@@ -11,9 +23,9 @@ export type DiscoverProjectItem = {
   title: string;
   /** 題名の下の1行（求める人・プロジェクト名） */
   sub?: string | null;
-  /** 自分との共通点。あれば系統の代わりに出す */
+  /** 自分との共通点 */
   reason?: string | null;
-  category: string;
+  businessType?: string | null;
   thumbnailUrl?: string | null;
   recruiting?: boolean;
   mine?: boolean;
@@ -38,7 +50,7 @@ function ProjectThumb({ item, className }: { item: DiscoverProjectItem; classNam
 
 /** プロジェクトと募集の一覧で共通のカード */
 function ProjectTile({ item, className = "" }: { item: DiscoverProjectItem; className?: string }) {
-  const { title, sub, reason, category, recruiting, mine, onOpen } = item;
+  const { title, sub, reason, recruiting, mine, onOpen } = item;
   const { tx } = useI18n();
   return (
     <li className={`min-w-0 ${className}`}>
@@ -60,67 +72,51 @@ function ProjectTile({ item, className = "" }: { item: DiscoverProjectItem; clas
             {title}
           </span>
           {sub ? <span className="mt-0.5 line-clamp-1 w-full text-[12px] text-[#5F6368]">{sub}</span> : null}
-          <span
-            className={`mt-auto line-clamp-1 w-full pt-1.5 text-[12px] ${reason ? "font-bold text-[#A85600]" : "text-[#5F6368]"}`}
-          >
-            {reason || category}
-          </span>
+          {reason ? (
+            <span className="mt-auto line-clamp-1 w-full pt-1.5 text-[12px] font-bold text-[#A85600]">{reason}</span>
+          ) : null}
         </span>
       </button>
     </li>
   );
 }
 
-function ProjectRowItem({ item }: { item: DiscoverProjectItem }) {
-  const { tx } = useI18n();
-  const wanted = item.sub ? tx(`募集：${item.sub}`, `Looking for: ${item.sub}`) : tx("仲間募集中", "Recruiting");
-  return (
-    <DiscoverRow
-      leading={
-        <span className="block h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-[#f1f3f4]">
-          <ProjectThumb item={item} className="text-2xl" />
-        </span>
-      }
-      title={item.title}
-      sub={item.recruiting ? wanted : item.sub}
-      note={item.reason || (item.mine ? tx("あなたの募集", "Yours") : item.category)}
-      highlight={Boolean(item.reason || item.mine)}
-      onOpen={item.onOpen}
-    />
-  );
-}
-
-/** プロジェクトと募集の並び。人の画面と同じく、おすすめは横のスライド、残りは一覧で見せる */
+/** プロジェクトと募集の並び。興味が近いものを先頭に、残りをジャンルごとに横のスライドで見せる */
 export function DiscoverProjectLists({
-  picks,
-  picksTitle,
-  rest,
-  restTitle,
+  items,
+  similarTitle,
+  resultTitle,
 }: {
-  picks: DiscoverProjectItem[];
-  picksTitle: string;
-  rest: DiscoverProjectItem[];
-  restTitle: string;
+  items: DiscoverProjectItem[];
+  /** 興味が近いものの見出し */
+  similarTitle: string;
+  /** 検索したときの見出し。渡すと、興味が近いものも分けずにジャンルで並べる */
+  resultTitle?: string;
 }) {
+  const { tx } = useI18n();
+  const similar = resultTitle ? [] : items.filter((item) => item.reason);
+  const rest = resultTitle ? items : items.filter((item) => !item.reason);
+  const sections = [
+    { id: "similar", title: similarTitle, items: similar },
+    ...GENRES.map((genre) => ({
+      id: genre.id,
+      title: tx(genre.ja, genre.en),
+      items: rest.filter((item) => genreOf(item) === genre.id),
+    })),
+  ].filter((section) => section.items.length > 0);
   return (
-    <div className="flex flex-col gap-6 pb-2">
-      {picks.length > 0 ? (
-        <DiscoverSlide
-          title={picksTitle}
-          items={picks}
-          renderCard={(item, className) => <ProjectTile key={item.id} item={item} className={className} />}
-        />
-      ) : null}
-      {rest.length > 0 ? (
-        <section>
-          <DiscoverListTitle>{restTitle}</DiscoverListTitle>
-          <DiscoverRows
-            items={rest}
-            short={picks.length > 0}
-            renderRow={(item) => <ProjectRowItem key={item.id} item={item} />}
+    <div className="pb-2">
+      {resultTitle ? <DiscoverListTitle>{resultTitle}</DiscoverListTitle> : null}
+      <div className="flex flex-col gap-5">
+        {sections.map((section) => (
+          <DiscoverSlide
+            key={section.id}
+            title={section.title}
+            items={section.items}
+            renderCard={(item, className) => <ProjectTile key={item.id} item={item} className={className} />}
           />
-        </section>
-      ) : null}
+        ))}
+      </div>
     </div>
   );
 }
