@@ -150,9 +150,6 @@ function mapProfileToMatchMember(row: {
 
 /** おすすめ候補を何人から選ぶか（新着順にこの人数を読み、似ている順に並べ替える） */
 const RECOMMEND_POOL_SIZE = 200;
-const RECOMMEND_SHOW_COUNT = 12;
-/** そのうち、共通点がなくても出す新しい人の数 */
-const RECOMMEND_NEW_MIN = 4;
 
 /** 列が未作成の環境でも動くよう、多い順に試す */
 const RECOMMEND_SELECTS = [
@@ -369,17 +366,10 @@ export function ExploreSearchApp() {
             reasonTags: result.reasonTags,
           }))
         : pool;
-      // 興味が近い人だけで埋まらないよう、新しく入った人の分も残す
-      const others = ranked.filter((m) => !m.reasonKind);
-      const similar = ranked
-        .filter((m) => m.reasonKind)
-        .slice(0, RECOMMEND_SHOW_COUNT - Math.min(others.length, RECOMMEND_NEW_MIN));
-      const mapped = [...similar, ...others].slice(0, RECOMMEND_SHOW_COUNT);
-
-      setMatches(mapped);
+      setMatches(ranked);
       setMatchSource("recommended");
       setMatchNotice(
-        mapped.length === 0
+        ranked.length === 0
           ? tx("まだおすすめが少ないです。検索して探してみましょう。", "Few suggestions yet. Try a search.")
           : "",
       );

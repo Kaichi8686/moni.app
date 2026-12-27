@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { DISCOVER_CARD, DISCOVER_FOCUS, DISCOVER_GRID, DiscoverListTitle } from "@/components/explore/discoverUi";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
@@ -90,20 +91,60 @@ function PersonSmallCard<T extends ExplorePerson>({ person, onOpen }: PersonProp
   );
 }
 
+/** はじめに出す人数と、「もっと見る」で1回に増やす人数 */
+const SMALL_FIRST = 6;
+const SMALL_STEP = 6;
+const ROWS_STEP = 10;
+
+function MoreButton({ onClick }: { onClick: () => void }) {
+  const { tx } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`mt-4 flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-[#e3e5e8] bg-white text-[15px] font-extrabold text-[#A85600] shadow-[0_4px_0_#e3e5e8] transition-[transform,box-shadow] duration-75 active:translate-y-[4px] active:shadow-none ${DISCOVER_FOCUS}`}
+    >
+      {tx("もっと見る", "Show more")}
+      <ChevronDown className="h-5 w-5" strokeWidth={2.8} aria-hidden />
+    </button>
+  );
+}
+
+function PeopleCards<T extends ExplorePerson>({ people, onOpen }: { people: T[]; onOpen: (person: T) => void }) {
+  const [shown, setShown] = useState(SMALL_FIRST);
+  return (
+    <>
+      <ul className={DISCOVER_GRID}>
+        {people.slice(0, shown).map((person) => (
+          <PersonSmallCard key={personKey(person)} person={person} onOpen={onOpen} />
+        ))}
+      </ul>
+      {people.length > shown ? <MoreButton onClick={() => setShown((n) => n + SMALL_STEP)} /> : null}
+    </>
+  );
+}
+
 /** 枠のない一覧。目標まで読める */
 export function PeopleRows<T extends ExplorePerson>({
   people,
   onOpen,
+  first = ROWS_STEP,
 }: {
   people: T[];
   onOpen: (person: T) => void;
+  /** はじめに出す人数 */
+  first?: number;
 }) {
+  const [shown, setShown] = useState(first);
   return (
-    <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
-      {people.map((person) => (
-        <PersonRow key={personKey(person)} person={person} onOpen={onOpen} />
-      ))}
-    </ul>
+    <>
+      <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
+        {people.slice(0, shown).map((person) => (
+          <PersonRow key={personKey(person)} person={person} onOpen={onOpen} />
+        ))}
+      </ul>
+      {people.length > shown ? <MoreButton onClick={() => setShown((n) => n + ROWS_STEP)} /> : null}
+    </>
   );
 }
 
@@ -165,17 +206,14 @@ export function RecommendedPeople<T extends ExplorePerson>({
       {small.length > 0 ? (
         <section>
           <DiscoverListTitle>{tx("ほかにも興味が近い人", "More people with similar interests")}</DiscoverListTitle>
-          <ul className={DISCOVER_GRID}>
-            {small.map((person) => (
-              <PersonSmallCard key={personKey(person)} person={person} onOpen={onOpen} />
-            ))}
-          </ul>
+          <PeopleCards people={small} onOpen={onOpen} />
         </section>
       ) : null}
       {others.length > 0 ? (
         <section>
           <DiscoverListTitle>{tx("新しく入った人", "New people")}</DiscoverListTitle>
-          <PeopleRows people={others} onOpen={onOpen} />
+          {/* 興味が近い人が出ているときは、短めに始める */}
+          <PeopleRows people={others} onOpen={onOpen} first={similar.length > 0 ? 4 : ROWS_STEP} />
         </section>
       ) : null}
     </div>
