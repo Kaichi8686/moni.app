@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "react-qr-code";
 import { X } from "lucide-react";
+import { LeaveGroupButton } from "@/app/messages/_components/LeaveGroupButton";
 import { MemberHistory } from "@/app/messages/_components/MemberHistory";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
 import { ensureInviteCode } from "@/lib/messages/api";
@@ -13,10 +14,12 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 type Props = {
   conversationId: string;
   title: string;
+  /** プロジェクトのチャットはプロジェクト側から脱退するので false */
+  canLeave: boolean;
   onClose: () => void;
 };
 
-export function GroupInfoPanel({ conversationId, title, onClose }: Props) {
+export function GroupInfoPanel({ conversationId, title, canLeave, onClose }: Props) {
   const { tx } = useI18n();
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [members, setMembers] = useState<Array<{ id: string; name: string; avatarUrl?: string | null }>>([]);
@@ -103,6 +106,7 @@ export function GroupInfoPanel({ conversationId, title, onClose }: Props) {
               }}
             />
           </label>
+          {canLeave ? <LeaveGroupButton conversationId={conversationId} title={title} /> : null}
         </div>
       </div>
     </div>
