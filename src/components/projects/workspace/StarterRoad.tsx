@@ -100,7 +100,10 @@ export function StarterRoad({ states, values, stepReady, onSave, onSkip, onDecid
               >
                 {/* 丸の下の厚み（5px）も含めた真ん中に、輪の中心を合わせる */}
                 {current ? (
-                  <span className="absolute left-1/2 top-[calc(50%+2.5px)] h-[76px] w-[76px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[4px] border-[#FFD84D]" />
+                  <>
+                    <span className="starter-ring" />
+                    <span className="starter-ring starter-ring--late" />
+                  </>
                 ) : null}
                 {done ? (
                   <Check className="h-6 w-6" strokeWidth={3.5} />
