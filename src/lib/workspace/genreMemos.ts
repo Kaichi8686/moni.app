@@ -71,9 +71,18 @@ function memoFileKey(file: IssueWorkFile): string {
   return `${file.kind}:${file.refId}`;
 }
 
+/** 以前のステップ単位メモキーから、ロードマップの phase id を取り出す */
+export function phaseIdFromMemoKey(key: string): string | undefined {
+  const trimmed = key.trim();
+  if (!trimmed || trimmed === PROJECT_MEMO_KEY) return undefined;
+  const phase = trimmed.includes("::") ? trimmed.slice(0, trimmed.indexOf("::")) : trimmed;
+  if (!phase || phase === "none") return undefined;
+  return phase;
+}
+
 /**
  * 課題タブのメモ。共通キーを先に読み、以前のステップ単位メモも同じ一覧へまとめる。
- * 同じドキュメントは1件だけ残す。
+ * 同じドキュメントは1件だけ残す。古いステップキーのファイルには、そのステップを付ける。
  */
 export function getProjectMemoFiles(
   memos: Record<string, GenreMemoEntry> | undefined,
@@ -81,13 +90,14 @@ export function getProjectMemoFiles(
   if (!memos) return [];
   const out: IssueWorkFile[] = [];
   const seen = new Set<string>();
-  const pushFiles = (files: IssueWorkFile[] | undefined) => {
+  const pushFiles = (files: IssueWorkFile[] | undefined, inferredPhaseId?: string) => {
     for (const file of files ?? []) {
       const key = memoFileKey(file);
       if (seen.has(key) || seen.has(file.id)) continue;
       seen.add(key);
       seen.add(file.id);
-      out.push(file);
+      const phaseId = file.phaseId || inferredPhaseId;
+      out.push(phaseId ? { ...file, phaseId } : file);
     }
   };
 
@@ -95,8 +105,60 @@ export function getProjectMemoFiles(
   const legacy = Object.entries(memos)
     .filter(([key]) => key !== PROJECT_MEMO_KEY)
     .sort((a, b) => (b[1].updatedAt ?? "").localeCompare(a[1].updatedAt ?? ""));
-  for (const [, entry] of legacy) pushFiles(entry.workFiles);
+  for (const [key, entry] of legacy) pushFiles(entry.workFiles, phaseIdFromMemoKey(key));
   return out;
+}
+
+/** phaseId が無いメモを、同じ実体を持つミッションのステップで補う */
+export function fillMemoFilePhaseIds(
+  files: IssueWorkFile[],
+  issues: Array<{ phaseId?: string | null; workFiles?: IssueWorkFile[] }>,
+): IssueWorkFile[] {
+  const phaseByRef = new Map<string, string>();
+  for (const issue of issues) {
+    const phaseId = issue.phaseId?.trim();
+    if (!phaseId) continue;
+    for (const file of issue.workFiles ?? []) {
+      const key = memoFileKey(file);
+      if (!phaseByRef.has(key)) phaseByRef.set(key, phaseId);
+    }
+  }
+  return files.map((file) => {
+    if (file.phaseId) return file;
+    const inferred = phaseByRef.get(memoFileKey(file));
+    return inferred ? { ...file, phaseId: inferred } : file;
+  });
+}
+
+export type MemoRoadmapGroup = {
+  phaseId: string | null;
+  files: IssueWorkFile[];
+};
+
+/** ロードマップの並びでメモを分ける。どのステップにも無いものは末尾の未分類へ */
+export function groupMemoFilesByRoadmap(
+  files: IssueWorkFile[],
+  phaseIds: readonly string[],
+): MemoRoadmapGroup[] {
+  const known = new Set(phaseIds);
+  const buckets = new Map<string, IssueWorkFile[]>();
+  for (const id of phaseIds) buckets.set(id, []);
+  const uncategorized: IssueWorkFile[] = [];
+  for (const file of files) {
+    const phaseId = file.phaseId && known.has(file.phaseId) ? file.phaseId : null;
+    if (!phaseId) {
+      uncategorized.push(file);
+      continue;
+    }
+    buckets.get(phaseId)?.push(file);
+  }
+  const groups: MemoRoadmapGroup[] = [];
+  for (const id of phaseIds) {
+    const list = buckets.get(id) ?? [];
+    if (list.length > 0) groups.push({ phaseId: id, files: list });
+  }
+  if (uncategorized.length > 0) groups.push({ phaseId: null, files: uncategorized });
+  return groups;
 }
 
 export function upsertStepMemoFiles(
@@ -149,10 +211,16 @@ export function cloneWorkFileForMemo(file: IssueWorkFile): IssueWorkFile {
     canvasBoard: cloneCanvasBoard(file.canvasBoard),
     url: file.url,
     items: file.items?.map((item) => ({ ...item })),
+    phaseId: file.phaseId,
   };
 }
 
-function refreshMemoFileFromMission(memoFile: IssueWorkFile, source: IssueWorkFile): IssueWorkFile {
+function refreshMemoFileFromMission(
+  memoFile: IssueWorkFile,
+  source: IssueWorkFile,
+  phaseId?: string | null,
+): IssueWorkFile {
+  const nextPhase = memoFile.phaseId || source.phaseId || phaseId?.trim() || undefined;
   return {
     ...memoFile,
     title: source.title,
@@ -162,6 +230,7 @@ function refreshMemoFileFromMission(memoFile: IssueWorkFile, source: IssueWorkFi
     items: source.items ? source.items.map((item) => ({ ...item })) : memoFile.items,
     required: undefined,
     completedAt: undefined,
+    phaseId: nextPhase,
   };
 }
 
@@ -172,6 +241,7 @@ function refreshMemoFileFromMission(memoFile: IssueWorkFile, source: IssueWorkFi
 export function mergeMissionFilesIntoMemo(
   existing: IssueWorkFile[],
   incoming: IssueWorkFile[],
+  phaseId?: string | null,
 ): { ok: true; files: IssueWorkFile[]; added: number; updated: number } | { ok: false; reason: "full" } {
   const next: IssueWorkFile[] = existing.map((file) => ({
     ...file,
@@ -180,14 +250,15 @@ export function mergeMissionFilesIntoMemo(
   let added = 0;
   let updated = 0;
   for (const source of incoming) {
-    const index = next.findIndex((file) => file.kind === source.kind && file.refId === source.refId);
+    const stamped = phaseId?.trim() && !source.phaseId ? { ...source, phaseId: phaseId.trim() } : source;
+    const index = next.findIndex((file) => file.kind === stamped.kind && file.refId === stamped.refId);
     if (index >= 0) {
-      next[index] = refreshMemoFileFromMission(next[index], source);
+      next[index] = refreshMemoFileFromMission(next[index], stamped, phaseId);
       updated += 1;
       continue;
     }
     if (next.length >= PROJECT_MEMO_FILE_LIMIT) return { ok: false, reason: "full" };
-    next.push(cloneWorkFileForMemo(source));
+    next.push(cloneWorkFileForMemo(stamped));
     added += 1;
   }
   return { ok: true, files: next, added, updated };

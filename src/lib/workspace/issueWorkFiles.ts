@@ -34,6 +34,8 @@ export type IssueWorkFile = {
   completedAt?: string | null;
   /** ピン留め時刻（ISO） */
   pinnedAt?: string | null;
+  /** メモをロードマップのステップごとに分けるときの phase id */
+  phaseId?: string;
 };
 
 function isKind(value: unknown): value is IssueWorkFileKind {
@@ -120,6 +122,8 @@ export function parseIssueWorkFiles(raw: unknown, limit = 40): IssueWorkFile[] {
           return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
         })()
       : undefined;
+    const phaseIdRaw = typeof o.phaseId === "string" ? o.phaseId.trim() : "";
+    const phaseId = phaseIdRaw ? phaseIdRaw.slice(0, 80) : undefined;
     out.push({
       id,
       kind: o.kind,
@@ -132,6 +136,7 @@ export function parseIssueWorkFiles(raw: unknown, limit = 40): IssueWorkFile[] {
       required: required || undefined,
       completedAt: completedAt === undefined ? undefined : completedAt,
       pinnedAt,
+      phaseId,
     });
     if (out.length >= limit) break;
   }
@@ -159,7 +164,25 @@ export function serializeIssueWorkFiles(files: IssueWorkFile[]): IssueWorkFile[]
     ...(file.required ? { required: true } : {}),
     ...(file.completedAt ? { completedAt: file.completedAt } : file.completedAt === null ? { completedAt: null } : {}),
     ...(file.pinnedAt ? { pinnedAt: file.pinnedAt } : {}),
+    ...(file.phaseId ? { phaseId: file.phaseId } : {}),
   }));
+}
+
+/** 名前だけ変える。並びが動かないよう updatedAt は触らない */
+export function renameWorkFile(file: IssueWorkFile, title: string): IssueWorkFile {
+  return {
+    ...file,
+    title: title.trim() || defaultTitle(file.kind),
+  };
+}
+
+/** メモのロードマップ分類。空なら未分類 */
+export function setWorkFilePhase(file: IssueWorkFile, phaseId: string | null): IssueWorkFile {
+  const next = phaseId?.trim();
+  if (!next) {
+    return { ...file, phaseId: undefined };
+  }
+  return { ...file, phaseId: next.slice(0, 80) };
 }
 
 /** 旧・単一 workspaceBoard を作業スペースファイル1件として起こす（すでにファイル一覧がある場合は触らない） */
