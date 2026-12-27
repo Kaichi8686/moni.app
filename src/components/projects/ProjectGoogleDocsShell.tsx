@@ -128,7 +128,7 @@ function sanitizeHtml(html: string): string {
       "a",
       "img",
     ],
-    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot", "data-doc-hint"],
+    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot", "data-doc-hint", "data-doc-field"],
   });
 }
 
