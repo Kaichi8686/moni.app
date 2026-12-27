@@ -244,7 +244,7 @@ export function IssueTaskFilesPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [savingToMemo, setSavingToMemo] = useState(false);
-  const [keepFilesInMemo, setKeepFilesInMemo] = useState(true);
+  const [keepFilesInMemo, setKeepFilesInMemo] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [issueMenuOpen, setIssueMenuOpen] = useState(false);
   const [dueEditOpen, setDueEditOpen] = useState(false);
@@ -260,6 +260,7 @@ export function IssueTaskFilesPanel({
   const [docTitle, setDocTitle] = useState("");
   const [docContent, setDocContent] = useState("");
   const [docSaving, setDocSaving] = useState(false);
+  const [canvasSaving, setCanvasSaving] = useState(false);
   const [canvasDraft, setCanvasDraft] = useState<IssueWorkspaceBoard>(() => createEmptyBoard());
   const [uploading, setUploading] = useState(false);
   const [linkDraftOpen, setLinkDraftOpen] = useState(false);
@@ -419,6 +420,10 @@ export function IssueTaskFilesPanel({
     setPhotoViewerItemId(null);
     setLinkItemMenuId(null);
     setConfirmDeleteLinkItemId(null);
+    if (canvasSaveTimer.current) {
+      clearTimeout(canvasSaveTimer.current);
+      canvasSaveTimer.current = null;
+    }
   }, []);
 
   // ⋯ メニュー外タップで閉じる（全画面 button だと画面全体が反応して見える）
@@ -441,6 +446,28 @@ export function IssueTaskFilesPanel({
     closeEditor();
   }, [closeEditor]);
 
+  const canvasDraftRef = useRef(canvasDraft);
+  canvasDraftRef.current = canvasDraft;
+  const filesRef = useRef(files);
+  filesRef.current = files;
+
+  const leaveMemoCanvas = useCallback(() => {
+    if (canvasSaveTimer.current) {
+      clearTimeout(canvasSaveTimer.current);
+      canvasSaveTimer.current = null;
+    }
+    const current = filesRef.current.find((file) => file.id === openFileId);
+    const saved = current?.kind === "canvas" ? (current.canvasBoard ?? createEmptyBoard()) : createEmptyBoard();
+    const dirty = JSON.stringify(canvasDraftRef.current) !== JSON.stringify(saved);
+    if (dirty) {
+      const ok = window.confirm(
+        tx("保存していない変更があります。保存せずに戻りますか？", "You have unsaved changes. Leave without saving?"),
+      );
+      if (!ok) return;
+    }
+    closeEditor();
+  }, [closeEditor, openFileId, tx]);
+
   useEffect(() => {
     if (!openFile) {
       registerBackHandler(null);
@@ -452,7 +479,15 @@ export function IssueTaskFilesPanel({
         return true;
       }
       if (openFile.kind === "doc") {
+        if (isMemo) {
+          editorShellRef.current?.leaveWithoutSave();
+          return true;
+        }
         void editorShellRef.current?.flushAndSave().finally(() => closeDocEditor());
+        return true;
+      }
+      if (openFile.kind === "canvas" && isMemo) {
+        leaveMemoCanvas();
         return true;
       }
       closeEditor();
@@ -464,7 +499,7 @@ export function IssueTaskFilesPanel({
       registerBackHandler(null);
       document.body.style.overflow = previousOverflow;
     };
-  }, [closeDocEditor, closeEditor, openFile, photoViewerItemId, registerBackHandler]);
+  }, [closeDocEditor, closeEditor, isMemo, leaveMemoCanvas, openFile, photoViewerItemId, registerBackHandler]);
 
   // 課題内ドキュメント編集中もメインタブと同じくヘッダー等を隠す
   useEffect(() => {
@@ -680,11 +715,13 @@ export function IssueTaskFilesPanel({
         canvasSaveTimer.current = null;
       }
       const renamed = renameWorkFile(file, name);
+      const canvasOpen = file.kind === "canvas" && openFileId === file.id;
+      // メモの作業スペースは、名前だけ先に残し、描いた内容は保存ボタンまで書かない
       const next =
-        file.kind === "canvas" && openFileId === file.id ? { ...renamed, canvasBoard: canvasDraft } : renamed;
+        canvasOpen && !isMemo ? { ...renamed, canvasBoard: canvasDraft } : renamed;
       await persistFiles(
         upsertWorkFile(files, next),
-        file.kind === "canvas" && openFileId === file.id ? canvasDraft : undefined,
+        canvasOpen && !isMemo ? canvasDraft : undefined,
       );
       if (openFileId === file.id && file.kind === "doc") setDocTitle(name);
       setRenameId(null);
@@ -856,6 +893,7 @@ export function IssueTaskFilesPanel({
   function persistCanvas(board: IssueWorkspaceBoard) {
     if (!openFile || openFile.kind !== "canvas") return;
     setCanvasDraft(board);
+    if (isMemo) return;
     if (canvasSaveTimer.current) clearTimeout(canvasSaveTimer.current);
     canvasSaveTimer.current = setTimeout(() => {
       const next: IssueWorkFile = {
@@ -865,6 +903,29 @@ export function IssueTaskFilesPanel({
       };
       void persistFiles(upsertWorkFile(files, next), board);
     }, 400);
+  }
+
+  async function saveMemoCanvas() {
+    if (!isMemo || !canEdit || !openFile || openFile.kind !== "canvas" || canvasSaving) return;
+    if (canvasSaveTimer.current) {
+      clearTimeout(canvasSaveTimer.current);
+      canvasSaveTimer.current = null;
+    }
+    setCanvasSaving(true);
+    setError("");
+    try {
+      const next: IssueWorkFile = {
+        ...openFile,
+        canvasBoard: canvasDraft,
+        updatedAt: new Date().toISOString(),
+      };
+      await persistFiles(upsertWorkFile(files, next), canvasDraft);
+      setNotice(tx("メモに保存しました", "Saved to the memo"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tx("保存に失敗しました", "Couldn’t save"));
+    } finally {
+      setCanvasSaving(false);
+    }
   }
 
   async function addPhotos(list: FileList | null) {
@@ -880,6 +941,7 @@ export function IssueTaskFilesPanel({
       }
       if (canvasSaveTimer.current) clearTimeout(canvasSaveTimer.current);
       setCanvasDraft(nextBoard);
+      if (isMemo) return;
       const next: IssueWorkFile = {
         ...openFile,
         canvasBoard: nextBoard,
@@ -1003,7 +1065,9 @@ export function IssueTaskFilesPanel({
               onDocContentChange={setDocContent}
               onSave={(payload) => saveDocument(payload)}
               saving={docSaving}
-              autoSave={canEdit}
+              autoSave={canEdit && !isMemo}
+              editable={canEdit}
+              explicitSave={isMemo}
               wordCount={wordCountFromDocContent(docContent)}
               updatedByLabel={assignee}
               hideSidebar
@@ -1273,11 +1337,11 @@ export function IssueTaskFilesPanel({
             onChange={persistCanvas}
             onRequestPhoto={() => fileRef.current?.click()}
             toolbarStart={
-              <div className="flex max-w-[min(70vw,320px)] items-center gap-1">
+              <div className="flex max-w-[min(78vw,420px)] items-center gap-1">
                 <button
                   type="button"
                   data-board-ui
-                  onClick={closeEditor}
+                  onClick={isMemo ? leaveMemoCanvas : closeEditor}
                   className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl border border-zinc-200 bg-white px-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
                 >
                   <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
@@ -1298,6 +1362,17 @@ export function IssueTaskFilesPanel({
                     {openFile.title?.trim() || defaultTitle("canvas")}
                   </p>
                 )}
+                {isMemo && canEdit ? (
+                  <button
+                    type="button"
+                    data-board-ui
+                    disabled={canvasSaving}
+                    onClick={() => void saveMemoCanvas()}
+                    className="inline-flex h-10 shrink-0 items-center rounded-xl bg-[#FF9600] px-3 text-xs font-semibold text-white hover:bg-[#F08A00] disabled:opacity-50"
+                  >
+                    {canvasSaving ? tx("保存中…", "Saving…") : tx("保存", "Save")}
+                  </button>
+                ) : null}
               </div>
             }
           />
@@ -1312,6 +1387,10 @@ export function IssueTaskFilesPanel({
           {error ? (
             <p className="absolute bottom-4 left-1/2 z-10 max-w-sm -translate-x-1/2 rounded-full bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
               {error}
+            </p>
+          ) : notice && isMemo ? (
+            <p className="absolute bottom-4 left-1/2 z-10 max-w-sm -translate-x-1/2 rounded-full bg-[#2E7D32] px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
+              {notice}
             </p>
           ) : null}
           {renameId && portalReady
@@ -1448,7 +1527,7 @@ export function IssueTaskFilesPanel({
                       className="block w-full px-4 py-2.5 text-left text-[14px] font-bold text-[#d93025] hover:bg-[#fce8e6]"
                       onClick={() => {
                         setIssueMenuOpen(false);
-                        setKeepFilesInMemo(files.length > 0);
+                        setKeepFilesInMemo(false);
                         setConfirmDeleteIssue(true);
                       }}
                     >
