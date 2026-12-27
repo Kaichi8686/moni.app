@@ -1,22 +1,27 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Rocket, UserRound } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
-import { ExploreFriendCard } from "@/components/explore/ExploreFriendCard";
-import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
+import {
+  DISCOVER_FOCUS,
+  DiscoverEmpty,
+  DiscoverListTitle,
+  DiscoverSearchField,
+} from "@/components/explore/discoverUi";
+import { PeopleRows, PeopleSkeleton, RecommendedPeople } from "@/components/explore/ExplorePeople";
 import { ProjectNoticeBell } from "@/components/projects/ProjectNoticeBell";
-import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { ageFromBirthday } from "@/lib/profile/birthday";
 import { toggleFollowRelation } from "@/lib/profile/followActions";
-import { fetchMySimilarityTags, similarityReasonLabel } from "@/lib/discover/mySimilarityTags";
+import { fetchMySimilarityTags } from "@/lib/discover/mySimilarityTags";
 import { profilesOverlapOrFilter } from "@/lib/discover/serverMatch";
 import {
   hasAnySimilarityTags,
@@ -69,9 +74,6 @@ type PeerProjectSummary = {
   visibility: string;
   updated_at?: string;
 };
-
-const INPUT_CLASS =
-  "min-h-[44px] rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-base text-zinc-900 placeholder:text-zinc-500 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 sm:text-sm";
 
 /** 日本語はスペースなしでも1語として扱えるよう、区切りが無ければ全文を1キーワードにする */
 function matchingKeywords(raw: string): string[] {
@@ -148,7 +150,6 @@ function mapProfileToMatchMember(row: {
 
 /** おすすめ候補を何人から選ぶか（新着順にこの人数を読み、似ている順に並べ替える） */
 const RECOMMEND_POOL_SIZE = 200;
-const RECOMMEND_SHOW_COUNT = 12;
 
 /** 列が未作成の環境でも動くよう、多い順に試す */
 const RECOMMEND_SELECTS = [
@@ -198,7 +199,7 @@ function parseExploreParams(params: URLSearchParams): { segment: ExploreSegment;
 export function ExploreSearchApp() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { locale: language, t, tx } = useI18n();
+  const { t, tx } = useI18n();
 
   const [exploreSegment, setExploreSegment] = useState<ExploreSegment>(
     () => parseExploreParams(new URLSearchParams(searchParams.toString())).segment,
@@ -365,12 +366,10 @@ export function ExploreSearchApp() {
             reasonTags: result.reasonTags,
           }))
         : pool;
-      const mapped = ranked.slice(0, RECOMMEND_SHOW_COUNT);
-
-      setMatches(mapped);
+      setMatches(ranked);
       setMatchSource("recommended");
       setMatchNotice(
-        mapped.length === 0
+        ranked.length === 0
           ? tx("まだおすすめが少ないです。検索して探してみましょう。", "Few suggestions yet. Try a search.")
           : "",
       );
@@ -597,11 +596,6 @@ export function ExploreSearchApp() {
     };
   }, [activeProfileMember?.id]);
 
-  async function runMatching(event: FormEvent) {
-    event.preventDefault();
-    await searchFriendsByGoal(matchGoal, { fromSubmit: true });
-  }
-
   async function toggleFollow(targetUserId: string) {
     if (!supabase || !session) {
       setFollowNotice(tx("フォローするにはログインしてください。", "Sign in to follow."));
@@ -647,7 +641,7 @@ export function ExploreSearchApp() {
               !session ? (
                 <Link
                   href="/login"
-                  className="inline-flex min-h-[44px] shrink-0 touch-manipulation items-center rounded-lg border border-zinc-900 bg-zinc-900 px-4 text-sm font-semibold text-white transition hover:bg-zinc-800"
+                  className="inline-flex min-h-[44px] shrink-0 touch-manipulation items-center rounded-xl px-3 text-[14px] font-extrabold text-[#A85600] active:opacity-60"
                 >
                   {tx("ログイン", "Log in")}
                 </Link>
@@ -664,141 +658,80 @@ export function ExploreSearchApp() {
 
           <main className="flex min-h-0 flex-1 flex-col bg-white px-4 py-4 sm:px-5">
             <div className="flex min-h-0 flex-1 flex-col">
-              {/* 検索欄は全タブ共通。タブを切り替えても入力は残る */}
-              <form
-                onSubmit={(e) => {
-                  if (exploreSegment === "friends") void runMatching(e);
-                  else e.preventDefault();
-                }}
-                className="w-full shrink-0"
-                role="search"
-              >
-                <div className="grid grid-cols-[minmax(0,1fr)_48px] gap-2 sm:grid-cols-[minmax(0,1fr)_112px]">
-                  <input
-                    className={`min-w-0 w-full flex-1 ${INPUT_CLASS}`}
-                    placeholder={tx("人・プロジェクト・募集を検索", "Search people, projects, and roles")}
-                    aria-label={tx("探す", "Search")}
-                    value={matchGoal}
-                    onChange={(e) => setMatchGoal(e.target.value)}
-                  />
-                  <button
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-zinc-900 bg-zinc-900 px-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-zinc-800 active:scale-[0.98] sm:px-4 sm:text-sm"
-                    type="submit"
-                    aria-label={tx("検索", "Search")}
-                  >
-                    <svg
-                      className="h-5 w-5 sm:hidden"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      aria-hidden
-                    >
-                      <circle cx="11" cy="11" r="7" />
-                      <path d="m20 20-4-4" />
-                    </svg>
-                    <span className="hidden sm:inline">{tx("検索", "Search")}</span>
-                  </button>
-                </div>
-              </form>
+              <h2 className="mb-3 text-[26px] font-black leading-snug text-[#202124]">
+                {exploreSegment === "friends"
+                  ? tx("だれと始める？", "Who will you start with?")
+                  : tx("どれに入ってみる？", "Which one will you join?")}
+              </h2>
 
-              <div className="mt-2 flex shrink-0 gap-1 border-b border-zinc-100" role="tablist" aria-label={t("searchTitle")}>
+              {/* 検索欄は全タブ共通。タブを切り替えても入力は残る */}
+              <DiscoverSearchField
+                value={matchGoal}
+                onChange={setMatchGoal}
+                onSubmit={() => {
+                  if (exploreSegment === "friends") void searchFriendsByGoal(matchGoal, { fromSubmit: true });
+                }}
+                placeholder={tx("人・プロジェクト・募集を検索", "Search people, projects, and roles")}
+                label={tx("探す", "Search")}
+              />
+
+              <div className="mt-3 flex shrink-0 gap-2.5" role="tablist" aria-label={t("searchTitle")}>
                 {(
                   [
-                    ["friends", tx("人", "People")],
-                    ["projects", t("searchProjects")],
+                    ["friends", tx("人", "People"), UserRound],
+                    ["projects", t("searchProjects"), Rocket],
                   ] as const
-                ).map(([id, label]) => (
+                ).map(([id, label, Icon]) => (
                   <button
                     key={id}
                     type="button"
                     role="tab"
                     aria-selected={exploreSegment === id}
-                    className={`relative min-h-[44px] flex-1 px-2 text-[14px] font-semibold transition sm:px-3 ${
-                      exploreSegment === id ? "text-zinc-900" : "text-zinc-400 hover:text-zinc-700"
+                    className={`inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl border-2 px-2 text-[15px] font-extrabold ${DISCOVER_FOCUS} ${
+                      exploreSegment === id
+                        ? "border-[#FF9600] bg-[#FFF4E0] text-[#A85600] shadow-[0_4px_0_#F5C77E]"
+                        : "border-[#e3e5e8] bg-white text-[#5F6368] shadow-[0_4px_0_#e3e5e8] active:translate-y-[4px] active:shadow-none"
                     }`}
                     onClick={() => selectSegment(id)}
                   >
+                    <Icon className="h-[18px] w-[18px]" strokeWidth={2.8} aria-hidden />
                     {label}
-                    {exploreSegment === id ? (
-                      <span
-                        className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-zinc-900 sm:inset-x-3"
-                        aria-hidden
-                      />
-                    ) : null}
                   </button>
                 ))}
               </div>
 
-              {followNotice ? <p className="mt-2 shrink-0 text-sm text-zinc-500">{followNotice}</p> : null}
+              {followNotice ? <p className="mt-4 shrink-0 text-[14px] font-bold text-[#A85600]">{followNotice}</p> : null}
 
               {exploreSegment === "friends" ? (
-                <div className="flex flex-col pt-3" role="tabpanel">
-                  {matchNotice ? <p className="mt-2 shrink-0 text-sm text-zinc-500">{matchNotice}</p> : null}
-                  {!matchLoading && matches.length > 0 ? (
-                    <p className="mt-3 shrink-0 text-[12px] font-semibold text-zinc-500">
-                      {matchSource === "recommended"
-                        ? matches.some((m) => m.reasonKind)
-                          ? language === "ja"
-                            ? "興味が近いユーザー"
-                            : "People with similar interests"
-                          : language === "ja"
-                            ? "おすすめのユーザー（新着）"
-                            : "Suggested people"
-                        : language === "ja"
-                          ? "検索結果"
-                          : "Results"}
-                    </p>
-                  ) : null}
-                  {matchLoading ? <CardGridSkeleton count={6} className="mt-4" /> : null}
+                <div className="flex flex-col pt-6" role="tabpanel">
+                  {matchLoading ? <PeopleSkeleton /> : null}
                   {!matchLoading && matches.length === 0 ? (
-                    <div className="mt-4 rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-8 text-center">
-                      <p className="text-sm font-medium text-zinc-700">
-                        {matchGoal.trim()
-                          ? tx("条件に合うユーザーが見つかりませんでした。", "No matching people found.")
-                          : tx(
-                              "まだおすすめが少ないです。検索して探してみましょう。",
-                              "Few suggestions yet. Try a search.",
-                            )}
-                      </p>
-                      <p className="mt-2 text-[12px] text-zinc-500">
-                        {tx("名前・得意分野・目標から検索できます", "Search by name, strengths, or goals.")}
-                      </p>
-                    </div>
+                    <DiscoverEmpty
+                      title={
+                        matchNotice ||
+                        tx("まだおすすめが少ないです。検索して探してみましょう。", "Few suggestions yet. Try a search.")
+                      }
+                      hint={
+                        session
+                          ? tx("名前か目標の言葉で検索できます。", "Search by name or by words in a goal.")
+                          : undefined
+                      }
+                    />
                   ) : null}
-                  <ul className="mt-2 grid grid-cols-2 gap-3 pb-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                    {!matchLoading
-                      ? matches.map((m) => (
-                          <ExploreFriendCard
-                            key={m.id ?? `${m.name}-${m.goal}`}
-                            member={{
-                              id: m.id,
-                              name: m.name,
-                              goal: m.goal,
-                              strength: m.strength,
-                              avatarUrl: m.avatarUrl,
-                              reason:
-                                matchSource === "recommended"
-                                  ? similarityReasonLabel(m.reasonKind, m.reasonTags, language === "en" ? "en" : "ja", "people")
-                                  : null,
-                            }}
-                            avatar={
-                              <MemberAvatarBubble
-                                userId={m.id}
-                                name={m.name}
-                                avatarUrl={m.avatarUrl}
-                                size="md"
-                              />
-                            }
-                            onOpenProfile={() => setActiveProfileMember(m)}
-                          />
-                        ))
-                      : null}
-                  </ul>
+                  {!matchLoading && matches.length > 0 ? (
+                    matchSource === "recommended" ? (
+                      <RecommendedPeople people={matches} onOpen={setActiveProfileMember} />
+                    ) : (
+                      <>
+                        <DiscoverListTitle>{matchNotice}</DiscoverListTitle>
+                        <PeopleRows people={matches} onOpen={setActiveProfileMember} />
+                      </>
+                    )
+                  ) : null}
                 </div>
               ) : (
-                <div className="flex-1 pt-3" role="tabpanel">
-                  <div className="mb-3 flex gap-2" role="group" aria-label={tx("表示の切り替え", "Filter")}>
+                <div className="flex-1 pt-6" role="tabpanel">
+                  <div className="mb-5 flex gap-2" role="group" aria-label={tx("表示の切り替え", "Filter")}>
                     {(
                       [
                         ["all", tx("すべて", "All")],
@@ -810,10 +743,10 @@ export function ExploreSearchApp() {
                         type="button"
                         aria-pressed={projectFilter === id}
                         onClick={() => selectSegment("projects", id)}
-                        className={`min-h-[36px] rounded-full border px-4 text-[13px] font-semibold transition ${
+                        className={`min-h-[44px] rounded-full px-4 text-[14px] font-extrabold ${DISCOVER_FOCUS} ${
                           projectFilter === id
-                            ? "border-zinc-900 bg-zinc-900 text-white"
-                            : "border-zinc-300 bg-white text-zinc-700 hover:border-zinc-400"
+                            ? "bg-[#FFE0A8] text-[#8A4A00]"
+                            : "bg-[#f1f3f4] text-[#5F6368] active:opacity-60"
                         }`}
                       >
                         {label}

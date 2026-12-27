@@ -7,8 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { MemberAvatarBubble } from "@/components/MemberAvatarBubble";
-import { ExploreFriendCard } from "@/components/explore/ExploreFriendCard";
-import { CardGridSkeleton } from "@/components/ui/Skeleton";
+import { PeopleRows, PeopleSkeleton } from "@/components/explore/ExplorePeople";
 import { readStoredAvatarUrl } from "@/lib/memberAvatar";
 import { HOME_PROJECTS_HREF, resolveAppEntryHref } from "@/lib/navigation/homeProjects";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
@@ -5125,7 +5124,7 @@ export function MoniHomeApp() {
                         : "Results"}
                   </p>
                 ) : null}
-                {matchLoading ? <CardGridSkeleton count={6} className="mt-4" /> : null}
+                {matchLoading ? <PeopleSkeleton /> : null}
                 {!matchLoading && matches.length === 0 ? (
                   <div className="mt-4 rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-8 text-center">
                     <p className="text-sm font-medium text-zinc-700">
@@ -5136,31 +5135,7 @@ export function MoniHomeApp() {
                     <p className="mt-2 text-[12px] text-zinc-500">{tx("名前・得意分野・目標から検索できます", "Search by name, strengths, or goals.")}</p>
                   </div>
                 ) : null}
-                <ul className="mt-2 grid grid-cols-2 gap-3 pb-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                  {!matchLoading
-                    ? matches.map((m) => (
-                        <ExploreFriendCard
-                          key={m.id ?? `${m.name}-${m.goal}`}
-                          member={{
-                            id: m.id,
-                            name: m.name,
-                            goal: m.goal,
-                            strength: m.strength,
-                            avatarUrl: m.avatarUrl,
-                          }}
-                          avatar={
-                            <MemberAvatarBubble
-                              userId={m.id}
-                              name={m.name}
-                              avatarUrl={m.avatarUrl}
-                              size="md"
-                            />
-                          }
-                          onOpenProfile={() => setActiveProfileMember(m)}
-                        />
-                      ))
-                    : null}
-                </ul>
+                {!matchLoading ? <PeopleRows people={matches} onOpen={setActiveProfileMember} /> : null}
               </div>
             ) : exploreSegment === "projects" ? (
               <div className="flex-1 pt-3" role="tabpanel">
