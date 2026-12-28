@@ -81,6 +81,8 @@ export type CoachingContext = {
   starterSkipped?: string[];
   /** はじめの道で答えた内容（ロードマップの「スタート」で見返す） */
   starterLog?: StarterLog;
+  /** ロードマップの集大成として書いたドキュメント */
+  roadmapSummaryDocumentId?: string;
 };
 
 export type WaypointHistoryEntry = {
@@ -203,6 +205,10 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
   const waypointReachedSteps = parseWaypointReachedSteps(o.waypointReachedSteps);
   const projectOverview = parseStoredOverview(o.projectOverview);
   const starterWho = typeof o.starterWho === "string" ? o.starterWho : undefined;
+  const roadmapSummaryDocumentId =
+    typeof o.roadmapSummaryDocumentId === "string" && o.roadmapSummaryDocumentId.trim()
+      ? o.roadmapSummaryDocumentId.trim()
+      : undefined;
   const starterSkipped = Array.isArray(o.starterSkipped)
     ? o.starterSkipped.filter((item): item is string => typeof item === "string")
     : undefined;
@@ -232,6 +238,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     starterWho,
     starterSkipped,
     starterLog: parseStarterLog(o.starterLog),
+    roadmapSummaryDocumentId,
   };
 }
 
@@ -306,6 +313,11 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const parsed = parseStoredOverview(patch.projectOverview);
     if (parsed) next.projectOverview = parsed;
     else delete next.projectOverview;
+  }
+  if (patch.roadmapSummaryDocumentId !== undefined) {
+    const id = patch.roadmapSummaryDocumentId.trim();
+    if (id) next.roadmapSummaryDocumentId = id;
+    else delete next.roadmapSummaryDocumentId;
   }
   return next;
 }

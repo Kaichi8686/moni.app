@@ -2,6 +2,7 @@
 
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
   ProjectGoogleDocsShell,
@@ -49,6 +50,9 @@ type ViewMode = "list" | "editor";
 
 export default function WorkspaceDocuments() {
   const { project, projectId, loading: workspaceLoading, uid, canEdit, registerBackHandler } = useProjectWorkspace();
+  const searchParams = useSearchParams();
+  const docFromUrl = searchParams.get("doc");
+  const openedFromUrl = useRef<string | null>(null);
   const [documents, setDocuments] = useState<ProjectDocumentRow[]>([]);
   const [docsLoading, setDocsLoading] = useState(true);
   const [schemaErr, setSchemaErr] = useState("");
@@ -134,6 +138,17 @@ export default function WorkspaceDocuments() {
     setDocTitle(activeDoc.title);
     setDocContent(activeDoc.content ?? "");
   }, [activeDoc]);
+
+  useEffect(() => {
+    if (!docFromUrl || docsLoading || openedFromUrl.current === docFromUrl) return;
+    const row = documents.find((item) => item.id === docFromUrl);
+    if (!row) return;
+    openedFromUrl.current = docFromUrl;
+    setActiveDocId(row.id);
+    setDocTitle(row.title);
+    setDocContent(row.content ?? "");
+    setViewMode("editor");
+  }, [docFromUrl, docsLoading, documents]);
 
   function openDocument(id: string) {
     const row = documents.find((d) => d.id === id);

@@ -37,6 +37,10 @@ type Props = {
   onNext: () => void;
   onReachWaypoint: () => void;
   onClose: () => void;
+  /** 次のステップがまだないとき、ここまでをドキュメントにまとめる */
+  onSummarize?: () => void;
+  summaryBusy?: boolean;
+  summaryError?: string;
 };
 
 /** ステップ（または中間地点）を達成したとき。ここでロードマップが進む */
@@ -52,6 +56,9 @@ export function StepAchievedSheet({
   onNext,
   onReachWaypoint,
   onClose,
+  onSummarize,
+  summaryBusy,
+  summaryError,
 }: Props) {
   const { tx } = useI18n();
   const Icon = kind === "waypoint" ? Flag : Star;
@@ -116,6 +123,19 @@ export function StepAchievedSheet({
             ? tx("次のステップを決める", "Decide the next step")
             : tx("とじる", "Close")}
       </DuoButton>
+      {onSummarize && !nextTitle ? (
+        <button
+          type="button"
+          disabled={summaryBusy}
+          onClick={onSummarize}
+          className={`${MISSION_BTN_WHITE} mt-3.5 min-h-[50px] w-full !whitespace-normal rounded-2xl px-4 py-2 text-[14px] leading-snug shadow-[0_4px_0_#e3e5e8] enabled:active:translate-y-[4px] disabled:opacity-50`}
+        >
+          {summaryBusy
+            ? tx("用意しています…", "Getting it ready…")
+            : tx("ここまでをドキュメントにまとめる", "Write up what you did")}
+        </button>
+      ) : null}
+      {summaryError ? <p className="mt-2 text-[12px] text-[#c5221f]">{summaryError}</p> : null}
       {waypointTitle ? (
         <button
           type="button"

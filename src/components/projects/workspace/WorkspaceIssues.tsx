@@ -18,6 +18,8 @@ import {
 import { MissionStepPath } from "@/components/projects/workspace/missions/MissionStepPath";
 import { StepSwitcher } from "@/components/projects/workspace/missions/StepSwitcher";
 import { useStepFlow } from "@/components/projects/workspace/missions/useStepFlow";
+import { RoadmapSummaryCard } from "@/components/projects/workspace/roadmap/RoadmapSummaryCard";
+import { useRoadmapSummary } from "@/components/projects/workspace/roadmap/useRoadmapSummary";
 import { MISSION_BTN_WHITE, MISSION_CHIP, MISSION_CHIP_OFF } from "@/components/projects/workspace/missions/missionStyles";
 import { useFullscreenCoverStyle } from "@/hooks/useFullscreenCoverStyle";
 import { repairIosLayoutViewport } from "@/lib/ios/repairIosLayoutViewport";
@@ -284,6 +286,7 @@ export default function WorkspaceIssues() {
   );
   const roadmap = useRoadmapProject(projectId);
   const flow = useStepFlow({ roadmap, onShowStep: goToStep });
+  const summary = useRoadmapSummary();
 
   const customGenres = useMemo(
     () => coachingContext.customTaskGenres ?? [],
@@ -1137,6 +1140,16 @@ export default function WorkspaceIssues() {
                   </ul>
                 ) : null}
               </div>
+            ) : null}
+
+            {summary.visible && (!journey.currentStepId || summary.exists) ? (
+              <RoadmapSummaryCard
+                exists={summary.exists}
+                busy={summary.busy}
+                error={summary.error}
+                canEdit={summary.canEdit}
+                onOpen={() => void summary.openSummary()}
+              />
             ) : null}
 
             {stepAchieved && !journey.currentStepId && flow.canAdvance ? (

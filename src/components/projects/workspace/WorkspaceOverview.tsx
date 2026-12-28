@@ -12,6 +12,8 @@ import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectG
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { OverviewDueSoonTasks } from "@/components/projects/workspace/OverviewDueSoonTasks";
 import { RoadmapTwoLevelTrack } from "@/components/projects/workspace/roadmap/RoadmapTwoLevelTrack";
+import { RoadmapSummaryCard } from "@/components/projects/workspace/roadmap/RoadmapSummaryCard";
+import { useRoadmapSummary } from "@/components/projects/workspace/roadmap/useRoadmapSummary";
 import { useStepFlow } from "@/components/projects/workspace/missions/useStepFlow";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
@@ -52,6 +54,7 @@ export default function WorkspaceOverview() {
   const roadmap = useRoadmapProject(projectId);
   /** ステップを決める → ミッション → ふり返って「できた！」 → 次のステップ（ミッションタブと同じ流れ） */
   const flow = useStepFlow({ roadmap });
+  const summary = useRoadmapSummary();
   const projectBrief = resolveProjectBrief({
     coachingContext,
     description: project?.description,
@@ -390,7 +393,29 @@ export default function WorkspaceOverview() {
                   index,
                 });
               }}
+              summary={
+                summary.visible
+                  ? {
+                      exists: summary.exists,
+                      busy: summary.busy,
+                      error: summary.error,
+                      onOpen: () => void summary.openSummary(),
+                    }
+                  : undefined
+              }
             />
+          ) : null}
+
+          {summary.visible && (!currentStep || summary.exists) ? (
+            <div className="mt-4">
+              <RoadmapSummaryCard
+                exists={summary.exists}
+                busy={summary.busy}
+                error={summary.error}
+                canEdit={summary.canEdit}
+                onOpen={() => void summary.openSummary()}
+              />
+            </div>
           ) : null}
 
           {currentStep ? (
