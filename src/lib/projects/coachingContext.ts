@@ -55,7 +55,7 @@ export type CoachingContext = {
   weeklyCompletionGoal?: number;
   /** プロジェクト課題タブのカスタムジャンル */
   customTaskGenres?: CustomTaskGenreDef[];
-  /** 課題タブのメモファイル。キーは "project"。以前の phaseId キーも読み取り時にまとめる */
+  /** 課題タブのメモファイル。キーは "project"。各ファイルの phaseId でロードマップごとに分ける */
   genreMemos?: Record<string, GenreMemoEntry>;
   /** 週のメモ（任意） */
   weeklyReview?: {

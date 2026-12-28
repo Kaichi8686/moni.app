@@ -49,11 +49,41 @@ describe("document templates", () => {
     const html = serializeDocumentTemplate(documentTemplateById("meeting")!);
     assert.match(html, /<h1>会議メモ<\/h1>/);
     assert.match(html, /<h2>決まったこと<\/h2>/);
+    assert.match(html, /<h2>決まらなかったこと<\/h2>/);
     assert.match(html, /data-doc-hint="だれが・いつまでに・何をする"/);
+    assert.match(html, /data-doc-field="label"/);
     assert.equal(html.includes("data-doc-format"), false);
     assert.equal(isUnusedDocumentTemplate(html), true);
     assert.equal(isBlankDocumentContent(html), true);
     assert.equal(isBlankDocumentContent(`${html}<p>土曜に集まる</p>`), false);
+  });
+
+  it("separates the question, source facts, and the student's own words", () => {
+    const html = serializeDocumentTemplate(documentTemplateById("materials")!);
+    assert.match(html, /<h2>知りたかったこと<\/h2>/);
+    assert.match(html, /data-doc-hint="何を確かめたくて調べたか"/);
+    assert.match(html, /<h2>見た資料<\/h2>/);
+    assert.match(html, /data-doc-hint="資料の名前やリンク"/);
+    assert.match(html, /<h2>資料から抜き出したこと<\/h2>/);
+    assert.match(html, /data-doc-hint="書いてあった事実や数字"/);
+    assert.match(html, /<h2>自分の言葉でわかったこと<\/h2>/);
+    assert.match(html, /<h2>プロジェクトで使うところ<\/h2>/);
+    assert.equal(isUnusedDocumentTemplate(html), true);
+  });
+
+  it("still treats the previous unused templates as blank", () => {
+    assert.equal(
+      isUnusedDocumentTemplate(
+        "<h1>調べたこと</h1><p><b>資料</b>　</p><p data-doc-hint=\"名前やリンク\"><br /></p><h2>大事なポイント</h2><ul><li><br /></li></ul><h2>わかったこと</h2><p data-doc-hint=\"自分の言葉で短くまとめる\"><br /></p><h2>まだわからないこと</h2><ul><li><br /></li></ul><h2>プロジェクトで使うところ</h2><p data-doc-hint=\"次の作業でどう使うか\"><br /></p>",
+      ),
+      true,
+    );
+    assert.equal(
+      isBlankDocumentContent(
+        "<h1>会議メモ</h1><p><b>日時</b>　</p><p><br /></p><p><b>参加者</b>　</p><p><br /></p><h2>話したこと</h2><p><br /></p><h2>決まったこと</h2><ul><li><br /></li></ul><h2>やること</h2><ul><li><br /></li></ul><h2>次回</h2><p><br /></p>",
+      ),
+      true,
+    );
   });
 
   it("turns a saved box layout into a document people can keep writing in", () => {

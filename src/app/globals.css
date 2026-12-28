@@ -280,13 +280,30 @@ html.moni-landing-active {
 
 .gdocs-editor-body ul,
 .gdocs-editor-body ol {
-  margin: 0.15em 0 0.7em;
-  padding-left: 1.6em;
+  margin: 0.1em 0 0.55em;
+  padding-left: 1.45em;
+}
+
+.gdocs-editor-body ul {
+  list-style: disc outside;
+}
+
+.gdocs-editor-body ol {
+  list-style: decimal outside;
 }
 
 .gdocs-editor-body li {
-  margin: 0 0 0.2em;
+  margin: 0 0 0.15em;
   min-height: 1.75em;
+}
+
+.gdocs-editor-body p[data-doc-field="label"] {
+  margin: 0.75em 0 0;
+  min-height: 0;
+  color: #3c4043;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
 }
 
 .gdocs-editor-body p[data-doc-hint]:has(> br:only-child)::before,

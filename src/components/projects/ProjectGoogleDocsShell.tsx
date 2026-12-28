@@ -128,7 +128,7 @@ function sanitizeHtml(html: string): string {
       "a",
       "img",
     ],
-    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot", "data-doc-hint"],
+    ALLOWED_ATTR: ["href", "target", "rel", "style", "src", "alt", "width", "height", "data-doc-format", "data-doc-slot", "data-doc-hint", "data-doc-field"],
   });
 }
 
@@ -174,6 +174,8 @@ export type DocumentSavePayload = {
 export type ProjectGoogleDocsShellHandle = {
   /** デバウンス待ちを捨てて最新内容を即保存（戻る前など） */
   flushAndSave: () => Promise<void>;
+  /** 保存せず一覧へ。未保存なら確認する */
+  leaveWithoutSave: () => void;
 };
 
 type Props = {
@@ -185,8 +187,12 @@ type Props = {
   /** 自動保存。title/content の最新値を渡す（親 state の遅延を避ける） */
   onSave: (payload: DocumentSavePayload) => void | Promise<void>;
   saving?: boolean;
-  /** false のとき自動保存しない（閲覧のみ） */
+  /** false のとき自動保存しない（閲覧のみ。editable 未指定時） */
   autoSave?: boolean;
+  /** 編集できるか。未指定なら autoSave と同じ */
+  editable?: boolean;
+  /** true のとき、保存ボタンを押すまで本文を書き込まない */
+  explicitSave?: boolean;
   wordCount: number;
   updatedByLabel: string;
   sidebar?: ReactNode;
@@ -213,6 +219,8 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     onSave,
     saving,
     autoSave = true,
+    editable,
+    explicitSave = false,
     wordCount,
     updatedByLabel,
     sidebar,
@@ -234,6 +242,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const blurTypingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleRef = useRef(docTitle);
   const contentRef = useRef("");
+  const lastSavedRef = useRef({ title: "", content: "" });
   const activeDocIdRef = useRef(activeDocId);
   const onSaveRef = useRef(onSave);
   const persistNowRef = useRef<() => Promise<void>>(async () => {});
@@ -259,7 +268,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const [saveHint, setSaveHint] = useState("保存済み");
   const [leaving, setLeaving] = useState(false);
   /** 編集セッション（チェック・書式バー表示）。編集中はタップですぐ書ける */
-  const [editMode, setEditMode] = useState(() => Boolean(autoSave));
+  const canEdit = editable ?? (autoSave || explicitSave);
+  const persistAutomatically = autoSave && !explicitSave;
+  const [editMode, setEditMode] = useState(() => Boolean(canEdit));
   /** エディタにフォーカスして文字入力中 */
   const [typingActive, setTypingActive] = useState(false);
   const composingRef = useRef(false);
@@ -760,7 +771,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   }, []);
 
   const persistNow = useCallback(async () => {
-    if (!autoSave) return;
+    if (!persistAutomatically) return;
     const id = activeDocIdRef.current;
     if (!id || savingRef.current) return;
     if (!dirtyRef.current) return;
@@ -775,6 +786,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     setSaveHint("保存中…");
     try {
       await onSaveRef.current(payload);
+      lastSavedRef.current = { title: payload.title, content: payload.content };
       setSaveHint("保存済み");
     } catch {
       dirtyRef.current = true;
@@ -784,22 +796,23 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         void persistNowRef.current();
       }, AUTOSAVE_MS);
     }
-  }, [autoSave, onDocContentChange, readEditorHtml]);
+  }, [persistAutomatically, onDocContentChange, readEditorHtml]);
 
   useEffect(() => {
     persistNowRef.current = persistNow;
   }, [persistNow]);
 
   const scheduleAutoSave = useCallback(() => {
-    if (!autoSave || activeDocIdRef.current === null) return;
+    if (!canEdit || activeDocIdRef.current === null) return;
     dirtyRef.current = true;
-    setSaveHint("編集中…");
+    setSaveHint(explicitSave ? "未保存" : "編集中…");
+    if (!persistAutomatically) return;
     if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
     saveDebounceRef.current = setTimeout(() => {
       saveDebounceRef.current = null;
       void persistNowRef.current();
     }, AUTOSAVE_MS);
-  }, [autoSave]);
+  }, [canEdit, explicitSave, persistAutomatically]);
 
   const flushToParent = useCallback(() => {
     const html = readEditorHtml();
@@ -818,32 +831,36 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       saveDebounceRef.current = null;
     }
     const html = readEditorHtml();
-    if (html !== contentRef.current) {
+    const title = titleRef.current;
+    const changed =
+      html !== lastSavedRef.current.content || title !== lastSavedRef.current.title;
+    if (html !== contentRef.current || changed) {
       dirtyRef.current = true;
     }
     contentRef.current = html;
     onDocContentChange(html);
-    if (!autoSave || !activeDocIdRef.current) return;
+    if (!canEdit || !activeDocIdRef.current) return;
     // 保存中でも戻る前に最新を送る（親側で上書き）
-    if (dirtyRef.current) {
+    if (dirtyRef.current || changed) {
       const payload: DocumentSavePayload = {
-        title: titleRef.current,
+        title,
         content: html,
       };
       dirtyRef.current = false;
       setSaveHint("保存中…");
       try {
         await onSaveRef.current(payload);
+        lastSavedRef.current = { title: payload.title, content: payload.content };
         setSaveHint("保存済み");
       } catch {
         dirtyRef.current = true;
         setSaveHint("保存に失敗 · 再試行します");
         throw new Error("document save failed");
       }
+    } else {
+      setSaveHint("保存済み");
     }
-  }, [autoSave, onDocContentChange, readEditorHtml]);
-
-  useImperativeHandle(ref, () => ({ flushAndSave }), [flushAndSave]);
+  }, [canEdit, onDocContentChange, readEditorHtml]);
 
   /** チェック: 保存して閲覧モードへ（ズーム／横スクロール解禁） */
   const handleDone = useCallback(async () => {
@@ -875,9 +892,33 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     }
   }, [flushAndSave, leaving]);
 
+  /** 保存ボタン: 書き込んで編集を続ける */
+  const handleExplicitSave = useCallback(async () => {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await flushAndSave();
+    } catch {
+      // 失敗表示は flushAndSave 側
+    } finally {
+      setLeaving(false);
+    }
+  }, [flushAndSave, leaving]);
+
   /** 戻る: 保存せず一覧へ */
   const handleLeaveWithoutSave = useCallback(() => {
     if (!onBack || leaving) return;
+    if (explicitSave) {
+      const html = readEditorHtml();
+      const unsaved =
+        dirtyRef.current ||
+        html !== lastSavedRef.current.content ||
+        titleRef.current !== lastSavedRef.current.title;
+      if (unsaved) {
+        const ok = window.confirm("保存していない変更があります。保存せずに戻りますか？");
+        if (!ok) return;
+      }
+    }
     discardOnLeaveRef.current = true;
     if (flushDebounceRef.current) {
       clearTimeout(flushDebounceRef.current);
@@ -889,7 +930,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     }
     dirtyRef.current = false;
     onBack();
-  }, [leaving, onBack]);
+  }, [explicitSave, leaving, onBack, readEditorHtml]);
+
+  useImperativeHandle(ref, () => ({ flushAndSave, leaveWithoutSave: handleLeaveWithoutSave }), [
+    flushAndSave,
+    handleLeaveWithoutSave,
+  ]);
 
   const placeCaretAtEnd = useCallback((el: HTMLElement) => {
     const sel = window.getSelection();
@@ -919,7 +965,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
 
   /** 編集セッション＋文字入力を開始。空白なら最初の行、それ以外は末尾 */
   const beginTyping = useCallback(() => {
-    if (!autoSave || activeDocId === null) return;
+    if (!canEdit || activeDocId === null) return;
     if (Date.now() < suppressEditUntilRef.current) return;
     if (blurTypingTimerRef.current) {
       clearTimeout(blurTypingTimerRef.current);
@@ -932,7 +978,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     setFormatPickerOpen(false);
     setDocZoom(1);
     setDocPan({ x: 0, y: 0 });
-  }, [activeDocId, autoSave]);
+  }, [activeDocId, canEdit]);
 
   const placeCaretAtFirstBlank = useCallback(
     (el: HTMLElement) => {
@@ -1070,7 +1116,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       if (flushDebounceRef.current) clearTimeout(flushDebounceRef.current);
       if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
       if (discardOnLeaveRef.current) return;
-      if (!autoSave || !activeDocIdRef.current) return;
+      if (!persistAutomatically || !activeDocIdRef.current) return;
       const html = readEditorHtml();
       if (!dirtyRef.current && html === contentRef.current) return;
       void onSaveRef.current({
@@ -1078,7 +1124,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         content: html,
       });
     };
-  }, [autoSave, activeDocId, readEditorHtml]);
+  }, [persistAutomatically, activeDocId, readEditorHtml]);
 
   /** 書式バーを可視領域下端（Safari バー／キーボード直上）へ。シェル高さは縮めない */
   useLayoutEffect(() => {
@@ -1145,9 +1191,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
     const convertedLayout = Boolean(parseDocumentLayout(stored));
     el.innerHTML = html;
     contentRef.current = sanitizeHtml(html);
-    dirtyRef.current = convertedLayout && Boolean(autoSave);
-    editModeRef.current = Boolean(autoSave);
-    setEditMode(Boolean(autoSave));
+    lastSavedRef.current = { title: titleRef.current, content: contentRef.current };
+    dirtyRef.current = convertedLayout && Boolean(persistAutomatically);
+    editModeRef.current = Boolean(canEdit);
+    setEditMode(Boolean(canEdit));
     setTypingActive(false);
     setDocBlank(isBlankDocumentContent(stored || html));
     setFormatPickerOpen(false);
@@ -1162,9 +1209,9 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       /* noop */
     }
     queueMicrotask(() => {
-      setSaveHint(convertedLayout && autoSave ? "編集中…" : "保存済み");
+      setSaveHint(convertedLayout && persistAutomatically ? "編集中…" : convertedLayout && explicitSave ? "未保存" : "保存済み");
       refreshHistoryState();
-      if (autoSave) {
+      if (canEdit) {
         pendingCaretAtEndRef.current = true;
         setTypingActive(true);
         if (convertedLayout) scheduleAutoSave();
@@ -1172,7 +1219,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         el.blur();
       }
     });
-  }, [activeDocId, autoSave, refreshHistoryState, scheduleAutoSave]);
+  }, [activeDocId, canEdit, explicitSave, persistAutomatically, refreshHistoryState, scheduleAutoSave]);
 
   useEffect(() => {
     const el = editorRef.current;
@@ -1191,16 +1238,17 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const onEditorInput = useCallback(() => {
     if (composingRef.current) return;
     rememberSelection();
+    dirtyRef.current = true;
     scheduleFlush();
     setDocBlank(isBlankDocumentContent(readEditorHtml()));
-    setSaveHint("編集中…");
+    setSaveHint(explicitSave ? "未保存" : "編集中…");
     refreshHistoryState();
     refreshFormatState();
-  }, [readEditorHtml, refreshFormatState, refreshHistoryState, rememberSelection, scheduleFlush]);
+  }, [explicitSave, readEditorHtml, refreshFormatState, refreshHistoryState, rememberSelection, scheduleFlush]);
 
   const applyDocumentTemplate = useCallback(
     (template: DocumentTemplate) => {
-      if (!autoSave || activeDocIdRef.current === null) return;
+      if (!canEdit || activeDocIdRef.current === null) return;
       const current = readEditorHtml();
       if (documentHasWriting(current)) {
         const ok = window.confirm("いまの本文を、選んだテンプレートに置き換えますか？");
@@ -1220,10 +1268,10 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         onDocTitleChange(template.label);
       }
       dirtyRef.current = true;
-      setSaveHint("編集中…");
+      setSaveHint(explicitSave ? "未保存" : "編集中…");
       scheduleAutoSave();
     },
-    [autoSave, beginTyping, onDocContentChange, onDocTitleChange, readEditorHtml, scheduleAutoSave],
+    [canEdit, explicitSave, beginTyping, onDocContentChange, onDocTitleChange, readEditorHtml, scheduleAutoSave],
   );
 
   const startBlankWriting = useCallback(() => {
@@ -1270,6 +1318,12 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   const onEditorBlur = useCallback(() => {
     rememberSelection();
     flushToParent();
+    if (
+      explicitSave &&
+      (readEditorHtml() !== lastSavedRef.current.content || titleRef.current !== lastSavedRef.current.title)
+    ) {
+      dirtyRef.current = true;
+    }
     refreshHistoryState();
     if (blurTypingTimerRef.current) clearTimeout(blurTypingTimerRef.current);
     // 書式バーの preventDefault でフォーカスが戻る場合は入力継続
@@ -1286,7 +1340,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
       setAlignOpen(false);
       setStyleOpen(false);
     }, 80);
-  }, [flushToParent, refreshHistoryState, rememberSelection]);
+  }, [explicitSave, flushToParent, readEditorHtml, refreshHistoryState, rememberSelection]);
 
   useEffect(
     () => () => {
@@ -1333,7 +1387,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
 
   const onPickImages = useCallback(
     async (list: FileList | File[] | null) => {
-      if (!list || !onUploadImage || !autoSave) return;
+      if (!list || !onUploadImage || !canEdit) return;
       const files = Array.from(list).filter((file) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name));
       if (files.length === 0) return;
       setImageErr("");
@@ -1352,7 +1406,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
     },
-    [autoSave, insertImageAtCursor, onUploadImage],
+    [canEdit, insertImageAtCursor, onUploadImage],
   );
 
   const statusLine = useMemo(() => {
@@ -1361,7 +1415,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
   }, [activeDocId, saveHint, updatedByLabel, wordCount]);
 
   const showSidebar = !hideSidebar && sidebar && !fullscreen;
-  const canEditDoc = activeDocId !== null && autoSave;
+  const canEditDoc = activeDocId !== null && canEdit;
   const editing = canEditDoc && editMode;
   /** 編集中は、タッチ端末でも色と文字サイズをすぐ変えられるように書式バーを出す */
   const paper = fullscreen && appearance === "paper";
@@ -1410,7 +1464,16 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           } ${fullscreen ? "pt-[max(0.25rem,env(safe-area-inset-top))]" : ""}`}
         >
           {onBack ? (
-            editing ? (
+            explicitSave ? (
+              <button
+                type="button"
+                onClick={handleLeaveWithoutSave}
+                className="flex h-10 w-10 items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4]"
+                aria-label="ドキュメント一覧に戻る（保存しない）"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+            ) : editing ? (
               <button
                 type="button"
                 onClick={() => void handleDone()}
@@ -1464,6 +1527,18 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               <span className="truncate">{headerStatus}</span>
             </p>
           </div>
+
+          {explicitSave && canEditDoc ? (
+            <button
+              type="button"
+              onClick={() => void handleExplicitSave()}
+              disabled={leaving || saving}
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-[#1a73e8] px-3.5 text-[13px] font-semibold text-white hover:bg-[#1765cc] disabled:opacity-50"
+              aria-label="保存"
+            >
+              {saving || leaving ? "保存中…" : "保存"}
+            </button>
+          ) : null}
 
           {editing ? (
             <div className={paper ? "flex shrink-0 items-center rounded-full bg-[#f1f3f4] p-0.5" : "contents"}>
