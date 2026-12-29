@@ -20,6 +20,7 @@ import { resolveUserSituation } from "@/lib/projects/coachingContext";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
 import { hydrateAxisState } from "@/lib/axis-onboarding/sync";
+import { hydrateWhyState } from "@/lib/why/sync";
 import { loadConfirmedProjectRoot } from "@/lib/projects/projectOverviewRoot";
 import { diffCalendarDaysFromTodayJapan } from "@/lib/projects/teamActivityStreak";
 import {
@@ -105,7 +106,7 @@ export function useStepFlow({
     }
     let cancelled = false;
     setRootText(loadConfirmedProjectRoot(uid).text);
-    void hydrateAxisState(uid).then(() => {
+    void Promise.all([hydrateAxisState(uid), hydrateWhyState(uid)]).then(() => {
       if (!cancelled) setRootText(loadConfirmedProjectRoot(uid).text);
     });
     return () => {

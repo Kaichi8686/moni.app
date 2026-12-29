@@ -8,10 +8,16 @@ create table if not exists public.user_client_states (
   payload jsonb not null,
   updated_at timestamptz not null default now(),
   primary key (user_id, kind),
-  constraint user_client_states_kind_check check (kind in ('axis'))
+  constraint user_client_states_kind_check check (kind in ('axis', 'why'))
 );
 
-comment on table public.user_client_states is 'ログイン中ユーザーの端末横断作業状態。axis は根っこ/Why。';
+alter table public.user_client_states
+  drop constraint if exists user_client_states_kind_check;
+
+alter table public.user_client_states
+  add constraint user_client_states_kind_check check (kind in ('axis', 'why'));
+
+comment on table public.user_client_states is 'ログイン中ユーザーの端末横断作業状態。axis は根っこ、why は旧 Why フロー。';
 
 alter table public.user_client_states enable row level security;
 

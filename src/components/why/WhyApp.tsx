@@ -47,6 +47,7 @@ import {
   statementFieldsOf,
   upsertAnswer,
 } from "@/lib/why/storage";
+import { hydrateWhyState } from "@/lib/why/sync";
 import {
   findResumeStepId,
   formatAxisLine,
@@ -250,9 +251,10 @@ export function WhyApp({ onExit, onContinueToShape }: Props) {
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (cancelled) return;
+    void supabase.auth.getSession().then(async ({ data }) => {
       const uid = data.session?.user?.id ?? null;
+      if (uid) await hydrateWhyState(uid);
+      if (cancelled) return;
       setOwnerId(uid);
       if (!uid) return;
       const loaded = loadBestWhyState(uid);

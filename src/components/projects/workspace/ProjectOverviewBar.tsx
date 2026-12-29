@@ -20,6 +20,7 @@ import {
   type ProjectOverview,
 } from "@/lib/projects/projectOverview";
 import { AXIS_SYNC_EVENT, hydrateAxisState } from "@/lib/axis-onboarding/sync";
+import { WHY_SYNC_EVENT, hydrateWhyState } from "@/lib/why/sync";
 import {
   loadConfirmedProjectRoot,
   ROOT_MASU_HREF,
@@ -42,10 +43,12 @@ function subscribeRoot(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
   window.addEventListener("focus", onStoreChange);
   window.addEventListener(AXIS_SYNC_EVENT, onStoreChange);
+  window.addEventListener(WHY_SYNC_EVENT, onStoreChange);
   return () => {
     window.removeEventListener("storage", onStoreChange);
     window.removeEventListener("focus", onStoreChange);
     window.removeEventListener(AXIS_SYNC_EVENT, onStoreChange);
+    window.removeEventListener(WHY_SYNC_EVENT, onStoreChange);
   };
 }
 
@@ -123,7 +126,7 @@ export function ProjectOverviewBar({
   useEffect(() => {
     if (!uid) return;
     let cancelled = false;
-    void hydrateAxisState(uid).then(() => {
+    void Promise.all([hydrateAxisState(uid), hydrateWhyState(uid)]).then(() => {
       if (cancelled) return;
       rootCacheKey = "";
       window.dispatchEvent(new Event(AXIS_SYNC_EVENT));

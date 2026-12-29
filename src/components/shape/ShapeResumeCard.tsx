@@ -8,6 +8,7 @@ import {
   loadShapeState,
 } from "@/lib/shape/storage";
 import { loadBestWhyState } from "@/lib/why/storage";
+import { WHY_SYNC_EVENT, hydrateWhyState } from "@/lib/why/sync";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type Props = {
@@ -41,13 +42,21 @@ export function ShapeResumeCard({ className = "", variant = "banner" }: Props) {
       }
       setMode("start");
     };
-    check(null);
-    if (!supabaseEnabled || !supabase) return;
-    void supabase.auth.getSession().then(({ data }) => {
-      check(data.session?.user?.id ?? null);
+    if (!supabaseEnabled || !supabase) {
+      check(null);
+      return;
+    }
+    let ownerId: string | null = null;
+    const onSync = () => check(ownerId);
+    window.addEventListener(WHY_SYNC_EVENT, onSync);
+    void supabase.auth.getSession().then(async ({ data }) => {
+      ownerId = data.session?.user?.id ?? null;
+      if (ownerId) await hydrateWhyState(ownerId);
+      check(ownerId);
     });
     return () => {
       cancelled = true;
+      window.removeEventListener(WHY_SYNC_EVENT, onSync);
     };
   }, []);
 

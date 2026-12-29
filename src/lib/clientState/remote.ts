@@ -1,6 +1,6 @@
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
-export type ClientStateKind = "axis";
+export type ClientStateKind = "axis" | "why";
 
 function isMissingTable(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;

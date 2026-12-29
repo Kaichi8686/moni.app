@@ -232,9 +232,32 @@ export function loadBestWhyState(ownerId?: string | null): WhyPersistedState {
   return candidates[0] ?? emptyWhyState();
 }
 
-export function saveWhyState(state: WhyPersistedState, ownerId?: string | null): void {
+export function parseWhyState(raw: unknown): WhyPersistedState | null {
+  if (raw == null) return null;
+  if (typeof raw === "string") return parseState(raw);
+  try {
+    return parseState(JSON.stringify(raw));
+  } catch {
+    return null;
+  }
+}
+
+type WhySaveListener = (state: WhyPersistedState, ownerId: string) => void;
+
+let whySaveListener: WhySaveListener | null = null;
+
+export function onWhyStateSaved(listener: WhySaveListener | null): void {
+  whySaveListener = listener;
+}
+
+export function saveWhyState(
+  state: WhyPersistedState,
+  ownerId?: string | null,
+  options?: { remote?: boolean },
+): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(whyStorageKey(ownerId), JSON.stringify(state));
+  if (ownerId && options?.remote !== false) whySaveListener?.(state, ownerId);
 }
 
 export function upsertAnswer(
