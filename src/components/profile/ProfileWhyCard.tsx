@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { formatWhyWrittenDate } from "@/lib/profile/loadProfileWhy";
+import { PROFILE_WHY_CARD_LABEL } from "@/lib/profile/profileWhyCardLabel";
 
 type Props = {
   text: string;
@@ -11,8 +12,8 @@ type Props = {
 };
 
 export function ProfileWhyCard({ text, confirmedAt, isOwnProfile }: Props) {
-  const { locale, tx } = useI18n();
-  const dateLabel = confirmedAt ? formatWhyWrittenDate(confirmedAt, locale) : "";
+  const { tx } = useI18n();
+  const dateLabel = confirmedAt ? formatWhyWrittenDate(confirmedAt) : "";
   const hasWhy = Boolean(text.trim());
 
   if (!hasWhy && !isOwnProfile) return null;
@@ -32,9 +33,9 @@ export function ProfileWhyCard({ text, confirmedAt, isOwnProfile }: Props) {
         <div className="min-w-0 flex-1 px-5 py-8 sm:px-10 sm:py-10">
           <h2
             id="profile-why-heading"
-            className="pr-12 text-[13px] font-medium tracking-[0.22em] text-white/75"
+            className="pr-12 text-[12px] font-medium tracking-[0.28em] text-white/75"
           >
-            {isOwnProfile ? tx("わたしの WHY", "My WHY") : tx("この人の WHY", "Their WHY")}
+            {PROFILE_WHY_CARD_LABEL}
           </h2>
 
           {hasWhy ? (
@@ -44,7 +45,7 @@ export function ProfileWhyCard({ text, confirmedAt, isOwnProfile }: Props) {
           ) : (
             <div className="mt-5">
               <p className="font-[family-name:var(--font-profile-why),serif] text-[clamp(28px,4.6vw,40px)] font-medium leading-[1.6] text-white/90">
-                {tx("まだ WHY を書いていません", "You haven’t written your WHY yet")}
+                {tx("WHYはまだありません", "There is no WHY yet")}
               </p>
               <Link
                 href="/idea"

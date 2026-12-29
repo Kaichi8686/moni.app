@@ -44,9 +44,13 @@ function tokyoParts(iso: string): { year: string; month: string; day: string } |
   return { year, month, day };
 }
 
-export function formatWhyWrittenDate(iso: string, locale: "ja" | "en"): string {
+function pad2(value: string): string {
+  return value.padStart(2, "0");
+}
+
+/** プロフィールの根っこカード用。例: 2026.12.23 */
+export function formatWhyWrittenDate(iso: string): string {
   const parts = tokyoParts(iso);
   if (!parts) return "";
-  if (locale === "en") return `Written on ${parts.month}/${parts.day}/${parts.year}`;
-  return `${parts.year}年${parts.month}月${parts.day}日に書きとめた言葉`;
+  return `${parts.year}.${pad2(parts.month)}.${pad2(parts.day)}`;
 }
