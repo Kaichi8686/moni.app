@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { addDays } from "date-fns";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
@@ -19,6 +19,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { resolveUserSituation } from "@/lib/projects/coachingContext";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
+import { hydrateAxisState } from "@/lib/axis-onboarding/sync";
 import { loadConfirmedProjectRoot } from "@/lib/projects/projectOverviewRoot";
 import { diffCalendarDaysFromTodayJapan } from "@/lib/projects/teamActivityStreak";
 import {
@@ -95,6 +96,22 @@ export function useStepFlow({
   } = useProjectWorkspace();
 
   const summary = useRoadmapSummary();
+  const [rootText, setRootText] = useState("");
+
+  useEffect(() => {
+    if (!uid) {
+      setRootText("");
+      return;
+    }
+    let cancelled = false;
+    setRootText(loadConfirmedProjectRoot(uid).text);
+    void hydrateAxisState(uid).then(() => {
+      if (!cancelled) setRootText(loadConfirmedProjectRoot(uid).text);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [gateId, setGateId] = useState<string | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
@@ -400,7 +417,7 @@ export function useStepFlow({
         <ProjectWhySheet
           stepTitle={asking.after?.stepTitle}
           goal={projectGoal}
-          rootText={loadConfirmedProjectRoot(uid).text}
+          rootText={rootText}
           who={coachingContext.starterWho}
           onSave={saveWhy}
           onLater={finishAsking}

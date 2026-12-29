@@ -7,6 +7,7 @@ import {
   saveAxisState,
   statementLine,
 } from "@/lib/axis-onboarding/storage";
+import { hydrateAxisState } from "@/lib/axis-onboarding/sync";
 import { canRebuildWhy, postWhyLock, rebuildUnlockAt } from "@/lib/axis-onboarding/whyLock";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
@@ -34,9 +35,15 @@ export function WhyRebuildPanel() {
       const at = rebuildUnlockAt(state);
       setUnlockLabel(at ? at.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" }) : "");
     };
-    load(null);
-    if (!supabaseEnabled || !supabase) return;
-    void supabase.auth.getSession().then(({ data }) => load(data.session?.user?.id ?? null));
+    if (!supabaseEnabled || !supabase) {
+      load(null);
+      return;
+    }
+    void supabase.auth.getSession().then(async ({ data }) => {
+      const uid = data.session?.user?.id ?? null;
+      if (uid) await hydrateAxisState(uid);
+      load(uid);
+    });
   }, []);
 
   if (!ready) return null;

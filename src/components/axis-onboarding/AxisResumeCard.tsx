@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { hasIncompleteAxis, hasStartedAxis, loadAxisState } from "@/lib/axis-onboarding/storage";
+import { hasIncompleteAxis, hasStartedAxis, loadBestAxisState } from "@/lib/axis-onboarding/storage";
+import { AXIS_SYNC_EVENT, hydrateAxisState } from "@/lib/axis-onboarding/sync";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
 type Props = {
@@ -22,20 +23,28 @@ export function AxisResumeCard({
     let cancelled = false;
     const check = (ownerId: string | null) => {
       if (cancelled) return;
-      const state = loadAxisState(ownerId);
+      const state = loadBestAxisState(ownerId);
       if (state.why?.status === "pending") setMode("pending");
       else if (hasIncompleteAxis(state)) setMode("resume");
       else if (showStartFallback && !hasStartedAxis(state)) setMode("start");
       else if (showStartFallback) setMode("start");
       else setMode("none");
     };
-    check(null);
-    if (!supabaseEnabled || !supabase) return;
-    void supabase.auth.getSession().then(({ data }) => {
-      check(data.session?.user?.id ?? null);
+    if (!supabaseEnabled || !supabase) {
+      check(null);
+      return;
+    }
+    let ownerId: string | null = null;
+    const onSync = () => check(ownerId);
+    window.addEventListener(AXIS_SYNC_EVENT, onSync);
+    void supabase.auth.getSession().then(async ({ data }) => {
+      ownerId = data.session?.user?.id ?? null;
+      if (ownerId) await hydrateAxisState(ownerId);
+      check(ownerId);
     });
     return () => {
       cancelled = true;
+      window.removeEventListener(AXIS_SYNC_EVENT, onSync);
     };
   }, [showStartFallback]);
 

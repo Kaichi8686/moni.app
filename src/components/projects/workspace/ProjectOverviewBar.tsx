@@ -19,6 +19,7 @@ import {
   type OverviewFieldValue,
   type ProjectOverview,
 } from "@/lib/projects/projectOverview";
+import { AXIS_SYNC_EVENT, hydrateAxisState } from "@/lib/axis-onboarding/sync";
 import {
   loadConfirmedProjectRoot,
   ROOT_MASU_HREF,
@@ -40,9 +41,11 @@ let rootCache: ConfirmedProjectRoot = EMPTY_ROOT;
 function subscribeRoot(onStoreChange: () => void) {
   window.addEventListener("storage", onStoreChange);
   window.addEventListener("focus", onStoreChange);
+  window.addEventListener(AXIS_SYNC_EVENT, onStoreChange);
   return () => {
     window.removeEventListener("storage", onStoreChange);
     window.removeEventListener("focus", onStoreChange);
+    window.removeEventListener(AXIS_SYNC_EVENT, onStoreChange);
   };
 }
 
@@ -116,6 +119,19 @@ export function ProjectOverviewBar({
   useEffect(() => {
     overviewRef.current = overview;
   }, [overview]);
+
+  useEffect(() => {
+    if (!uid) return;
+    let cancelled = false;
+    void hydrateAxisState(uid).then(() => {
+      if (cancelled) return;
+      rootCacheKey = "";
+      window.dispatchEvent(new Event(AXIS_SYNC_EVENT));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
 
   if (clientReady && !draftReady) {
     setDraftReady(true);

@@ -9,7 +9,7 @@ export type ProfileWhy = {
 
 const EMPTY: ProfileWhy = { text: "", confirmedAt: null };
 
-/** 自分の WHY。軸づくりを優先し、旧 Why フローの確定文を続ける。サーバー列はまだ無い。 */
+/** 自分の WHY。軸づくりを優先し、旧 Why フローの確定文を続ける。確定文はアカウント側にも保存する。 */
 export function loadOwnProfileWhy(userId: string): ProfileWhy {
   if (typeof window === "undefined" || !userId) return EMPTY;
 
