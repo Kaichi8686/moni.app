@@ -32,10 +32,10 @@ export function ProfileStats({
   const [modal, setModal] = useState<"followers" | "following" | null>(null);
   const { tx } = useI18n();
   const valueClass = compact
-    ? "text-[13px] font-semibold tabular-nums tracking-tight text-[#1a2430]"
+    ? "text-[17px] font-extrabold tabular-nums tracking-tight text-[#202124]"
     : "text-[15px] font-semibold tabular-nums tracking-tight text-zinc-900";
   const labelClass = compact
-    ? "text-[12px] font-medium text-[#6b7785]"
+    ? "text-[13px] font-medium text-[#5f6368]"
     : "text-[12px] font-medium text-zinc-500";
 
   const items = [

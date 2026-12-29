@@ -37,12 +37,12 @@ export function FollowModal({ type, profileId, viewerId, onClose, loadUsers, onT
   return (
     <div className="fixed inset-0 z-[80]">
       <button type="button" className="absolute inset-0 bg-black/40" aria-label={tx("閉じる", "Close")} onClick={onClose} />
-      <div className="absolute bottom-0 left-0 right-0 flex max-h-[80vh] flex-col rounded-t-2xl bg-white pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+      <div className="absolute bottom-0 left-0 right-0 flex max-h-[80vh] flex-col rounded-t-[24px] bg-white pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
         <div className="flex justify-center pt-3 pb-2">
           <div className="h-1 w-10 rounded-full bg-gray-300" />
         </div>
-        <div className="mobile-content-inset flex items-center justify-between border-b pb-3">
-          <h2 className="text-sm font-semibold">{type === "followers" ? tx("フォロワー", "Followers") : tx("フォロー中", "Following")}</h2>
+        <div className="mobile-content-inset flex items-center justify-between border-b border-[#eceef0] pb-3">
+          <h2 className="text-[17px] font-extrabold text-[#202124]">{type === "followers" ? tx("フォロワー", "Followers") : tx("フォロー中", "Following")}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -74,12 +74,12 @@ export function FollowModal({ type, profileId, viewerId, onClose, loadUsers, onT
                 {viewerId && viewerId !== user.id && profileId !== user.id ? (
                   <button
                     type="button"
-                    className={`inline-flex min-h-[44px] touch-manipulation items-center rounded-lg px-3 text-xs font-semibold ${
+                    className={`inline-flex min-h-[44px] touch-manipulation items-center rounded-[13px] px-4 text-[13px] font-extrabold ${
                       user.isFollowing
-                        ? "bg-gray-100 text-gray-800"
+                        ? "bg-[#f1f3f4] text-[#5f6368]"
                         : user.isPending
-                          ? "bg-amber-100 text-amber-900"
-                          : "bg-violet-600 text-white"
+                          ? "bg-[#FFF3E0] text-[#9A5200]"
+                          : "bg-[#FF9600] text-white shadow-[0_3px_0_#D97706] transition-[transform,box-shadow] duration-75 active:translate-y-[3px] active:shadow-none"
                     }`}
                     onClick={() => void onToggleFollow(user.id).then(() => void loadUsers().then(setUsers))}
                   >

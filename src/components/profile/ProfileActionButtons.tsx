@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BookOpen, MessageCircle, MoreHorizontal, Pencil } from "lucide-react";
+import { PROFILE_BTN_PRIMARY, PROFILE_BTN_WHITE } from "@/components/profile/profileStyles";
 import { canStartDirectMessage } from "@/lib/messages/api";
 import { toggleFollowRelation } from "@/lib/profile/followActions";
 import { navigateToDirectMessage } from "@/lib/messages/openDirectMessage";
@@ -18,12 +19,7 @@ type Props = {
   onFollowChange: () => void;
 };
 
-const btnBase =
-  "inline-flex min-h-[44px] touch-manipulation items-center justify-center gap-1.5 rounded-md px-3.5 text-[13px] font-semibold transition active:scale-[0.98]";
-const btnPrimary = `${btnBase} bg-[#1F3A5F] text-white hover:bg-[#18304f]`;
-const btnSecondary = `${btnBase} border border-[#cfd6de] bg-white text-[#1F3A5F] hover:bg-[#f7f9fb]`;
-const iconBtn =
-  "flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-md border border-[#cfd6de] bg-white text-[#1F3A5F] transition hover:bg-[#f7f9fb] active:scale-[0.98]";
+const iconBtn = `${PROFILE_BTN_WHITE} w-12 shrink-0 !px-0`;
 
 export function ProfileActionButtons({
   isOwnProfile,
@@ -120,11 +116,11 @@ export function ProfileActionButtons({
   if (isOwnProfile) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Link href="/profile/edit" className={btnPrimary}>
+        <Link href="/profile/edit" className={PROFILE_BTN_PRIMARY}>
           <Pencil className="h-3.5 w-3.5" aria-hidden />
           {tx("編集", "Edit")}
         </Link>
-        <Link href="/mybook" className={btnSecondary} title={tx("マイブック", "My Book")}>
+        <Link href="/mybook" className={PROFILE_BTN_WHITE} title={tx("マイブック", "My Book")}>
           <BookOpen className="h-3.5 w-3.5" aria-hidden />
           {tx("マイブック", "My Book")}
         </Link>
@@ -138,14 +134,14 @@ export function ProfileActionButtons({
       : tx("フォロー", "Follow");
 
   return (
-    <div className="flex w-full flex-col gap-1.5">
+    <div className="flex w-full flex-col gap-2.5">
       <div className="flex gap-2">
         <button
           type="button"
           onClick={() => void handleFollow()}
           disabled={loading}
-          className={`flex-1 disabled:opacity-50 ${followAnim ? "btn-follow-animate" : ""} ${
-            following || pending ? btnSecondary : btnPrimary
+          className={`flex-1 ${followAnim ? "btn-follow-animate" : ""} ${
+            following || pending ? PROFILE_BTN_WHITE : PROFILE_BTN_PRIMARY
           }`}
         >
           {loading ? tx("処理中…", "Working…") : followLabel}
@@ -171,13 +167,13 @@ export function ProfileActionButtons({
                 )
           }
         >
-          <MessageCircle className="h-[18px] w-[18px]" />
+          <MessageCircle className="h-5 w-5" />
         </button>
         <button type="button" className={iconBtn} aria-label={tx("その他", "More")}>
-          <MoreHorizontal className="h-[18px] w-[18px]" />
+          <MoreHorizontal className="h-5 w-5" />
         </button>
       </div>
-      {actionError ? <p className="text-[11px] text-rose-600">{actionError}</p> : null}
+      {actionError ? <p className="text-[13px] text-[#c5221f]">{actionError}</p> : null}
     </div>
   );
 }

@@ -87,17 +87,17 @@ export function ProfileSkeleton({ className = "" }: SkeletonProps) {
     <div role="status" aria-busy="true" aria-label="Loading" className={`w-full ${className}`}>
       <span className="sr-only">Loading…</span>
       <div className="mx-auto w-full max-w-[960px] px-4 py-6 sm:px-6">
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-12 w-12 rounded-full" />
+        <div className="flex items-center gap-4">
+          <Skeleton className="h-[72px] w-[72px] rounded-full" />
           <div className="min-w-0 flex-1">
             <Skeleton className="h-5 w-32" />
             <Skeleton className="mt-2 h-3 w-24" />
           </div>
         </div>
-        <Skeleton className="mt-6 h-56 w-full rounded-sm" />
+        <Skeleton className="mt-6 h-56 w-full rounded-[20px]" />
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <Skeleton className="h-40 w-full rounded-xl" />
-          <Skeleton className="h-40 w-full rounded-xl" />
+          <Skeleton className="h-40 w-full rounded-[20px]" />
+          <Skeleton className="h-40 w-full rounded-[20px]" />
         </div>
       </div>
     </div>

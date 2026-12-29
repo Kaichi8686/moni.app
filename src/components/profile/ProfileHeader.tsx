@@ -2,11 +2,30 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  Compass,
+  Globe,
+  Heart,
+  MapPin,
+  Pencil,
+  Plus,
+  School,
+  Smile,
+  type LucideIcon,
+} from "lucide-react";
 import { ProfileActionButtons } from "@/components/profile/ProfileActionButtons";
 import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
 import { ProfileStats } from "@/components/profile/ProfileStats";
 import { ProfileWhyCard } from "@/components/profile/ProfileWhyCard";
+import {
+  PROFILE_BTN_ADD,
+  PROFILE_BTN_WHITE,
+  PROFILE_CARD,
+  PROFILE_CARD_TITLE,
+  PROFILE_TEXT_LINK,
+} from "@/components/profile/profileStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { countryLabel } from "@/lib/profile/countries";
 import { genderLabel } from "@/lib/profile/gender";
@@ -33,16 +52,13 @@ type Props = {
   why: ProfileWhy;
 };
 
-const headerBtn =
-  "inline-flex min-h-[44px] items-center justify-center rounded-md px-4 text-[14px] font-semibold transition";
-
 function TagList({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap gap-1.5">{children}</div>;
+  return <div className="flex flex-wrap gap-2">{children}</div>;
 }
 
 function TagChip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-[#d5dbe3] bg-[#F3F5F7] px-2.5 py-1 text-[12px] font-medium text-[#1F3A5F]">
+    <span className="inline-flex min-h-[32px] items-center rounded-[11px] bg-[#FFF3E0] px-3 py-1 text-[13px] font-bold text-[#9A5200]">
       {children}
     </span>
   );
@@ -50,20 +66,26 @@ function TagChip({ children }: { children: ReactNode }) {
 
 function UnsetLink({ label }: { label: string }) {
   return (
-    <Link
-      href="/profile/edit"
-      className="inline-flex min-h-[44px] items-center rounded-md border border-dashed border-[#9aa8b8] bg-white px-3.5 text-[13px] font-medium text-[#1F3A5F] transition hover:border-[#1F3A5F] hover:bg-[#f7f9fb]"
-    >
-      + {label}
+    <Link href="/profile/edit" className={PROFILE_BTN_ADD}>
+      <Plus className="h-4 w-4" strokeWidth={3} aria-hidden />
+      {label}
     </Link>
   );
 }
 
-function DetailBlock({ title, children }: { title: string; children: ReactNode }) {
+function DetailBlock({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
-    <div>
-      <p className="mb-1.5 text-[12px] font-medium tracking-wide text-[#6b7785]">{title}</p>
-      {children}
+    <div className="flex items-start gap-3">
+      <span
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-[#FF9600] text-white shadow-[0_3px_0_#D97706]"
+        aria-hidden
+      >
+        <Icon className="h-[18px] w-[18px]" strokeWidth={2.6} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="mb-1.5 text-[13px] font-bold text-[#5f6368]">{title}</h3>
+        {children}
+      </div>
     </div>
   );
 }
@@ -95,9 +117,10 @@ export function ProfileHeader({
     profile.country ? countryLabel(profile.country, locale) : null,
   ].filter((item): item is string => Boolean(item));
 
-  const detailItems: Array<{ key: string; title: string; empty: boolean; body: ReactNode }> = [
+  const detailItems: Array<{ key: string; icon: LucideIcon; title: string; empty: boolean; body: ReactNode }> = [
     {
       key: "skills",
+      icon: Heart,
       title: tx("興味のあること", "Interests"),
       empty: skills.length === 0,
       body: (
@@ -110,6 +133,7 @@ export function ProfileHeader({
     },
     {
       key: "fields",
+      icon: Compass,
       title: tx("興味のある分野", "Fields of interest"),
       empty: interestFields.length === 0,
       body: (
@@ -122,6 +146,7 @@ export function ProfileHeader({
     },
     {
       key: "traits",
+      icon: Smile,
       title: tx("性格", "Personality"),
       empty: traits.length === 0,
       body: (
@@ -134,6 +159,7 @@ export function ProfileHeader({
     },
     {
       key: "issues",
+      icon: Globe,
       title: tx("気になる社会問題", "Social issues"),
       empty: socialIssues.length === 0,
       body: (
@@ -146,58 +172,55 @@ export function ProfileHeader({
     },
     {
       key: "school",
+      icon: School,
       title: tx("学校", "School"),
       empty: !profile.school?.trim(),
-      body: <p className="text-[14px] text-[#243140]">{profile.school}</p>,
+      body: <p className="break-words text-[15px] font-bold text-[#202124]">{profile.school}</p>,
     },
     {
       key: "location",
+      icon: MapPin,
       title: tx("場所", "Location"),
       empty: !profile.location?.trim(),
-      body: <p className="text-[14px] text-[#243140]">{profile.location}</p>,
+      body: <p className="break-words text-[15px] font-bold text-[#202124]">{profile.location}</p>,
     },
   ];
 
-  const visibleDetails = detailItems.filter((item) => (isOwnProfile ? true : !item.empty));
-  const unsetLabels: Record<string, string> = {
-    skills: tx("興味のあること", "Interests"),
-    fields: tx("興味のある分野", "Fields of interest"),
-    traits: tx("性格", "Personality"),
-    issues: tx("気になる社会問題", "Social issues"),
-    school: tx("学校", "School"),
-    location: tx("場所", "Location"),
-  };
+  const filledDetails = detailItems.filter((item) => !item.empty);
+  const unsetLabels = isOwnProfile
+    ? [
+        ...(bio ? [] : [{ key: "bio", label: tx("自己紹介", "Bio") }]),
+        ...(website ? [] : [{ key: "website", label: tx("リンク", "Link") }]),
+        ...detailItems.filter((item) => item.empty).map((item) => ({ key: item.key, label: item.title })),
+      ]
+    : [];
 
   return (
     <div className="mx-auto w-full max-w-[960px] px-4 py-6 sm:px-6 sm:py-8">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <ProfileAvatar
-            displayName={profile.displayName}
-            avatarUrl={profile.avatarUrl}
-            size="header"
-          />
+      <header className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-4">
+          <ProfileAvatar displayName={profile.displayName} avatarUrl={profile.avatarUrl} size="header" />
           <div className="min-w-0">
-            <h1 className="truncate text-[18px] font-bold leading-tight text-[#1a2430]">
+            <h1 className="truncate text-[22px] font-extrabold leading-tight text-[#202124]">
               {profile.displayName}
             </h1>
-            <p className="truncate text-[13px] text-[#6b7785]">@{profile.username}</p>
+            <p className="mt-0.5 truncate text-[14px] text-[#5f6368]">@{profile.username}</p>
           </div>
         </div>
 
         {isOwnProfile ? (
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/mybook"
-              className={`${headerBtn} border border-[#cfd6de] bg-white text-[#1F3A5F] hover:bg-[#f7f9fb]`}
-            >
+          <div className="grid shrink-0 grid-cols-2 gap-2.5">
+            <Link href="/mybook" className={PROFILE_BTN_WHITE}>
+              <BookOpen className="h-[18px] w-[18px]" strokeWidth={2.6} aria-hidden />
               {tx("マイブック", "My Book")}
             </Link>
             <Link
               href="/profile/edit"
-              className={`${headerBtn} bg-[#1F3A5F] text-white hover:bg-[#18304f]`}
+              className={PROFILE_BTN_WHITE}
+              aria-label={tx("プロフィールを編集", "Edit profile")}
             >
-              {tx("プロフィールを編集", "Edit profile")}
+              <Pencil className="h-[18px] w-[18px]" strokeWidth={2.6} aria-hidden />
+              {tx("編集", "Edit")}
             </Link>
           </div>
         ) : (
@@ -217,25 +240,23 @@ export function ProfileHeader({
         <ProfileWhyCard text={why.text} confirmedAt={why.confirmedAt} isOwnProfile={isOwnProfile} />
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <section className="rounded-xl border border-[#e1e6ec] bg-white p-5">
-          <h2 className="text-[15px] font-bold text-[#1a2430]">
+      <div
+        className={`mt-7 grid grid-cols-1 items-start gap-4 ${filledDetails.length ? "md:grid-cols-2" : ""}`}
+      >
+        <section className={PROFILE_CARD}>
+          <h2 className={PROFILE_CARD_TITLE}>
             {isOwnProfile ? tx("わたしのこと", "About me") : tx("この人のこと", "About them")}
           </h2>
           {bio ? (
-            <p className="mt-3 whitespace-pre-wrap text-[14px] leading-[1.7] text-[#243140]">{bio}</p>
-          ) : isOwnProfile ? (
-            <div className="mt-3">
-              <UnsetLink label={tx("自己紹介", "Bio")} />
-            </div>
-          ) : (
-            <p className="mt-3 text-[14px] leading-[1.7] text-[#6b7785]">
+            <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-[1.7] text-[#202124]">{bio}</p>
+          ) : isOwnProfile ? null : (
+            <p className="mt-3 text-[14px] leading-[1.7] text-[#5f6368]">
               {tx("自己紹介はありません。", "No bio.")}
             </p>
           )}
 
           {facts.length ? (
-            <p className="mt-3 text-[13px] leading-relaxed text-[#6b7785]">{facts.join(" · ")}</p>
+            <p className="mt-3 text-[13px] leading-relaxed text-[#5f6368]">{facts.join(" · ")}</p>
           ) : null}
 
           <div className="mt-2 flex flex-col items-start">
@@ -244,26 +265,21 @@ export function ProfileHeader({
                 href={website.startsWith("http") ? website : `https://${website}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center text-[13px] font-medium text-[#1F3A5F] underline-offset-2 hover:underline"
+                className={PROFILE_TEXT_LINK}
               >
-                {websiteLabel}
+                <span className="min-w-0 truncate">{websiteLabel}</span>
               </a>
-            ) : isOwnProfile ? (
-              <UnsetLink label={tx("リンク", "Link")} />
             ) : null}
 
             {profileUserId ? (
-              <Link
-                href={`/profile/${profileUserId}/portfolio`}
-                className="inline-flex min-h-[44px] items-center gap-1 text-[14px] font-semibold text-[#1F3A5F] underline-offset-2 hover:underline"
-              >
+              <Link href={`/profile/${profileUserId}/portfolio`} className={PROFILE_TEXT_LINK}>
                 {tx("ポートフォリオ", "Portfolio")}
-                <ArrowUpRight className="h-4 w-4" aria-hidden />
+                <ArrowUpRight className="h-4 w-4" strokeWidth={2.6} aria-hidden />
               </Link>
             ) : null}
           </div>
 
-          <div className="mt-2">
+          <div className="mt-2 border-t-2 border-[#eceef0] pt-2">
             <ProfileStats
               compact
               followerCount={profile.followerCount}
@@ -276,25 +292,30 @@ export function ProfileHeader({
           </div>
         </section>
 
-        {visibleDetails.length ? (
-          <section className="rounded-xl border border-[#e1e6ec] bg-white p-5">
-            <h2 className="text-[15px] font-bold text-[#1a2430]">
-              {isOwnProfile ? tx("まだ書いていないこと", "Still unwritten") : tx("プロフィール", "Profile")}
-            </h2>
-            <div className="mt-4 space-y-4">
-              {visibleDetails.map((item) =>
-                item.empty ? (
-                  <UnsetLink key={item.key} label={unsetLabels[item.key] ?? item.title} />
-                ) : (
-                  <DetailBlock key={item.key} title={item.title}>
-                    {item.body}
-                  </DetailBlock>
-                ),
-              )}
+        {filledDetails.length ? (
+          <section className={PROFILE_CARD}>
+            <h2 className={PROFILE_CARD_TITLE}>{tx("プロフィール", "Profile")}</h2>
+            <div className="mt-4 space-y-5">
+              {filledDetails.map((item) => (
+                <DetailBlock key={item.key} icon={item.icon} title={item.title}>
+                  {item.body}
+                </DetailBlock>
+              ))}
             </div>
           </section>
         ) : null}
       </div>
+
+      {unsetLabels.length ? (
+        <section className="mt-7">
+          <h2 className={PROFILE_CARD_TITLE}>{tx("まだ書いていないこと", "Still unwritten")}</h2>
+          <div className="mt-3 flex flex-wrap gap-x-2.5 gap-y-3">
+            {unsetLabels.map((item) => (
+              <UnsetLink key={item.key} label={item.label} />
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

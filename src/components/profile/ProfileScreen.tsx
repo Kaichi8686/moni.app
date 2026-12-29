@@ -7,6 +7,7 @@ import { Settings } from "lucide-react";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
+import { PROFILE_BTN_PRIMARY } from "@/components/profile/profileStyles";
 import { ProfileSkeleton } from "@/components/ui/Skeleton";
 import { loadProfileGamification } from "@/lib/gamification/profileGamification";
 import { syncUserBadges } from "@/lib/gamification/syncBadges";
@@ -182,7 +183,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
 
   if (!supabaseEnabled) {
     return (
-      <div className="min-h-[100dvh] bg-[#F3F5F7] pb-bottom-nav text-zinc-900 antialiased">
+      <div className="min-h-[100dvh] bg-white pb-bottom-nav text-[#202124] antialiased">
         <AppBrandHeader className="border-zinc-200" />
         <p className="mx-auto max-w-lg px-4 py-12 text-center text-sm text-zinc-600">
           {tx("Supabase 未接続です", "Supabase is not connected")}
@@ -193,9 +194,9 @@ export function ProfileScreen({ userId: propUserId }: Props) {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#F3F5F7] pb-bottom-nav text-zinc-900 antialiased">
+    <div className="min-h-[100dvh] bg-white pb-bottom-nav text-[#202124] antialiased">
       <AppBrandHeader
-        className="border-[#e1e6ec] bg-[#F3F5F7]"
+        className="border-[#eceef0]"
         left={
           !isOwnProfile && propUserId ? (
             <button
@@ -228,7 +229,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
           <p className="text-sm text-zinc-600">{tx("プロフィールを見るにはログインが必要です。", "Log in to view profiles.")}</p>
           <Link
             href="/login"
-            className="mt-4 inline-flex min-h-[44px] items-center rounded-lg bg-zinc-900 px-5 text-sm font-bold text-white transition hover:bg-zinc-800"
+            className={`${PROFILE_BTN_PRIMARY} mt-5 min-w-[200px]`}
           >
             {tx("ログイン", "Log in")}
           </Link>

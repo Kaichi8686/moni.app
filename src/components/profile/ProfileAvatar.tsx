@@ -13,7 +13,7 @@ type Props = {
 };
 
 const SIZES = {
-  header: { box: "h-12 w-12 text-base", radius: "rounded-full" },
+  header: { box: "h-[72px] w-[72px] text-[28px]", radius: "rounded-full" },
   md: { box: "h-10 w-10 text-sm", radius: "rounded-lg" },
   lg: { box: "h-20 w-20 text-2xl", radius: "rounded-xl" },
   xl: { box: "h-[68px] w-[68px] text-xl", radius: "rounded-xl" },
@@ -36,7 +36,9 @@ export function ProfileAvatar({
       className={`relative ${box} ${corners} shrink-0 overflow-hidden ${
         flush
           ? "bg-zinc-900"
-          : "border border-zinc-200 bg-zinc-100 shadow-[0_1px_0_rgba(24,24,27,0.04)]"
+          : size === "header"
+            ? "border-[3px] border-[#FF9600] bg-[#FFF4E0]"
+            : "border border-zinc-200 bg-zinc-100 shadow-[0_1px_0_rgba(24,24,27,0.04)]"
       }`}
       style={
         flush && photo
@@ -62,8 +64,14 @@ export function ProfileAvatar({
       ) : null}
       {!photo ? (
         <div
-          className="flex h-full w-full items-center justify-center font-bold tracking-tight text-white"
-          style={{ background: "linear-gradient(145deg, #52525b 0%, #27272a 55%, #18181b 100%)" }}
+          className={`flex h-full w-full items-center justify-center tracking-tight ${
+            size === "header" ? "font-extrabold text-[#C76F00]" : "font-bold text-white"
+          }`}
+          style={
+            size === "header"
+              ? undefined
+              : { background: "linear-gradient(145deg, #52525b 0%, #27272a 55%, #18181b 100%)" }
+          }
         >
           {initial}
         </div>
