@@ -12,7 +12,6 @@ import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectG
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { OverviewDueSoonTasks } from "@/components/projects/workspace/OverviewDueSoonTasks";
 import { RoadmapTwoLevelTrack } from "@/components/projects/workspace/roadmap/RoadmapTwoLevelTrack";
-import { RoadmapSummaryCard } from "@/components/projects/workspace/roadmap/RoadmapSummaryCard";
 import { useRoadmapSummary } from "@/components/projects/workspace/roadmap/useRoadmapSummary";
 import { useStepFlow } from "@/components/projects/workspace/missions/useStepFlow";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
@@ -404,18 +403,6 @@ export default function WorkspaceOverview() {
                   : undefined
               }
             />
-          ) : null}
-
-          {summary.visible && (!currentStep || summary.exists) ? (
-            <div className="mt-4">
-              <RoadmapSummaryCard
-                exists={summary.exists}
-                busy={summary.busy}
-                error={summary.error}
-                canEdit={summary.canEdit}
-                onOpen={() => void summary.openSummary()}
-              />
-            </div>
           ) : null}
 
           {currentStep ? (
