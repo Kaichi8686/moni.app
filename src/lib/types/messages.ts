@@ -128,8 +128,6 @@ export type InboxConversation = {
   isPinned: boolean;
   otherUser?: MessageSender;
   memberCount?: number;
-  /** 自分以外のメンバーの id */
-  otherMemberIds: string[];
   lastMessage?: {
     content?: string;
     contentType: MessageContentType;

@@ -296,14 +296,11 @@ export function InboxList() {
   const filtered = useMemo(() => {
     let list = [...conversations];
     if (scopedProjectId && scopedMemberOk) {
-      // プロジェクトブロック: そのプロジェクトのチャット + メンバーとの 1:1 + メンバーだけのグループ
+      // プロジェクトブロック: そのプロジェクトのチャット + メンバーとの 1:1 + 参加中のグループすべて
       list = list.filter((c) => {
         if (c.type === "project") return c.projectId === scopedProjectId;
         if (c.type === "direct" && c.otherUser?.id) return projectPeerIds.has(c.otherUser.id);
-        if (c.type === "group") {
-          return c.otherMemberIds.length > 0 && c.otherMemberIds.every((id) => projectPeerIds.has(id));
-        }
-        return false;
+        return c.type === "group";
       });
     } else if (!scopedProjectId) {
       // プロフィールブロック: やりとり済み／開いた／フォロー中の相手の 1:1 + グループ／プロジェクト
