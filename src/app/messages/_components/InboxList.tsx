@@ -296,11 +296,11 @@ export function InboxList() {
   const filtered = useMemo(() => {
     let list = [...conversations];
     if (scopedProjectId && scopedMemberOk) {
-      // プロジェクトブロック: そのプロジェクトのグループ + メンバーとの 1:1 のみ
+      // プロジェクトブロック: そのプロジェクトのチャット + メンバーとの 1:1 + 参加中のグループすべて
       list = list.filter((c) => {
         if (c.type === "project") return c.projectId === scopedProjectId;
         if (c.type === "direct" && c.otherUser?.id) return projectPeerIds.has(c.otherUser.id);
-        return false;
+        return c.type === "group";
       });
     } else if (!scopedProjectId) {
       // プロフィールブロック: やりとり済み／開いた／フォロー中の相手の 1:1 + グループ／プロジェクト
@@ -368,7 +368,7 @@ export function InboxList() {
       <div className="min-h-[100dvh] w-full pb-bottom-nav">
         <InboxHeader
           onCompose={userId && !scopedProjectId ? () => setShowFollowingPicker(true) : undefined}
-          onCreateGroup={userId && !scopedProjectId ? () => setShowGroupCreate(true) : undefined}
+          onCreateGroup={userId && (!scopedProjectId || scopedMemberOk) ? () => setShowGroupCreate(true) : undefined}
         />
         <div className="px-4 pb-2">
           <div className="flex h-10 items-center gap-2 rounded-[10px] bg-zinc-100 px-3">
@@ -456,6 +456,7 @@ export function InboxList() {
       {showGroupCreate && userId ? (
         <GroupCreatePicker
           currentUserId={userId}
+          project={scopedProjectId ? { id: scopedProjectId, memberIds: projectPeerIds } : null}
           onClose={() => setShowGroupCreate(false)}
           onCreated={() => {
             setShowGroupCreate(false);
