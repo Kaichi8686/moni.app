@@ -10,6 +10,7 @@ type Props = {
   onCreate: () => void;
   onOpenProject: (project: ProjectRow, accentColor: string) => void;
   loading?: boolean;
+  paused?: boolean;
 };
 
 const ProjectCubeScene = dynamic(
