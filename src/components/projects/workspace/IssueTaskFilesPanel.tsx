@@ -17,6 +17,7 @@ import {
   ExternalLink,
   FileText,
   Image as ImageIcon,
+  ImagePlus,
   LayoutGrid,
   Link2,
   MoreVertical,
@@ -29,6 +30,7 @@ import {
   ProjectGoogleDocsShell,
   type ProjectGoogleDocsShellHandle,
 } from "@/components/projects/ProjectGoogleDocsShell";
+import { IssuePhotoSlotView, type PhotoUploadProgress } from "@/components/projects/workspace/IssuePhotoSlotView";
 import { IssuePhotoViewer } from "@/components/projects/workspace/IssuePhotoViewer";
 import { appendImageToBoard, IssueWorkspaceCanvas } from "@/components/projects/workspace/IssueWorkspaceCanvas";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
@@ -303,13 +305,13 @@ export function IssueTaskFilesPanel({
   const [draftSlotItems, setDraftSlotItems] = useState<IssueWorkFileItem[]>([]);
   const [draftLinkUrl, setDraftLinkUrl] = useState("");
   const [draftLinkTitle, setDraftLinkTitle] = useState("");
-  const [uploadingDraft, setUploadingDraft] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState<PhotoUploadProgress | null>(null);
+  const uploadingDraft = photoProgress !== null;
   const [photoViewerItemId, setPhotoViewerItemId] = useState<string | null>(null);
   const [linkItemMenuId, setLinkItemMenuId] = useState<string | null>(null);
   const [confirmDeleteLinkItemId, setConfirmDeleteLinkItemId] = useState<string | null>(null);
   const [deletingLinkItem, setDeletingLinkItem] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const slotPhotoInputRef = useRef<HTMLInputElement>(null);
   const draftPhotoRef = useRef<HTMLInputElement>(null);
   const canvasSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorShellRef = useRef<ProjectGoogleDocsShellHandle>(null);
@@ -595,7 +597,6 @@ export function IssueTaskFilesPanel({
     setDraftSlotItems([]);
     setDraftLinkUrl("");
     setDraftLinkTitle("");
-    setUploadingDraft(false);
     if (draftPhotoRef.current) draftPhotoRef.current.value = "";
   }
 
@@ -623,27 +624,49 @@ export function IssueTaskFilesPanel({
     setError("");
   }
 
-  async function addDraftPhotos(list: FileList | null) {
-    if (!list || !canEdit || !uid || !supabase) return;
-    setUploadingDraft(true);
+  /**
+   * 選んだ写真を順にアップロードする。
+   * 途中で失敗しても、うまくいった分は返す（全部やり直しにしない）。
+   */
+  async function uploadPhotos(list: FileList): Promise<IssueWorkFileItem[]> {
+    if (!uid || !supabase) return [];
+    const photos = Array.from(list);
+    const added: IssueWorkFileItem[] = [];
+    let failed = 0;
+    let reason = "";
     setError("");
-    try {
-      const added: IssueWorkFileItem[] = [];
-      for (const file of Array.from(list)) {
-        const uploaded = await uploadProjectImage(supabase, uid, "issue-photo", issue.id, file);
+    setPhotoProgress({ done: 0, total: photos.length });
+    for (const [index, photo] of photos.entries()) {
+      try {
+        const uploaded = await uploadProjectImage(supabase, uid, "issue-photo", issue.id, photo);
         added.push({
           id: createWorkFileId(),
           url: uploaded.publicUrl,
-          title: file.name.replace(/\.[^.]+$/, "") || undefined,
+          title: photo.name.replace(/\.[^.]+$/, "") || undefined,
           addedBy: uid,
           addedAt: new Date().toISOString(),
         });
+      } catch (e) {
+        failed += 1;
+        reason = e instanceof Error ? e.message : "";
       }
+      setPhotoProgress({ done: index + 1, total: photos.length });
+    }
+    if (failed > 0) {
+      setError(
+        `${tx(`${failed}枚追加できませんでした。`, `${failed} ${failed === 1 ? "photo" : "photos"} couldn’t be added. `)}${reason}`,
+      );
+    }
+    return added;
+  }
+
+  async function addDraftPhotos(list: FileList | null) {
+    if (!list || list.length === 0 || !canEdit || uploadingDraft) return;
+    try {
+      const added = await uploadPhotos(list);
       setDraftSlotItems((prev) => [...prev, ...added]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("写真を追加できませんでした", "Couldn’t add the photo"));
     } finally {
-      setUploadingDraft(false);
+      setPhotoProgress(null);
       if (draftPhotoRef.current) draftPhotoRef.current.value = "";
     }
   }
@@ -791,25 +814,17 @@ export function IssueTaskFilesPanel({
   }
 
   async function addPhotosToOpenSlot(list: FileList | null) {
-    if (!list || !canEdit || !uid || !supabase || !openFile || openFile.kind !== "photo") return;
-    setUploading(true);
-    setError("");
+    if (!list || list.length === 0 || !canEdit || photoProgress || openFile?.kind !== "photo") return;
     try {
+      const added = await uploadPhotos(list);
+      if (added.length === 0) return;
       let next = openFile;
-      for (const file of Array.from(list)) {
-        const uploaded = await uploadProjectImage(supabase, uid, "issue-photo", issue.id, file);
-        next = appendFileItem(next, {
-          url: uploaded.publicUrl,
-          title: file.name.replace(/\.[^.]+$/, "") || undefined,
-          addedBy: uid,
-        });
-      }
+      for (const item of added) next = appendFileItem(next, item);
       await persistFiles(upsertWorkFile(files, next));
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("写真を追加できませんでした", "Couldn’t add the photo"));
     } finally {
-      setUploading(false);
-      if (slotPhotoInputRef.current) slotPhotoInputRef.current.value = "";
+      setPhotoProgress(null);
     }
   }
 
@@ -1186,13 +1201,41 @@ export function IssueTaskFilesPanel({
       );
     }
 
-    if (openFile.kind === "photo" || openFile.kind === "link") {
+    if (openFile.kind === "photo") {
+      const items = fileItems(openFile);
+      return createPortal(
+        <div className="fixed inset-0 z-[240] flex flex-col bg-white">
+          <IssuePhotoSlotView
+            title={openFile.title?.trim() || defaultTitle("photo")}
+            required={!isMemo && Boolean(openFile.required)}
+            items={items}
+            canAdd={canEdit && !submitted}
+            progress={photoProgress}
+            error={error}
+            onBack={closeEditor}
+            onOpen={setPhotoViewerItemId}
+            onAdd={addPhotosToOpenSlot}
+          />
+          {photoViewerItemId ? (
+            <IssuePhotoViewer
+              items={items}
+              initialItemId={photoViewerItemId}
+              canDelete={canEdit && !submitted}
+              onClose={() => setPhotoViewerItemId(null)}
+              onDelete={(itemId) => deletePhotoItem(itemId)}
+            />
+          ) : null}
+        </div>,
+        document.body,
+      );
+    }
+
+    if (openFile.kind === "link") {
       const items = fileItems(openFile);
       const canAdd = canEdit && !submitted;
-      const confirmDeleteLinkItem =
-        openFile.kind === "link" && confirmDeleteLinkItemId
-          ? items.find((item) => item.id === confirmDeleteLinkItemId) ?? null
-          : null;
+      const confirmDeleteLinkItem = confirmDeleteLinkItemId
+        ? items.find((item) => item.id === confirmDeleteLinkItemId) ?? null
+        : null;
       return (
         <>
           {createPortal(
@@ -1210,118 +1253,83 @@ export function IssueTaskFilesPanel({
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <p className="mb-3 text-[13px] text-zinc-500">
-              {openFile.kind === "photo"
-                ? tx("担当者が写真をここに追加します。", "Assignees add photos here.")
-                : tx("担当者がリンクをここに追加します。", "Assignees add links here.")}
+              {tx("担当者がリンクをここに追加します。", "Assignees add links here.")}
             </p>
             <div className="space-y-3">
               {items.map((item) => (
                 <div
                   key={item.id}
                   className={`relative rounded-2xl border border-zinc-200 bg-white ${
-                    openFile.kind === "photo" ? "overflow-hidden" : ""
-                  } ${linkItemMenuId === item.id ? "z-20" : ""}`}
+                    linkItemMenuId === item.id ? "z-20" : ""
+                  }`}
                 >
-                  {openFile.kind === "photo" ? (
-                    <button
-                      type="button"
-                      onClick={() => setPhotoViewerItemId(item.id)}
-                      className="block w-full bg-zinc-50 text-left"
-                      aria-label={item.title || tx("写真を開く", "Open photo")}
+                  <div className="flex items-stretch">
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-sm font-semibold text-[#1565C0] hover:bg-zinc-50"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- slot photo */}
-                      <img src={item.url} alt={item.title || ""} className="max-h-80 w-full object-contain" />
-                    </button>
-                  ) : (
-                    <div className="flex items-stretch">
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-sm font-semibold text-[#1565C0] hover:bg-zinc-50"
-                      >
-                        <ExternalLink className="h-4 w-4 shrink-0" />
-                        <span className="min-w-0 truncate">{item.title || item.url}</span>
-                      </a>
-                      {canAdd ? (
-                        <div data-link-item-menu className="relative flex shrink-0 items-center pr-1">
-                          <button
-                            type="button"
-                            className="rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
-                            aria-label={tx("その他", "More")}
-                            aria-expanded={linkItemMenuId === item.id}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setLinkItemMenuId((prev) => (prev === item.id ? null : item.id));
-                            }}
-                          >
-                            <MoreVertical className="h-5 w-5" aria-hidden />
-                          </button>
-                          {linkItemMenuId === item.id ? (
-                            <div className="absolute right-0 top-[calc(100%-0.25rem)] z-50 min-w-[148px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
-                              <button
-                                type="button"
-                                className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setLinkItemMenuId(null);
-                                  setConfirmDeleteLinkItemId(item.id);
-                                }}
-                              >
-                                {tx("削除", "Delete")}
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
+                      <ExternalLink className="h-4 w-4 shrink-0" />
+                      <span className="min-w-0 truncate">{item.title || item.url}</span>
+                    </a>
+                    {canAdd ? (
+                      <div data-link-item-menu className="relative flex shrink-0 items-center pr-1">
+                        <button
+                          type="button"
+                          className="rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
+                          aria-label={tx("その他", "More")}
+                          aria-expanded={linkItemMenuId === item.id}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setLinkItemMenuId((prev) => (prev === item.id ? null : item.id));
+                          }}
+                        >
+                          <MoreVertical className="h-5 w-5" aria-hidden />
+                        </button>
+                        {linkItemMenuId === item.id ? (
+                          <div className="absolute right-0 top-[calc(100%-0.25rem)] z-50 min-w-[148px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
+                            <button
+                              type="button"
+                              className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setLinkItemMenuId(null);
+                                setConfirmDeleteLinkItemId(item.id);
+                              }}
+                            >
+                              {tx("削除", "Delete")}
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               ))}
 
               {canAdd ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => {
-                      if (openFile.kind === "photo") slotPhotoInputRef.current?.click();
-                      else {
-                        setLinkDraftOpen(true);
-                        setError("");
-                      }
-                    }}
-                    className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#F0B85A] bg-[#FFF8EE] px-4 py-10 text-[14px] font-bold text-[#9A5B1F] transition hover:bg-[#FFF3E0] disabled:opacity-50"
-                  >
-                    <Plus className="h-6 w-6" aria-hidden strokeWidth={2.5} />
-                    {openFile.kind === "photo"
-                      ? uploading
-                        ? tx("アップロード中…", "Uploading…")
-                        : items.length === 0
-                          ? tx("写真を追加", "Add photos")
-                          : tx("さらに写真を追加", "Add more photos")
-                      : items.length === 0
-                        ? tx("リンクを追加", "Add link")
-                        : tx("さらにリンクを追加", "Add another link")}
-                    {items.length === 0 ? (
-                      <span className="text-[12px] font-semibold text-[#9A5B1F]/70">
-                        {tx("まだ何もありません", "Nothing yet")}
-                      </span>
-                    ) : null}
-                  </button>
-                  {openFile.kind === "photo" ? (
-                    <input
-                      ref={slotPhotoInputRef}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={(event) => void addPhotosToOpenSlot(event.target.files)}
-                    />
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => {
+                    setLinkDraftOpen(true);
+                    setError("");
+                  }}
+                  className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#F0B85A] bg-[#FFF8EE] px-4 py-10 text-[14px] font-bold text-[#9A5B1F] transition hover:bg-[#FFF3E0] disabled:opacity-50"
+                >
+                  <Plus className="h-6 w-6" aria-hidden strokeWidth={2.5} />
+                  {items.length === 0
+                    ? tx("リンクを追加", "Add link")
+                    : tx("さらにリンクを追加", "Add another link")}
+                  {items.length === 0 ? (
+                    <span className="text-[12px] font-semibold text-[#9A5B1F]/70">
+                      {tx("まだ何もありません", "Nothing yet")}
+                    </span>
                   ) : null}
-                </>
+                </button>
               ) : items.length === 0 ? (
                 <p className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center text-sm text-zinc-500">
                   {tx("まだ何もありません", "Nothing yet")}
@@ -1330,15 +1338,6 @@ export function IssueTaskFilesPanel({
             </div>
             {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
           </div>
-          {openFile.kind === "photo" && photoViewerItemId ? (
-            <IssuePhotoViewer
-              items={items}
-              initialItemId={photoViewerItemId}
-              canDelete={canEdit && !submitted}
-              onClose={() => setPhotoViewerItemId(null)}
-              onDelete={(itemId) => deletePhotoItem(itemId)}
-            />
-          ) : null}
           {confirmDeleteLinkItem ? (
             <div className="absolute inset-0 z-[250] flex items-center justify-center bg-black/40 p-4">
               <div
@@ -2007,7 +2006,9 @@ export function IssueTaskFilesPanel({
                     ? tx("名前を変更", "Rename")
                     : namePrompt === "canvas"
                       ? tx("作業スペースの名前", "Workspace name")
-                      : tx("ファイル名", "File name")}
+                      : namePrompt === "photo"
+                        ? tx("どんな写真を集める？", "What photos do you need?")
+                        : tx("ファイル名", "File name")}
                 </h2>
                 <input
                   value={draftName}
@@ -2024,37 +2025,40 @@ export function IssueTaskFilesPanel({
                 />
 
                 {!renameId && namePrompt === "photo" ? (
-                  <div className="mt-4 space-y-2">
-                    <p className="text-[12px] font-semibold text-zinc-600">
-                      {tx("写真（任意・何枚でも）", "Photos (optional, any number)")}
+                  <div className="mt-4">
+                    <p className="text-[13px] text-[#5f6368]">
+                      {tx("写真は、つくったあとでも入れられます。", "You can add photos later too.")}
                     </p>
-                    {draftSlotItems.length > 0 ? (
-                      <ul className="grid grid-cols-3 gap-2">
-                        {draftSlotItems.map((item) => (
-                          <li key={item.id} className="relative overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
-                            {/* eslint-disable-next-line @next/next/no-img-element -- draft preview */}
-                            <img src={item.url} alt={item.title || ""} className="aspect-square w-full object-cover" />
-                            <button
-                              type="button"
-                              className="absolute right-1 top-1 rounded-full bg-black/55 p-1 text-white"
-                              aria-label={tx("削除", "Remove")}
-                              onClick={() => setDraftSlotItems((prev) => prev.filter((x) => x.id !== item.id))}
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <button
-                      type="button"
-                      disabled={uploadingDraft || !uid}
-                      onClick={() => draftPhotoRef.current?.click()}
-                      className="flex w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[#F0B85A] bg-[#FFF8EE] px-4 py-6 text-[13px] font-bold text-[#9A5B1F] disabled:opacity-50"
-                    >
-                      <Plus className="h-5 w-5" aria-hidden />
-                      {uploadingDraft ? tx("アップロード中…", "Uploading…") : tx("写真を追加", "Add photos")}
-                    </button>
+                    <ul className="mt-2 grid grid-cols-4 gap-2">
+                      {draftSlotItems.map((item) => (
+                        <li key={item.id} className="relative overflow-hidden rounded-xl bg-[#f1f3f4]">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- draft preview */}
+                          <img src={item.url} alt={item.title || ""} className="aspect-square w-full object-cover" />
+                          <button
+                            type="button"
+                            className="absolute right-0 top-0 p-1.5"
+                            aria-label={tx("この写真を外す", "Remove this photo")}
+                            onClick={() => setDraftSlotItems((prev) => prev.filter((x) => x.id !== item.id))}
+                          >
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white">
+                              <X className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                      <li>
+                        <button
+                          type="button"
+                          disabled={uploadingDraft || !uid}
+                          onClick={() => draftPhotoRef.current?.click()}
+                          className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-xl border-[1.5px] border-dashed border-[#F0B85A] bg-[#FFF8EE] text-[12px] font-bold text-[#9A5200] active:bg-[#FFF0DC] disabled:opacity-60"
+                          aria-label={tx("写真を追加", "Add photos")}
+                        >
+                          <ImagePlus className="h-6 w-6" aria-hidden />
+                          {photoProgress ? `${photoProgress.done}/${photoProgress.total}` : tx("写真", "Photos")}
+                        </button>
+                      </li>
+                    </ul>
                     <input
                       ref={draftPhotoRef}
                       type="file"
@@ -2160,7 +2164,9 @@ export function IssueTaskFilesPanel({
                         : tx("作成中…", "Creating…")
                       : renameId
                         ? tx("保存", "Save")
-                        : tx("追加", "Add")}
+                        : namePrompt === "photo"
+                          ? tx("つくる", "Create")
+                          : tx("追加", "Add")}
                   </button>
                 </div>
               </div>
