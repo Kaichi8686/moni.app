@@ -28,7 +28,7 @@ import {
   readRecentProjectIds,
   rememberLastProject,
 } from "@/lib/workspace/lastProject";
-import { CREATE_CUBE_COLOR, rememberExpandColor } from "@/lib/projects/cubeExpand";
+import { CREATE_CUBE_COLOR, hexForProject, rememberExpandColor } from "@/lib/projects/cubeExpand";
 
 export type AppFeatureKey = "projects" | "articles" | "mentor" | "discovery" | "chat" | "account";
 
@@ -495,9 +495,9 @@ export function ProjectTabGlide({
   }
 
   function enterNewProject() {
-    if (!building) return;
-    openProjectCluster();
-    router.push(`/projects/${building.id}/overview`);
+    if (!building || projectOpenLockRef.current) return;
+    projectOpenLockRef.current = true;
+    setProjectOpen({ id: building.id, name: building.name, color: hexForProject(building.id) });
   }
 
   if (!hasSession) {

@@ -5,7 +5,12 @@ import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import type { BuildNeighbor } from "@/components/projects/ProjectBuildScene";
 import { WAREHOUSE_BUILD_SECONDS } from "@/lib/project-office/constants";
-import { CREATE_CUBE_COLOR, centerScreenOrigin, coverScaleForOrigin } from "@/lib/projects/cubeExpand";
+import {
+  CREATE_CUBE_COLOR,
+  CUBE_PRESS_REBOUND_MS,
+  centerScreenOrigin,
+  coverScaleForOrigin,
+} from "@/lib/projects/cubeExpand";
 import { burstCelebration, prefersReducedMotion } from "@/lib/ui/confetti";
 
 const loadScene = () => import("@/components/projects/ProjectBuildScene");
@@ -42,13 +47,15 @@ type Props = {
   ready: boolean;
   /** 色で画面がおおわれたとき（下の作成画面を閉じてよい） */
   onCovered: () => void;
+  /** 「中に入る」を押して、建物が縮んで戻ったあと */
   onEnter: () => void;
 };
 
 /** プロジェクトを作った直後に、空き地に倉庫が建って紙吹雪が出る画面 */
 export function ProjectBuildOverlay({ projectName, isFirst, neighbors, ready, onCovered, onEnter }: Props) {
   const [phase, setPhase] = useState<Phase>("cover");
-  const [entering, setEntering] = useState(false);
+  const enteringRef = useRef(false);
+  const pressedRef = useRef(false);
   const [origin] = useState(centerScreenOrigin);
   const [still] = useState(prefersReducedMotion);
   const startedAt = useRef<number | null>(null);
@@ -86,10 +93,23 @@ export function ProjectBuildOverlay({ projectName, isFirst, neighbors, ready, on
     if (!still) burstCelebration();
   }, [phase, startBuild, still]);
 
-  const canEnter = phase === "done" && ready && !entering;
+  const canEnter = phase === "done" && ready;
   useEffect(() => {
     if (canEnter) enterRef.current?.focus({ preventScroll: true });
   }, [canEnter]);
+
+  const isPressed = useCallback(() => pressedRef.current, []);
+
+  /** 通りの建物を押したときと同じ間合いで、縮んで戻ってから入る */
+  function enter() {
+    if (enteringRef.current) return;
+    enteringRef.current = true;
+    pressedRef.current = true;
+    window.setTimeout(() => {
+      pressedRef.current = false;
+    }, 90);
+    window.setTimeout(onEnter, CUBE_PRESS_REBOUND_MS);
+  }
 
   const covered = phase === "cover" || phase === "wait";
   const coverScale = coverScaleForOrigin(origin);
@@ -103,7 +123,7 @@ export function ProjectBuildOverlay({ projectName, isFirst, neighbors, ready, on
     >
       {phase === "cover" ? null : (
         <div className="absolute inset-0 bg-gradient-to-b from-sky-200 via-sky-100 to-stone-100">
-          <ProjectBuildScene clock={clock} neighbors={neighbors} onReady={startBuild} />
+          <ProjectBuildScene clock={clock} neighbors={neighbors} isPressed={isPressed} onReady={startBuild} />
 
           <div className="absolute inset-x-0 bottom-0 flex min-h-[17rem] flex-col justify-end bg-gradient-to-t from-stone-50 from-65% to-transparent px-6 pb-[max(2rem,env(safe-area-inset-bottom))] pt-24 text-center">
             {phase === "done" ? (
@@ -123,10 +143,7 @@ export function ProjectBuildOverlay({ projectName, isFirst, neighbors, ready, on
                   type="button"
                   disabled={!canEnter}
                   className="mx-auto mt-4 block min-h-[52px] w-full max-w-sm rounded-xl bg-zinc-900 text-[15px] font-semibold text-white disabled:opacity-50"
-                  onClick={() => {
-                    setEntering(true);
-                    onEnter();
-                  }}
+                  onClick={enter}
                 >
                   {ready ? "中に入る" : "準備中…"}
                 </button>
