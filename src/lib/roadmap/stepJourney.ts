@@ -1,4 +1,4 @@
-import { isPhaseCompleted, partitionNearHorizon, type NearHorizonPhase, type WaypointReachedSteps } from "@/lib/roadmap/nearHorizon";
+import { isPhaseCompleted, partitionNearHorizon, type NearHorizonPhase, type StepsAfterWaypoint, type WaypointReachedSteps } from "@/lib/roadmap/nearHorizon";
 
 export type JourneyNode<T> =
   /** 本線のステップ。number は中間地点を数えない通し番号 */
@@ -26,8 +26,9 @@ export function buildStepJourney<T extends NearHorizonPhase>(
   phases: T[],
   waypointIds: readonly string[] | undefined,
   reached: WaypointReachedSteps | undefined,
+  planned?: StepsAfterWaypoint,
 ): StepJourney<T> {
-  const { segments, waypoints, nearSteps, activeSegment } = partitionNearHorizon(phases, waypointIds, reached);
+  const { segments, waypoints, nearSteps, activeSegment } = partitionNearHorizon(phases, waypointIds, reached, planned);
   const sides = phases.filter((phase) => phase.sideOf).sort((a, b) => a.order - b.order);
   const placed = new Set<string>();
   const nodes: JourneyNode<T>[] = [];
@@ -54,10 +55,10 @@ export function buildStepJourney<T extends NearHorizonPhase>(
     if (!placed.has(side.id)) nodes.push({ kind: "side", phase: side, segment: segments.length - 1 });
   }
 
-  const steps = segments.flat();
+  // 先の区間に置いたステップは、その手前の中間地点に着くまで「いま」にしない
   const current =
-    steps.find((phase) => phase.status === "in_progress") ??
-    steps.find((phase) => !isPhaseCompleted(phase.status));
+    nearSteps.find((phase) => phase.status === "in_progress") ??
+    nearSteps.find((phase) => !isPhaseCompleted(phase.status));
   return { nodes, waypoints, nearSteps, activeSegment, currentStepId: current?.id ?? null };
 }
 

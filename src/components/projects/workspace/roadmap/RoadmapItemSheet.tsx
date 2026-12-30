@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Flag, Star, Trash2, X } from "lucide-react";
-import { SheetConfirm } from "@/components/projects/workspace/SheetConfirm";
+import { Flag, Star, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export type RoadmapItemKind = "step" | "waypoint";
@@ -23,12 +22,9 @@ type Props = {
   number: number;
   /** どこへ向かうか（ステップ → 次の中間地点 or ゴール、中間地点 → ゴール） */
   toward?: { kind: "waypoint" | "goal"; title: string } | null;
-  /** 削除すると何が起きるか */
-  deleteNote?: string;
   /** 閉じる動きが終わったあとに呼ぶ */
   onClose: () => void;
   onSave: (values: RoadmapItemValues) => Promise<void>;
-  onDelete?: () => Promise<void>;
 };
 
 const FIELD =
@@ -36,9 +32,9 @@ const FIELD =
 
 /**
  * ステップと中間地点を作る・直すシート。どちらも同じ書き方（めざす状態＋到達の目印）にそろえる。
- * 出している間だけマウントする。
+ * 下は保存ボタンだけ。バツで閉じると変更は保存しない。出している間だけマウントする。
  */
-export function RoadmapItemSheet({ kind, item, number, toward, deleteNote, onClose, onSave, onDelete }: Props) {
+export function RoadmapItemSheet({ kind, item, number, toward, onClose, onSave }: Props) {
   const { tx } = useI18n();
   const isWaypoint = kind === "waypoint";
   const isNew = item === null;
@@ -50,7 +46,6 @@ export function RoadmapItemSheet({ kind, item, number, toward, deleteNote, onClo
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState<"discard" | "delete" | null>(null);
   const [closing, setClosing] = useState(false);
   const onCloseRef = useRef(onClose);
 
@@ -72,45 +67,34 @@ export function RoadmapItemSheet({ kind, item, number, toward, deleteNote, onClo
 
   function requestClose() {
     if (saving) return;
-    if (dirty) setConfirming("discard");
-    else setClosing(true);
+    setClosing(true);
   }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
-      if (confirming) setConfirming(null);
-      else requestClose();
+      requestClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  async function run(action: () => Promise<void>, fallback: string) {
+  async function save() {
+    if (!canSave) return;
     setSaving(true);
     setError("");
     try {
-      await action();
+      await onSave({
+        title: draft.title.replace(/\s*\n\s*/g, " ").trim(),
+        goal: draft.goal.trim(),
+        description: draft.description.trim(),
+      });
       setClosing(true);
     } catch (e) {
-      setConfirming(null);
-      setError(e instanceof Error ? e.message : fallback);
+      setError(e instanceof Error ? e.message : tx("保存できませんでした", "Couldn’t save"));
     } finally {
       setSaving(false);
     }
-  }
-
-  function save() {
-    if (!canSave) return;
-    void run(
-      () =>
-        onSave({
-          title: draft.title.replace(/\s*\n\s*/g, " ").trim(),
-          goal: draft.goal.trim(),
-          description: draft.description.trim(),
-        }),
-      tx("保存できませんでした", "Couldn’t save"),
-    );
   }
 
   function change(patch: Partial<RoadmapItemValues>) {
@@ -140,7 +124,10 @@ export function RoadmapItemSheet({ kind, item, number, toward, deleteNote, onClo
           closing ? "roadmap-phase-sheet-backdrop-out" : "roadmap-phase-sheet-backdrop-in"
         }`}
         aria-label={tx("閉じる", "Close")}
-        onClick={requestClose}
+        // 書きかけのときは、外側に触れただけで消えないようにする
+        onClick={() => {
+          if (!dirty) requestClose();
+        }}
       />
       <div
         className={`relative z-10 flex max-h-[min(92dvh,680px)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_-12px_40px_rgba(0,0,0,0.15)] sm:mx-4 sm:mb-4 sm:rounded-2xl ${
@@ -242,17 +229,6 @@ export function RoadmapItemSheet({ kind, item, number, toward, deleteNote, onClo
             </div>
           ) : null}
 
-          {onDelete && confirming !== "delete" ? (
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => setConfirming("delete")}
-              className="-ml-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-2 text-[14px] font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-40"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden />
-              {isWaypoint ? tx("この中間地点を削除", "Delete this waypoint") : tx("このステップを削除", "Delete this step")}
-            </button>
-          ) : null}
         </div>
 
         <div className="shrink-0 border-t border-zinc-100 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -261,34 +237,14 @@ export function RoadmapItemSheet({ kind, item, number, toward, deleteNote, onClo
               {error}
             </p>
           ) : null}
-          {confirming === "delete" && onDelete ? (
-            <SheetConfirm
-              message={isWaypoint ? tx("この中間地点を削除する？", "Delete this waypoint?") : tx("このステップを削除する？", "Delete this step?")}
-              note={deleteNote}
-              busy={saving}
-              confirmLabel={saving ? tx("削除中…", "Deleting…") : tx("削除する", "Delete")}
-              cancelLabel={tx("やめる", "Cancel")}
-              onConfirm={() => void run(onDelete, tx("削除できませんでした", "Couldn’t delete"))}
-              onCancel={() => setConfirming(null)}
-            />
-          ) : confirming === "discard" ? (
-            <SheetConfirm
-              message={tx("まだ保存していません", "You haven’t saved yet")}
-              confirmLabel={tx("保存せずに閉じる", "Close without saving")}
-              cancelLabel={tx("編集にもどる", "Keep editing")}
-              onConfirm={() => setClosing(true)}
-              onCancel={() => setConfirming(null)}
-            />
-          ) : (
-            <button
-              type="button"
-              disabled={!canSave}
-              onClick={save}
-              className="min-h-[48px] w-full rounded-2xl bg-orange-500 text-[15px] font-bold text-white hover:bg-orange-600 disabled:opacity-40"
-            >
-              {saving ? tx("保存中…", "Saving…") : isNew ? tx("追加する", "Add") : tx("保存する", "Save")}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={!canSave}
+            onClick={() => void save()}
+            className="min-h-[48px] w-full rounded-2xl bg-orange-500 text-[15px] font-bold text-white hover:bg-orange-600 disabled:opacity-40"
+          >
+            {saving ? tx("保存中…", "Saving…") : tx("保存する", "Save")}
+          </button>
         </div>
       </div>
     </div>

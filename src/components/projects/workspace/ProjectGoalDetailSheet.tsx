@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { SheetConfirm } from "@/components/projects/workspace/SheetConfirm";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Props = {
@@ -30,7 +29,6 @@ export function ProjectGoalDetailSheet({
   const [motivationDraft, setMotivationDraft] = useState(problemMotivation);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [discarding, setDiscarding] = useState(false);
   const [visible, setVisible] = useState(false);
   const [closing, setClosing] = useState(false);
 
@@ -48,7 +46,6 @@ export function ProjectGoalDetailSheet({
     setGoalDraft(goal);
     setMotivationDraft(problemMotivation);
     setError("");
-    setDiscarding(false);
     // 開いたときだけ取り込む（読み直しで書きかけが戻らないように）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -74,10 +71,6 @@ export function ProjectGoalDetailSheet({
 
   function requestClose() {
     if (busy) return;
-    if (dirty) {
-      setDiscarding(true);
-      return;
-    }
     onClose();
   }
 
@@ -121,7 +114,10 @@ export function ProjectGoalDetailSheet({
           closing ? "roadmap-phase-sheet-backdrop-out" : "roadmap-phase-sheet-backdrop-in"
         }`}
         aria-label={tx("閉じる", "Close")}
-        onClick={requestClose}
+        // 書きかけのときは、外側に触れただけで消えないようにする
+        onClick={() => {
+          if (!dirty) requestClose();
+        }}
       />
       <div
         className={`relative z-10 flex max-h-[min(92dvh,640px)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:mx-4 sm:mb-4 sm:rounded-2xl ${
@@ -234,24 +230,14 @@ export function ProjectGoalDetailSheet({
                 {error}
               </p>
             ) : null}
-            {discarding ? (
-              <SheetConfirm
-                message={tx("まだ保存していません", "You haven’t saved yet")}
-                confirmLabel={tx("保存せずに閉じる", "Close without saving")}
-                cancelLabel={tx("編集にもどる", "Keep editing")}
-                onConfirm={onClose}
-                onCancel={() => setDiscarding(false)}
-              />
-            ) : (
-              <button
-                type="button"
-                disabled={busy || !dirty}
-                onClick={() => void handleSave()}
-                className="min-h-[48px] w-full rounded-2xl bg-orange-500 text-[15px] font-bold text-white hover:bg-orange-600 disabled:opacity-40"
-              >
-                {busy ? tx("保存中…", "Saving…") : tx("保存する", "Save")}
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={busy || !dirty}
+              onClick={() => void handleSave()}
+              className="min-h-[48px] w-full rounded-2xl bg-orange-500 text-[15px] font-bold text-white hover:bg-orange-600 disabled:opacity-40"
+            >
+              {busy ? tx("保存中…", "Saving…") : tx("保存する", "Save")}
+            </button>
           </div>
         ) : null}
       </div>

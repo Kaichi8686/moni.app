@@ -96,13 +96,19 @@ export default function WorkspaceOverview() {
         sortedPhases,
         coachingContext.roadmapWaypointIds,
         coachingContext.waypointReachedSteps,
+        coachingContext.stepsAfterWaypoint,
       ),
-    [coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps, sortedPhases],
+    [
+      coachingContext.roadmapWaypointIds,
+      coachingContext.stepsAfterWaypoint,
+      coachingContext.waypointReachedSteps,
+      sortedPhases,
+    ],
   );
 
   /**
    * 全区間のステップを、表示する順（中間地点1の手前 → 1と2のあいだ → …）に並べて番号を振る。
-   * 「いまのステップ」は未完了の先頭で、いつも、いま歩いている区間にある。
+   * 「いまのステップ」は、いま歩いている区間の未完了の先頭（先の区間に置いたものは含めない）。
    */
   const { segmentItems, currentStepId } = useMemo(() => {
     const built = buildStepListItems(segmentPhases.flat(), {
@@ -119,11 +125,14 @@ export default function WorkspaceOverview() {
         .filter((item): item is NonNullable<typeof item> => Boolean(item))
         .map((item) => ({ ...item, stepNumber: ++n })),
     );
+    const near = segs[activeSegment] ?? [];
+    const current =
+      near.find((item) => item.status === "in_progress") ?? near.find((item) => item.status !== "completed");
     return {
       segmentItems: segs,
-      currentStepId: built.currentStepId,
+      currentStepId: current?.id ?? null,
     };
-  }, [issues, segmentPhases, tx, uid]);
+  }, [activeSegment, issues, segmentPhases, tx, uid]);
 
   const waypointItems = useMemo(
     () =>
@@ -197,6 +206,7 @@ export default function WorkspaceOverview() {
       roadmap.phases,
       coachingContext.roadmapWaypointIds,
       coachingContext.waypointReachedSteps,
+      coachingContext.stepsAfterWaypoint,
     );
     if (!next) return;
     backfillTriedRef.current = projectId;
@@ -204,6 +214,7 @@ export default function WorkspaceOverview() {
   }, [
     canEdit,
     coachingContext.roadmapWaypointIds,
+    coachingContext.stepsAfterWaypoint,
     coachingContext.waypointReachedSteps,
     projectId,
     roadmap.canEdit,
