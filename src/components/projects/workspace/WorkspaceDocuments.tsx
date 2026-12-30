@@ -73,12 +73,6 @@ export default function WorkspaceDocuments() {
     return map;
   }, [project?.members]);
 
-  const userInitial = useMemo(() => {
-    if (!uid) return "?";
-    const name = memberNames[uid];
-    return (name?.trim().charAt(0) || "?").toUpperCase();
-  }, [uid, memberNames]);
-
   const activeDoc = useMemo(
     () => documents.find((d) => d.id === activeDocId) ?? null,
     [documents, activeDocId],
@@ -243,6 +237,8 @@ export default function WorkspaceDocuments() {
       setDocTitle(row.title);
       setDocContent(row.content ?? "");
       setViewMode("editor");
+      // 端末の「戻る」で、ページごと離れずに一覧へ戻れるようにする
+      window.history.pushState({ moniDocuments: "editor" }, "", window.location.href);
     } catch (e) {
       setActionErr(e instanceof Error ? e.message : "ドキュメントの作成に失敗しました。");
     } finally {
@@ -282,10 +278,7 @@ export default function WorkspaceDocuments() {
     if (!supabase || !canEdit) return;
     setActionErr("");
     const { error } = await supabase.from("project_documents").delete().eq("id", id);
-    if (error) {
-      setActionErr(error.message);
-      return;
-    }
+    if (error) throw new Error(error.message);
     setDocuments((prev) => prev.filter((d) => d.id !== id));
     if (activeDocId === id) {
       setActiveDocId(null);
@@ -319,10 +312,10 @@ export default function WorkspaceDocuments() {
           documents={documents}
           canEdit={canEdit}
           docCreating={docCreating}
-          userInitial={userInitial}
+          memberNames={memberNames}
           onOpen={openDocument}
           onCreate={() => void createDocument()}
-          onDelete={canEdit ? (id) => void deleteDocument(id) : undefined}
+          onDelete={canEdit ? deleteDocument : undefined}
         />
       </div>
     );

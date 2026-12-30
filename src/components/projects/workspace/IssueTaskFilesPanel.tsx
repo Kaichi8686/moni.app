@@ -1134,28 +1134,28 @@ export function IssueTaskFilesPanel({
             onChange={persistCanvas}
             onRequestPhoto={() => fileRef.current?.click()}
             toolbarStart={
-              <div className="flex max-w-[min(78vw,420px)] items-center gap-1">
+              <div className="flex max-w-[min(calc(100vw-10.25rem),420px)] items-center gap-1.5">
                 <button
                   type="button"
                   data-board-ui
                   onClick={isMemo ? leaveMemoCanvas : closeEditor}
-                  className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl border border-zinc-200 bg-white px-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+                  className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-zinc-800 shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:bg-zinc-50"
+                  aria-label={tx("戻る", "Back")}
                 >
-                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
-                  <span>{tx("戻る", "Back")}</span>
+                  <ArrowLeft className="h-5 w-5" aria-hidden />
                 </button>
                 {canEdit ? (
                   <button
                     type="button"
                     data-board-ui
                     onClick={() => openRename(openFile)}
-                    className="min-w-0 truncate rounded-xl border border-zinc-200 bg-white px-2.5 py-2 text-left text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+                    className="h-12 min-w-0 truncate rounded-full bg-white px-4 text-left text-[14px] font-bold text-zinc-800 shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:bg-zinc-50"
                     aria-label={tx("作業スペースの名前を変える", "Rename workspace")}
                   >
                     {openFile.title?.trim() || defaultTitle("canvas")}
                   </button>
                 ) : (
-                  <p className="min-w-0 truncate rounded-xl bg-white/90 px-2.5 py-2 text-xs font-semibold text-zinc-800">
+                  <p className="min-w-0 truncate rounded-full bg-white px-4 py-3.5 text-[14px] font-bold leading-5 text-zinc-800">
                     {openFile.title?.trim() || defaultTitle("canvas")}
                   </p>
                 )}
@@ -1165,7 +1165,7 @@ export function IssueTaskFilesPanel({
                     data-board-ui
                     disabled={canvasSaving}
                     onClick={() => void saveMemoCanvas()}
-                    className="inline-flex h-10 shrink-0 items-center rounded-xl bg-[#FF9600] px-3 text-xs font-semibold text-white hover:bg-[#F08A00] disabled:opacity-50"
+                    className="inline-flex h-12 shrink-0 items-center rounded-full bg-[#FF9600] px-4 text-[14px] font-bold text-white hover:bg-[#F08A00] disabled:opacity-50"
                   >
                     {canvasSaving ? tx("保存中…", "Saving…") : tx("保存", "Save")}
                   </button>
@@ -1182,11 +1182,11 @@ export function IssueTaskFilesPanel({
             onChange={(event) => void addPhotos(event.target.files)}
           />
           {error ? (
-            <p className="absolute bottom-4 left-1/2 z-10 max-w-sm -translate-x-1/2 rounded-full bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
+            <p className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.75rem)] z-10 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
               {error}
             </p>
           ) : notice && isMemo ? (
-            <p className="absolute bottom-4 left-1/2 z-10 max-w-sm -translate-x-1/2 rounded-full bg-[#2E7D32] px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
+            <p className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.75rem)] z-10 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-[#2E7D32] px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
               {notice}
             </p>
           ) : null}

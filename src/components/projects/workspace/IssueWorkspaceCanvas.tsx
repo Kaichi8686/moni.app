@@ -28,6 +28,7 @@ import {
   Eraser,
   Image as ImageIcon,
   Italic,
+  Maximize,
   Minus,
   MousePointer2,
   PenLine,
@@ -1281,6 +1282,27 @@ export function IssueWorkspaceCanvas({
     setPan(clampPan(nextPan, z, viewport, bounds));
   }
 
+  /** 置いたものが全部見える大きさと位置にする */
+  function showAll() {
+    const boxes = board.items.map(itemBounds).filter((box): box is NonNullable<typeof box> => box !== null);
+    if (boxes.length === 0) return;
+    const minX = Math.min(...boxes.map((box) => box.x));
+    const minY = Math.min(...boxes.map((box) => box.y));
+    const maxX = Math.max(...boxes.map((box) => box.x + box.w));
+    const maxY = Math.max(...boxes.map((box) => box.y + box.h));
+    // 上のボタンと下の操作バーに隠れない範囲に収める
+    const top = 84;
+    const bottom = 128;
+    const side = 24;
+    const roomW = Math.max(1, viewport.w - side * 2);
+    const roomH = Math.max(1, viewport.h - top - bottom);
+    const z = clampZoom(Math.min(1, roomW / Math.max(1, maxX - minX), roomH / Math.max(1, maxY - minY)));
+    applyView(z, {
+      x: side + (roomW - (maxX - minX) * z) / 2 - minX * z,
+      y: top + (roomH - (maxY - minY) * z) / 2 - minY * z,
+    });
+  }
+
   function clientToWorld(clientX: number, clientY: number) {
     const rect = rootRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
@@ -2023,7 +2045,25 @@ export function IssueWorkspaceCanvas({
   // 写真選択中は切り取りバーを出す（ハンドル表示前でも）
   const showInsertBar = !insertToolbarHidden && !selectedImage;
   // プラス展開：カード / テキスト / 図形 / 矢印（写真はトップバー）
-  const insertFanOpen = plusMenuOpen || tool === "sheet" || tool === "text" || tool === "shape";
+  const selectedNode = selectedIds.length === 1 ? nodeMap.get(selectedIds[0]!) : undefined;
+  /** 道具を選んだあと、次に何をすればいいか */
+  const toolHint =
+    tool === "sheet" || tool === "text" || tool === "shape"
+      ? tx("置きたい場所をタップ", "Tap to place")
+      : tool === "arrow"
+        ? connectFromId
+          ? tx("つなぐ先をタップ", "Tap where it points to")
+          : tx("つなぎたいカードか写真をタップ", "Tap a card or photo to connect")
+        : tool === "select" && selectedIds.length === 0
+          ? tx("なぞって、まとめて選ぶ", "Drag to select several")
+          : tool === "pen"
+            ? penEraser
+              ? tx("消したい線をなぞる", "Rub over a line to erase it")
+              : tx("指で書く", "Draw with your finger")
+            : tool === "navigate" && !plusMenuOpen && !handlesVisible && selectedNode?.kind === "sheet"
+              ? tx("カードをタップすると、中に書ける", "Tap the card to write in it")
+              : null;
+  const insertFanOpen = plusMenuOpen || tool === "sheet" || tool === "text" || tool === "shape" || tool === "arrow";
 
   const keyboard = useVisualKeyboard();
   const workspaceKeyboardOpenRef = useRef(keyboard.open);
@@ -2944,6 +2984,16 @@ export function IssueWorkspaceCanvas({
                     >
                       <Redo2 className="h-5 w-5" strokeWidth={2.25} />
                     </button>
+                    <button
+                      type="button"
+                      title={tx("全体を見る", "See everything")}
+                      aria-label={tx("全体を見る", "See everything")}
+                      disabled={board.items.length === 0}
+                      onClick={showAll}
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-full text-zinc-800 transition active:scale-95 disabled:opacity-35"
+                    >
+                      <Maximize className="h-5 w-5" strokeWidth={2.25} />
+                    </button>
                   </div>
                 </div>
               ) : null}
@@ -2999,12 +3049,55 @@ export function IssueWorkspaceCanvas({
                   )
                 : null}
 
+              {board.items.length === 0 && canEdit && tool === "navigate" && !plusMenuOpen && !toolbarHidden ? (
+                <div className="pointer-events-none fixed inset-0 z-[490] flex items-center justify-center px-6 pb-16">
+                  <div
+                    data-board-ui
+                    className="pointer-events-auto w-full max-w-[320px] rounded-3xl bg-white p-5 text-center shadow-[0_8px_28px_rgba(0,0,0,0.1)]"
+                  >
+                    <p className="text-[17px] font-extrabold text-zinc-900">{tx("ここに自由に広げよう", "Spread out your ideas")}</p>
+                    <p className="mt-1 text-[13px] leading-relaxed text-zinc-600">
+                      {tx("カードや写真を動かしながら考えられます", "Place cards and photos, then move them around as you think")}
+                    </p>
+                    <div className="mt-4 space-y-2">
+                      {(
+                        [
+                          [StickyNote, tx("カードを置く", "Place a card"), () => selectTool("sheet")],
+                          [ImageIcon, uploading ? tx("追加中…", "Adding…") : tx("写真を入れる", "Add a photo"), onRequestPhoto],
+                          [PenLine, tx("手で書く", "Draw by hand"), () => selectTool("pen")],
+                        ] as const
+                      ).map(([Icon, label, run]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          disabled={Boolean(uploading)}
+                          onClick={() => run()}
+                          className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl bg-[#FFF3E0] px-4 text-[15px] font-bold text-[#8A4B00] transition hover:bg-[#FFE8C7] disabled:opacity-50"
+                        >
+                          <Icon className="h-5 w-5" strokeWidth={2.25} aria-hidden />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
               {/* 下のフローティング操作バー */}
               <div
                 className={`pointer-events-none fixed inset-x-0 bottom-0 z-[500] flex flex-col items-center gap-2 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] transition-transform duration-200 ease-out ${
                   toolbarHidden || editingTextId ? "translate-y-[120%]" : "translate-y-0"
                 }`}
               >
+                {toolHint && canEdit ? (
+                  <p
+                    aria-live="polite"
+                    className="pointer-events-none rounded-full bg-zinc-900/85 px-3.5 py-1.5 text-[13px] font-semibold text-white"
+                  >
+                    {toolHint}
+                  </p>
+                ) : null}
+
                 {tool === "sheet" && canEdit ? (
                   <div
                     data-board-ui
@@ -3109,7 +3202,7 @@ export function IssueWorkspaceCanvas({
                   {showInsertBar ? (
                     <div
                       data-board-ui
-                      className="relative flex items-center gap-0.5 rounded-full bg-white p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.14)]"
+                      className="relative flex items-center gap-0.5 rounded-[22px] bg-white p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.14)]"
                     >
                       {insertFanOpen ? (
                         <div className="flex items-center gap-0.5 origin-right transition-all duration-200 ease-out">
@@ -3161,7 +3254,6 @@ export function IssueWorkspaceCanvas({
                             disabled={!canEdit}
                             onClick={() => {
                               if (!canEdit) return;
-                              setPlusMenuOpen(false);
                               selectTool(tool === "arrow" ? "navigate" : "arrow");
                             }}
                           />
@@ -3211,7 +3303,7 @@ export function IssueWorkspaceCanvas({
                   ) : selectedImage && canEdit ? (
                     <div
                       data-board-ui
-                      className="flex items-center gap-0.5 rounded-full bg-white p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.14)]"
+                      className="flex items-center gap-0.5 rounded-[22px] bg-white p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.14)]"
                     >
                       <PillIconButton
                         active={Boolean(cropImageId)}
@@ -3240,12 +3332,6 @@ export function IssueWorkspaceCanvas({
                     </button>
                   ) : null}
                 </div>
-
-                {tool === "sheet" ? (
-                  <p className="pointer-events-none rounded-full bg-zinc-900/80 px-3 py-1 text-[11px] font-medium text-white">
-                    {tx("置きたい場所をタップ", "Tap to place")}
-                  </p>
-                ) : null}
               </div>
             </>,
             document.body,
@@ -4880,7 +4966,7 @@ function SheetFullscreenEditor({
             </button>
             {canEdit && showSheetChrome ? (
               <div className="pointer-events-auto flex items-center gap-2">
-                <div className="flex items-center gap-1 rounded-full bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
+                <div className="flex items-center rounded-[20px] bg-white p-1 shadow-[0_8px_24px_rgba(0,0,0,0.12)]">
                   {(
                     [
                       { id: "text" as const, label: tx("文字", "Text") },
@@ -4905,14 +4991,17 @@ function SheetFullscreenEditor({
                         setSelectedOverlayIds([]);
                         setOverlayHandlesVisible(false);
                       }}
-                      className={`inline-flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-40 ${
-                        editTool === id ? "bg-zinc-100 text-zinc-950" : "text-zinc-600"
+                      className={`inline-flex h-11 w-[50px] flex-col items-center justify-center gap-0.5 rounded-2xl disabled:opacity-40 ${
+                        editTool === id ? "bg-[#FFF3E0] text-[#9A5200]" : "text-zinc-800"
                       }`}
                     >
-                      {id === "text" ? <Type className="h-4 w-4" strokeWidth={2.25} /> : null}
-                      {id === "shape" ? <Shapes className="h-4 w-4" strokeWidth={2.25} /> : null}
-                      {id === "photo" ? <ImageIcon className="h-4 w-4" strokeWidth={2.25} /> : null}
-                      {id === "pen" ? <PenLine className="h-4 w-4" strokeWidth={2.25} /> : null}
+                      {id === "text" ? <Type className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
+                      {id === "shape" ? <Shapes className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
+                      {id === "photo" ? <ImageIcon className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
+                      {id === "pen" ? <PenLine className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
+                      <span className="text-[11px] font-bold leading-none" aria-hidden>
+                        {label}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -5000,10 +5089,10 @@ function SheetFullscreenEditor({
           ) : null}
 
           {canEdit && (editTool === "text" || !editTool) && showSheetChrome ? (
-            <p className="px-3 pb-1 text-center text-[11px] font-medium text-zinc-500">
+            <p className="px-3 pb-1 pt-1 text-center text-[13px] font-semibold text-zinc-700">
               {editTool === "text"
                 ? tx("カードをタップして文字を置く", "Tap the card to place text")
-                : tx("文字は T を選んでタップ、またはダブルタップ", "Choose T and tap, or double-tap to add text")}
+                : tx("「文字」を選んで、書きたい場所をタップ", "Choose Text, then tap where you want to write")}
             </p>
           ) : null}
         </div>,
@@ -5485,12 +5574,15 @@ function PillIconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex h-12 w-12 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40 ${
-        active ? "bg-zinc-100 text-zinc-950" : "text-zinc-800 hover:bg-zinc-50"
+      className={`inline-flex h-[52px] w-14 flex-col items-center justify-center gap-0.5 rounded-2xl transition active:scale-95 disabled:opacity-40 ${
+        active ? "bg-[#FFF3E0] text-[#9A5200]" : "text-zinc-800 hover:bg-zinc-50"
       }`}
       aria-label={label}
     >
-      <Icon className="h-6 w-6" aria-hidden strokeWidth={2.25} />
+      <Icon className="h-[22px] w-[22px]" aria-hidden strokeWidth={2.25} />
+      <span className="text-[11px] font-bold leading-none" aria-hidden>
+        {label}
+      </span>
     </button>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { ProjectWhiteboard } from "@/components/projects/whiteboard/ProjectWhiteboard";
 import { DocumentsHomeList } from "@/components/projects/workspace/DocumentsHomeList";
@@ -38,15 +38,8 @@ export default function WorkspaceWhiteboard() {
   const [boardsLoading, setBoardsLoading] = useState(true);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
-
-  const userInitial = useMemo(() => {
-    if (!uid) return "?";
-    const name = project?.members?.find((member) => member.id === uid)?.name;
-    return (name?.trim().charAt(0) || "?").toUpperCase();
-  }, [project?.members, uid]);
 
   const openBoard = boards.find((board) => board.id === openId) ?? null;
 
@@ -71,7 +64,6 @@ export default function WorkspaceWhiteboard() {
 
   const backToList = useCallback(() => {
     setOpenId(null);
-    setSelectedId(null);
     void loadBoards();
     if (typeof window !== "undefined" && window.history.state?.moniBoard === "editor") {
       window.history.back();
@@ -136,7 +128,6 @@ export default function WorkspaceWhiteboard() {
     try {
       await deleteProjectBoard(id);
       setBoards((prev) => prev.filter((board) => board.id !== id));
-      setSelectedId(null);
       if (openId === id) setOpenId(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "削除に失敗しました");
@@ -198,9 +189,6 @@ export default function WorkspaceWhiteboard() {
           documents={boards}
           canEdit={canEdit}
           docCreating={creating}
-          userInitial={userInitial}
-          selectedDocId={selectedId}
-          onSelectDoc={setSelectedId}
           onOpen={openExisting}
           onCreate={() => void createBoard()}
           onDelete={(id) => void removeBoard(id)}

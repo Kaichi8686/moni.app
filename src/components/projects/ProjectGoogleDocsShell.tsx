@@ -7,9 +7,8 @@ import {
   AlignRight,
   ArrowLeft,
   Bold,
-  Check,
+  ChevronDown,
   CloudCheck,
-  FileText,
   ImagePlus,
   Italic,
   LayoutTemplate,
@@ -157,7 +156,7 @@ function ToolBtn({
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md px-2 text-[15px] text-[#3c4043] transition hover:bg-[#f1f3f4] disabled:pointer-events-none disabled:opacity-25 ${
+      className={`flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg px-2 text-[15px] text-[#3c4043] transition hover:bg-[#f1f3f4] disabled:pointer-events-none disabled:opacity-25 ${
         active ? "bg-[#e8f0fe] text-[#174ea6]" : ""
       } ${className}`}
     >
@@ -1478,30 +1477,21 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 type="button"
                 onClick={() => void handleDone()}
                 disabled={leaving}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-[#1a73e8] hover:bg-[#e8f0fe] disabled:opacity-50"
+                className="flex h-10 shrink-0 items-center justify-center rounded-full bg-[#FF9600] px-4 text-[14px] font-bold text-white hover:bg-[#F08900] disabled:opacity-50"
                 aria-label="保存して編集を終了"
               >
-                <Check className="h-6 w-6" strokeWidth={2.5} />
+                完了
               </button>
             ) : (
               <button
                 type="button"
                 onClick={handleLeaveWithoutSave}
                 className="flex h-10 w-10 items-center justify-center rounded-full text-[#5f6368] hover:bg-[#f1f3f4]"
-                aria-label="ドキュメント一覧に戻る（保存しない）"
+                aria-label="戻る"
               >
                 <ArrowLeft className="h-5 w-5" />
               </button>
             )
-          ) : null}
-
-          {paper ? (
-            <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1a73e8] text-white shadow-[0_1px_2px_rgba(26,115,232,0.35)]"
-              aria-hidden
-            >
-              <FileText className="h-5 w-5" strokeWidth={2.25} />
-            </span>
           ) : null}
 
           <div className={`min-w-0 flex-1 ${paper ? "px-1.5" : "px-1"}`}>
@@ -1782,7 +1772,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
           <button
             type="button"
             onClick={beginTyping}
-            className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-2xl bg-[#1a73e8] pl-4 pr-5 text-[15px] font-semibold text-white shadow-[0_6px_18px_rgba(26,115,232,0.35),0_2px_4px_rgba(60,64,67,0.2)] transition active:scale-[0.97] active:bg-[#1765cc]"
+            className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 items-center gap-2 rounded-2xl bg-[#FF9600] pl-4 pr-5 text-[15px] font-semibold text-white shadow-[0_6px_18px_rgba(26,115,232,0.35),0_2px_4px_rgba(60,64,67,0.2)] transition active:scale-[0.97] active:bg-[#1765cc]"
             aria-label="編集する"
           >
             <Pencil className="h-5 w-5" strokeWidth={2.25} aria-hidden />
@@ -2014,20 +2004,20 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             ) : null}
             {styleOpen ? (
               <div className="border-b border-[#e8eaed] px-2 py-1.5">
-                <p className="pb-1 text-[11px] font-semibold text-[#80868b]">スタイル</p>
+                <p className="pb-1 text-[12px] font-semibold text-[#5f6368]">この行の大きさ</p>
                 <div className="flex flex-wrap gap-1">
                   {(
                     [
-                      ["p", "本文"],
-                      ["h1", "見出し1"],
-                      ["h2", "見出し2"],
-                      ["h3", "見出し3"],
+                      ["h1", "大見出し", "text-[19px] font-bold"],
+                      ["h2", "中見出し", "text-[16px] font-bold"],
+                      ["h3", "小見出し", "text-[14px] font-bold"],
+                      ["p", "本文", "text-[14px]"],
                     ] as const
-                  ).map(([v, label]) => (
+                  ).map(([v, label, look]) => (
                     <button
                       key={v}
                       type="button"
-                      className="rounded-md border border-[#dadce0] px-3 py-1.5 text-[13px] text-[#202124] hover:bg-[#f1f3f4]"
+                      className={`min-h-[44px] rounded-xl border border-[#dadce0] px-3 text-[#202124] hover:bg-[#f1f3f4] ${look}`}
                       onMouseDown={(e) => e.preventDefault()}
                       onPointerDown={(e) => e.preventDefault()}
                       onClick={() => applyBlockStyle(v)}
@@ -2040,6 +2030,25 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             ) : null}
 
             <div className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {/* よく使う順。右の続きは横に送って出す */}
+              <ToolBtn
+                title="見出しと本文"
+                active={styleOpen}
+                disabled={!editing}
+                onClick={() => {
+                  rememberSelection();
+                  setStyleOpen((v) => !v);
+                  setColorOpen(false);
+                  setHighlightOpen(false);
+                  setSizeOpen(false);
+                  setAlignOpen(false);
+                }}
+              >
+                <span className="flex items-center gap-0.5 text-[13.5px] font-bold">
+                  見出し
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                </span>
+              </ToolBtn>
               <ToolBtn
                 title="太字"
                 active={formatState.bold}
@@ -2051,31 +2060,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               >
                 <Bold className="h-4 w-4" strokeWidth={2.75} />
               </ToolBtn>
-              <ToolBtn
-                title="斜体"
-                active={formatState.italic}
-                onClick={() => {
-                  applyTextFormat("italic");
-                  scheduleAutoSave();
-                }}
-                disabled={!editing}
-              >
-                <Italic className="h-4 w-4" />
-              </ToolBtn>
-              <ToolBtn
-                title="下線"
-                active={formatState.underline}
-                onClick={() => {
-                  applyTextFormat("underline");
-                  scheduleAutoSave();
-                }}
-                disabled={!editing}
-              >
-                <Underline className="h-4 w-4" />
-              </ToolBtn>
-
-              <span className="mx-0.5 h-5 w-px shrink-0 bg-[#dadce0]" aria-hidden />
-
               <ToolBtn
                 title="文字色"
                 active={colorOpen}
@@ -2098,7 +2082,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   />
                 </span>
               </ToolBtn>
-
               <ToolBtn
                 title="蛍光ペン"
                 active={highlightOpen || Boolean(activeHighlight)}
@@ -2121,12 +2104,32 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   />
                 </span>
               </ToolBtn>
-
+              <ToolBtn
+                title="箇条書き"
+                onClick={() => {
+                  exec("insertUnorderedList");
+                  scheduleAutoSave();
+                }}
+                disabled={!editing}
+              >
+                <List className="h-4 w-4" />
+              </ToolBtn>
+              <ToolBtn
+                title="番号付き"
+                onClick={() => {
+                  exec("insertOrderedList");
+                  scheduleAutoSave();
+                }}
+                disabled={!editing}
+              >
+                <ListOrdered className="h-4 w-4" />
+              </ToolBtn>
+              <span className="mx-0.5 h-5 w-px shrink-0 bg-[#dadce0]" aria-hidden />
               {/* 作業スペースと同じ：− 数値 ＋ */}
               <div className="mx-0.5 flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
                   aria-label="小さく"
                   disabled={!editing}
                   onMouseDown={(e) => e.preventDefault()}
@@ -2170,7 +2173,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                 </button>
                 <button
                   type="button"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#dadce0] text-[#3c4043] active:bg-[#f1f3f4] disabled:opacity-25"
                   aria-label="大きく"
                   disabled={!editing}
                   onMouseDown={(e) => e.preventDefault()}
@@ -2191,7 +2194,6 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
                   <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
                 </button>
               </div>
-
               <ToolBtn
                 title="配置"
                 active={alignOpen}
@@ -2207,49 +2209,27 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               >
                 <AlignLeft className="h-4 w-4" />
               </ToolBtn>
-
               <ToolBtn
-                title="箇条書き"
+                title="斜体"
+                active={formatState.italic}
                 onClick={() => {
-                  exec("insertUnorderedList");
+                  applyTextFormat("italic");
                   scheduleAutoSave();
                 }}
                 disabled={!editing}
               >
-                <List className="h-4 w-4" />
+                <Italic className="h-4 w-4" />
               </ToolBtn>
               <ToolBtn
-                title="番号付き"
+                title="下線"
+                active={formatState.underline}
                 onClick={() => {
-                  exec("insertOrderedList");
+                  applyTextFormat("underline");
                   scheduleAutoSave();
                 }}
                 disabled={!editing}
               >
-                <ListOrdered className="h-4 w-4" />
-              </ToolBtn>
-
-              <ToolBtn
-                title="スタイル"
-                active={styleOpen}
-                disabled={!editing}
-                onClick={() => {
-                  rememberSelection();
-                  setStyleOpen((v) => !v);
-                  setColorOpen(false);
-                  setHighlightOpen(false);
-                  setSizeOpen(false);
-                  setAlignOpen(false);
-                }}
-              >
-                <span className="flex items-center gap-0.5 text-[13px] font-semibold">
-                  A
-                  <span className="flex flex-col gap-[2px]" aria-hidden>
-                    <span className="block h-[1.5px] w-2.5 bg-current" />
-                    <span className="block h-[1.5px] w-2.5 bg-current" />
-                    <span className="block h-[1.5px] w-2.5 bg-current" />
-                  </span>
-                </span>
+                <Underline className="h-4 w-4" />
               </ToolBtn>
             </div>
           </div>

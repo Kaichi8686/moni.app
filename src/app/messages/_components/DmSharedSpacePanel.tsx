@@ -544,10 +544,10 @@ export function DmSharedSpacePanel({ conversationId, peerName, uid, onClose }: P
                 type="button"
                 data-board-ui
                 onClick={closeEditor}
-                className="inline-flex h-10 shrink-0 items-center gap-0.5 rounded-xl border border-zinc-200 bg-white px-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50"
+                className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-zinc-800 shadow-[0_8px_24px_rgba(0,0,0,0.12)] hover:bg-zinc-50"
+                aria-label={tx("戻る", "Back")}
               >
-                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
-                <span>{tx("戻る", "Back")}</span>
+                <ArrowLeft className="h-5 w-5" aria-hidden />
               </button>
             }
           />
@@ -560,7 +560,7 @@ export function DmSharedSpacePanel({ conversationId, peerName, uid, onClose }: P
             onChange={(event) => void addPhotos(event.target.files)}
           />
           {error ? (
-            <p className="absolute bottom-4 left-1/2 z-10 max-w-sm -translate-x-1/2 rounded-full bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
+            <p className="absolute left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.75rem)] z-10 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-full bg-rose-600 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg">
               {error}
             </p>
           ) : null}

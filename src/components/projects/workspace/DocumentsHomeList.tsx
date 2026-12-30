@@ -1,50 +1,30 @@
 "use client";
 
 import { useMemo, useState, type ComponentType } from "react";
-import { LayoutGrid, Menu, MoreVertical, Plus, Search, Trash2 } from "lucide-react";
-import type { ProjectDocumentRow } from "@/lib/projects/documents";
+import { FileText, Plus, Search, Trash2, X } from "lucide-react";
+import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { RoadmapDeleteDialog } from "@/components/projects/workspace/roadmap/RoadmapDeleteDialog";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import { docExcerpt, type ProjectDocumentRow } from "@/lib/projects/documents";
 
 function DocIcon() {
   return (
-    <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden className="shrink-0">
-      <path fill="#4285F4" d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11z" />
-      <path fill="#A1C2FA" d="M13 3.5L18.5 9H14c-.55 0-1-.45-1-1V3.5z" />
-    </svg>
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#1a73e8]" aria-hidden>
+      <FileText className="h-5 w-5" strokeWidth={2.25} />
+    </span>
   );
-}
-
-function GoogleFab({ disabled, creating, onClick, label }: { disabled?: boolean; creating?: boolean; onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      disabled={disabled || creating}
-      onClick={onClick}
-      className="fixed bottom-[calc(var(--bottom-nav-clearance)+0.75rem)] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-2xl bg-white shadow-[0_2px_8px_rgba(0,0,0,0.18)] transition hover:shadow-[0_4px_14px_rgba(0,0,0,0.22)] disabled:opacity-50 md:bottom-8"
-      aria-label={label}
-    >
-      <span className="text-[28px] font-light leading-none" aria-hidden>
-        <span className="bg-gradient-to-br from-[#ea4335] via-[#fbbc04] to-[#34a853] bg-clip-text text-transparent">+</span>
-      </span>
-    </button>
-  );
-}
-
-function formatDocDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 type Props = {
-  documents: Array<Pick<ProjectDocumentRow, "id" | "title" | "updated_at">>;
+  documents: Array<Pick<ProjectDocumentRow, "id" | "title" | "updated_at"> & Partial<ProjectDocumentRow>>;
   canEdit: boolean;
   docCreating: boolean;
-  userInitial?: string;
-  /** @deprecated 行タップで直接開くため不要。互換のため残す */
-  selectedDocId?: string | null;
-  /** @deprecated 行タップで直接開くため不要。互換のため残す */
-  onSelectDoc?: (id: string | null) => void;
+  /** 最後に直した人の名前を出すとき */
+  memberNames?: Readonly<Record<string, string>>;
   onOpen: (id: string) => void;
   onCreate: () => void;
-  onDelete?: (id: string) => void;
+  /** 失敗したら throw すると、確認の中に理由を出す */
+  onDelete?: (id: string) => Promise<void> | void;
   heading?: string;
   searchPlaceholder?: string;
   emptyLabel?: string;
@@ -52,7 +32,7 @@ type Props = {
   noun?: string;
   fabLabel?: string;
   icon?: ComponentType;
-  /** library: 新規作成を見出し横に出し、行の右端のゴミ箱で削除する */
+  /** library: 新規作成を見出し横に出す */
   variant?: "docs" | "library";
 };
 
@@ -60,194 +40,183 @@ export function DocumentsHomeList({
   documents,
   canEdit,
   docCreating,
-  userInitial = "?",
+  memberNames,
   onOpen,
   onCreate,
   onDelete,
-  heading = "ドキュメント",
-  searchPlaceholder = "ドキュメントを検索",
-  emptyLabel = "ドキュメントがありません",
-  untitledLabel = "無題のドキュメント",
-  noun = "ドキュメント",
-  fabLabel = "新しいドキュメント",
+  heading,
+  searchPlaceholder,
+  emptyLabel,
+  untitledLabel,
+  noun,
+  fabLabel,
   icon: Icon = DocIcon,
   variant = "docs",
 }: Props) {
+  const { tx, locale } = useI18n();
   const [query, setQuery] = useState("");
-  const [menuId, setMenuId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const untitled = untitledLabel ?? tx("無題のドキュメント", "Untitled document");
+  const createLabel = fabLabel ?? tx("新しいドキュメント", "New document");
+  const nounLabel = noun ?? tx("ドキュメント", "documents");
+  const searchLabel = searchPlaceholder ?? tx("題名や中身でさがす", "Search titles and text");
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return documents;
-    return documents.filter((d) => (d.title || "無題のドキュメント").toLowerCase().includes(q));
-  }, [documents, query]);
-
-  const confirmTarget = useMemo(
-    () => (confirmDeleteId ? documents.find((d) => d.id === confirmDeleteId) : null),
-    [confirmDeleteId, documents],
+  const rows = useMemo(
+    () =>
+      [...documents].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((doc) => {
+        const title = doc.title?.trim() || untitled;
+        return { ...doc, title, excerpt: doc.content === undefined ? null : docExcerpt(doc.content, title), all: docExcerpt(doc.content ?? "", "", Infinity) };
+      }),
+    [documents, untitled],
   );
+  const q = query.trim().toLowerCase();
+  const filtered = q ? rows.filter((row) => `${row.title}\n${row.all}`.toLowerCase().includes(q)) : rows;
+  const deleting = rows.find((row) => row.id === deletingId);
+
+  /** 今日は時刻、きのう、今年は月日、それより前は年から */
+  function updatedLabel(iso: string): string {
+    const date = new Date(iso);
+    const now = new Date();
+    const lang = locale === "en" ? "en-US" : "ja-JP";
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    if (date.toDateString() === now.toDateString()) {
+      const time = date.toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit" });
+      return tx(`今日 ${time}`, `Today ${time}`);
+    }
+    if (date.toDateString() === yesterday.toDateString()) return tx("きのう", "Yesterday");
+    return date.toLocaleDateString(lang, {
+      year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  }
 
   return (
-    <div
-      className={
-        variant === "library"
-          ? "relative mt-6 flex min-h-[min(72dvh,720px)] flex-col bg-white"
-          : "relative -mx-4 -mt-4 flex min-h-[min(72dvh,720px)] flex-col bg-white sm:-mx-0 sm:mt-0"
-      }
-    >
-      <div
-        className={`sticky top-0 z-20 bg-white ${
-          variant === "library" ? "px-1 pb-2 pt-2" : "border-b border-[#e8eaed] px-3 pb-2 pt-1 sm:px-4"
-        }`}
-      >
-        <div className={`flex items-center justify-between gap-3 px-1 ${variant === "library" ? "mb-5" : "mb-2"}`}>
-          <h2 className="text-[20px] font-normal text-[#202124]">{heading}</h2>
-          {variant === "library" && canEdit ? (
-            <button
-              type="button"
-              disabled={docCreating}
-              onClick={onCreate}
-              aria-label="新規作成"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-[#1a73e8] shadow-[0_2px_8px_rgba(0,0,0,0.16)] transition hover:bg-[#f8f9fa] disabled:opacity-50"
-            >
-              <Plus className="h-6 w-6" aria-hidden />
-            </button>
-          ) : null}
-        </div>
-
-        <div className={`flex items-center gap-2 rounded-full bg-[#f1f3f4] px-3 py-2.5 ${variant === "library" ? "mt-1" : ""}`}>
-          {variant === "docs" ? <Menu className="h-5 w-5 shrink-0 text-[#5f6368]" aria-hidden /> : null}
-          <Search className="h-4 w-4 shrink-0 text-[#5f6368]" aria-hidden />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-[#202124] outline-none placeholder:text-[#5f6368]"
-            aria-label="ドキュメントを検索"
-          />
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1a73e8] text-xs font-bold text-white">
-            {userInitial}
-          </span>
-        </div>
-
-        {variant === "docs" ? (
-          <div className="mt-3 flex items-center justify-between px-1">
-            <p className="text-[14px] text-[#202124]">最近更新</p>
-            <LayoutGrid className="h-5 w-5 text-[#5f6368]" aria-hidden />
-          </div>
+    <div className={`relative flex min-h-[min(72dvh,720px)] flex-col ${variant === "library" ? "mt-6" : ""}`}>
+      <div className="flex min-h-[44px] items-center justify-between gap-3">
+        <h2 className="text-[22px] font-extrabold text-[#202124]">{heading ?? tx("ドキュメント", "Documents")}</h2>
+        {variant === "library" && canEdit ? (
+          <button
+            type="button"
+            disabled={docCreating}
+            onClick={onCreate}
+            aria-label={createLabel}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FF9600] text-white transition hover:bg-[#F08900] disabled:opacity-50"
+          >
+            <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
+          </button>
         ) : null}
       </div>
 
-      <ul className={`min-h-0 flex-1 overflow-y-auto pb-24 ${variant === "library" ? "mt-6 space-y-1" : "divide-y divide-[#e8eaed]"}`}>
-        {filtered.length === 0 ? (
-          <li className="px-4 py-16 text-center text-[14px] text-[#5f6368]">
-            {query.trim() ? `該当する${noun}がありません` : emptyLabel}
-          </li>
-        ) : (
-          filtered.map((d) => (
-            <li key={d.id} className="relative flex items-center gap-1 pr-2">
-              <button
-                type="button"
-                onClick={() => onOpen(d.id)}
-                className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition hover:bg-[#f8f9fa] active:bg-[#f1f3f4] sm:px-4"
-              >
-                <Icon />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-normal text-[#202124]">
-                    {d.title?.trim() || untitledLabel}
+      {rows.length > 0 ? (
+        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-[#f1f3f4] pl-4 pr-1 focus-within:ring-2 focus-within:ring-[#FF9600]">
+          <Search className="h-5 w-5 shrink-0 text-[#5f6368]" aria-hidden />
+          <input
+            type="text"
+            inputMode="search"
+            enterKeyHint="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            className="h-12 min-w-0 flex-1 bg-transparent text-[16px] text-[#202124] outline-none placeholder:text-[#5f6368]"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label={tx("検索を消す", "Clear search")}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5f6368] hover:bg-[#e8eaed]"
+            >
+              <X className="h-5 w-5" aria-hidden />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {rows.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center px-4 pb-24 text-center">
+          <Icon />
+          <p className="mt-4 text-[16px] font-extrabold text-[#202124]">
+            {emptyLabel ?? tx("まだドキュメントがありません", "No documents yet")}
+          </p>
+          {variant === "docs" && canEdit ? (
+            <>
+              <p className="mt-1 text-[13px] leading-relaxed text-[#5f6368]">
+                {tx("調べたことや会議のメモを、みんなで書いて残せます", "Write up research and meeting notes together")}
+              </p>
+              <DuoButton className="mt-5" disabled={docCreating} onClick={onCreate}>
+                {docCreating ? tx("作成中…", "Creating…") : tx("はじめの1枚を書く", "Write the first one")}
+              </DuoButton>
+            </>
+          ) : null}
+        </div>
+      ) : filtered.length === 0 ? (
+        <p className="px-4 py-16 text-center text-[14px] text-[#5f6368]">
+          {tx(`「${query.trim()}」に合う${nounLabel}はありません`, `No ${nounLabel} match “${query.trim()}”`)}
+        </p>
+      ) : (
+        <ul className="mt-4 space-y-2.5 pb-28">
+          {filtered.map((row) => {
+            const by = row.updated_by ? memberNames?.[row.updated_by] : undefined;
+            return (
+              <li key={row.id} className="flex items-stretch overflow-hidden rounded-2xl border border-[#e4e7ea] bg-white">
+                <button
+                  type="button"
+                  onClick={() => onOpen(row.id)}
+                  className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-3 pr-2 text-left transition hover:bg-zinc-50 active:bg-zinc-100"
+                >
+                  <Icon />
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 break-words text-[15px] font-bold leading-snug text-[#202124]">{row.title}</span>
+                    {row.excerpt !== null ? (
+                      <span className="mt-0.5 line-clamp-2 break-words text-[13px] leading-relaxed text-[#5f6368]">
+                        {row.excerpt || tx("まだ何も書かれていません", "Nothing written yet")}
+                      </span>
+                    ) : null}
+                    <span className="mt-1 block truncate text-[12px] text-[#5f6368]">
+                      {[updatedLabel(row.updated_at), by].filter(Boolean).join(" · ")}
+                    </span>
                   </span>
-                  <span className="mt-0.5 block text-[13px] text-[#5f6368]">{formatDocDate(d.updated_at)}</span>
-                </span>
-              </button>
-              {variant === "library" && canEdit && onDelete ? (
-                <button
-                  type="button"
-                  className="shrink-0 rounded-full p-2 text-[#d93025] hover:bg-[#fce8e6]"
-                  aria-label="削除"
-                  onClick={() => setConfirmDeleteId(d.id)}
-                >
-                  <Trash2 className="h-5 w-5" />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  className="shrink-0 rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
-                  aria-label="その他"
-                  onClick={() => setMenuId(menuId === d.id ? null : d.id)}
-                >
-                  <MoreVertical className="h-5 w-5" />
-                </button>
-              )}
-              {menuId === d.id ? (
-                <>
+                {canEdit && onDelete ? (
                   <button
                     type="button"
-                    className="fixed inset-0 z-40"
-                    aria-label="メニューを閉じる"
-                    onClick={() => setMenuId(null)}
-                  />
-                  <div className="absolute right-2 top-full z-50 min-w-[140px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
-                    {canEdit && onDelete ? (
-                      <button
-                        type="button"
-                        className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
-                        onClick={() => {
-                          setMenuId(null);
-                          setConfirmDeleteId(d.id);
-                        }}
-                      >
-                        削除
-                      </button>
-                    ) : (
-                      <p className="px-4 py-2.5 text-[13px] text-[#5f6368]">行をタップで開きます</p>
-                    )}
-                  </div>
-                </>
-              ) : null}
-            </li>
-          ))
-        )}
-      </ul>
+                    onClick={() => setDeletingId(row.id)}
+                    aria-label={tx(`「${row.title}」を削除`, `Delete “${row.title}”`)}
+                    className="flex w-12 shrink-0 items-center justify-center border-l border-[#f1f3f4] text-[#80868b] transition hover:bg-[#FCE8E6] hover:text-[#c5221f]"
+                  >
+                    <Trash2 className="h-5 w-5" aria-hidden />
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
-      {canEdit && variant === "docs" ? <GoogleFab disabled={!canEdit} creating={docCreating} onClick={onCreate} label={fabLabel} /> : null}
+      {canEdit && variant === "docs" && rows.length > 0 ? (
+        <button
+          type="button"
+          disabled={docCreating}
+          onClick={onCreate}
+          aria-label={createLabel}
+          className="fixed bottom-[calc(var(--bottom-nav-clearance)+0.75rem)] right-4 z-30 inline-flex h-14 items-center gap-1.5 rounded-2xl bg-[#FF9600] pl-4 pr-5 text-[15px] font-bold text-white shadow-[0_4px_14px_rgba(0,0,0,0.2)] transition hover:bg-[#F08900] disabled:opacity-50 md:bottom-8"
+        >
+          <Plus className="h-5 w-5" strokeWidth={2.6} aria-hidden />
+          {docCreating ? tx("作成中…", "Creating…") : tx("新しく書く", "New")}
+        </button>
+      ) : null}
 
-      {confirmDeleteId && confirmTarget ? (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4">
-          <div
-            role="dialog"
-            aria-modal
-            aria-labelledby="doc-delete-title"
-            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
-          >
-            <h3 id="doc-delete-title" className="text-base font-semibold text-[#202124]">
-              {noun}を削除しますか？
-            </h3>
-            <p className="mt-2 text-sm text-[#5f6368]">
-              「{confirmTarget.title?.trim() || untitledLabel}」を削除します。この操作は取り消せません。
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-lg px-4 py-2 text-sm font-medium text-[#5f6368] hover:bg-[#f1f3f4]"
-                onClick={() => setConfirmDeleteId(null)}
-              >
-                キャンセル
-              </button>
-              <button
-                type="button"
-                className="rounded-lg bg-[#d93025] px-4 py-2 text-sm font-semibold text-white hover:bg-[#c5221f]"
-                onClick={() => {
-                  onDelete?.(confirmDeleteId);
-                  setConfirmDeleteId(null);
-                }}
-              >
-                削除する
-              </button>
-            </div>
-          </div>
-        </div>
+      {deleting ? (
+        <RoadmapDeleteDialog
+          title={deleting.title}
+          note={tx("この操作は取り消せません。", "This can’t be undone.")}
+          onClose={() => setDeletingId(null)}
+          onDelete={async () => {
+            await onDelete?.(deleting.id);
+          }}
+        />
       ) : null}
     </div>
   );
