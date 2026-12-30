@@ -8,7 +8,8 @@ import { Calendar, Check, FileText, Layers, Pencil, User, X } from "lucide-react
 import type { Issue, IssueWorkflow, Member } from "@/lib/workspace/types";
 import { IssueStatusBadge } from "@/components/projects/StatusBadge";
 import { PriorityIcon } from "@/components/projects/PriorityIcon";
-import { getIssueCompletionAnswer, stripWorkflowFromDescription } from "@/lib/workspace/issueWorkflow";
+import { stripWorkMarker } from "@/lib/workspace/issueWork";
+import { getIssueCompletionAnswer } from "@/lib/workspace/issueWorkflow";
 import { assigneeLabel } from "@/lib/workspace/issueAssignees";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -70,7 +71,7 @@ export function IssueDetailSheet({
   const due = formatIso(issue.dueDate, locale === "en" ? "MMM d, yyyy" : "yyyy年M月d日", dateLocale);
   const created = formatIso(issue.createdAt, locale === "en" ? "MMM d, yyyy HH:mm" : "yyyy/M/d HH:mm", dateLocale);
   const updated = formatIso(issue.updatedAt, locale === "en" ? "MMM d, yyyy HH:mm" : "yyyy/M/d HH:mm", dateLocale);
-  const description = stripWorkflowFromDescription(issue.description);
+  const description = stripWorkMarker(issue.description);
   const done = issue.status === "done";
 
   async function commitMemo() {

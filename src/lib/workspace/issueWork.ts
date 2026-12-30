@@ -83,6 +83,12 @@ export function stripWorkMarker(description?: string | null): string {
   return stripWorkflowFromDescription(head).trim();
 }
 
+/** 人が書いた文だけを差し替え、後ろに埋め込んだファイルなどのデータは残す */
+export function withDescriptionText(description: string | null | undefined, text: string): string {
+  const hidden = (description ?? "").trim().slice(stripWorkMarker(description).length).trim();
+  return [text.trim(), hidden].filter(Boolean).join("\n\n");
+}
+
 function readPackedWork(description?: string | null): Partial<IssueWork> | null {
   if (!description?.includes(WORK_MARKER)) return null;
   const json = description.slice(description.indexOf(WORK_MARKER) + WORK_MARKER.length).trim();

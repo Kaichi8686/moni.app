@@ -44,9 +44,8 @@ import { uploadProjectImage } from "@/lib/projects/uploadProjectImage";
 import { deleteProjectBoard } from "@/lib/projects/whiteboard/boardApi";
 import { supabase } from "@/lib/supabase";
 import { assigneeNames, issueAssigneeIds } from "@/lib/workspace/issueAssignees";
-import { daysUntilDue, isoToDateInput, isIssueSubmitted, type IssueWork } from "@/lib/workspace/issueWork";
+import { daysUntilDue, isoToDateInput, isIssueSubmitted, stripWorkMarker, type IssueWork } from "@/lib/workspace/issueWork";
 import { groupMemoFilesByRoadmap } from "@/lib/workspace/genreMemos";
-import { stripWorkflowFromDescription } from "@/lib/workspace/issueWorkflow";
 import { dueLabel } from "@/lib/workspace/missionHelpers";
 import type { GenreDisplayMeta } from "@/lib/workspace/taskGenres";
 import {
@@ -1029,7 +1028,7 @@ export function IssueTaskFilesPanel({
   const due = dueLabel(issue.dueDate, tx);
   const dueShort = due?.text ?? tx("期限なし", "No due date");
   const people = issueAssigneeIds(issue).flatMap((id) => members.find((member) => member.id === id) ?? []);
-  const description = isMemo ? "" : stripWorkflowFromDescription(issue.description);
+  const description = isMemo ? "" : stripWorkMarker(issue.description);
   /** 「12/28〜1/1」。始める日が無ければ期限の日付だけ */
   const beginDate = shortDate(issue.beginAt);
   const dateRange = `${beginDate ? `${beginDate}〜` : ""}${shortDate(issue.dueDate)}`;

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { format, parseISO } from "date-fns";
 import { enUS, ja } from "date-fns/locale";
+import { stripWorkMarker, withDescriptionText } from "@/lib/workspace/issueWork";
 import type { Issue, IssueStatus, Member, Priority } from "@/lib/workspace/types";
 import { IssueStatusBadge } from "@/components/projects/StatusBadge";
 import { PriorityIcon } from "@/components/projects/PriorityIcon";
@@ -76,7 +77,7 @@ export function IssueModal({
   useEffect(() => {
     if (!issue || !open) return;
     setTitle(issue.title);
-    setDescription(issue.description ?? "");
+    setDescription(stripWorkMarker(issue.description));
     setPriority(issue.priority);
     setStatus(issue.status);
     setAssigneeIds(issueAssigneeIds(issue));
@@ -98,7 +99,7 @@ export function IssueModal({
     try {
       await onSave(activeIssue.id, {
         title: title.trim(),
-        description: description.trim(),
+        description: withDescriptionText(activeIssue.description, description),
         priority,
         status,
         assigneeIds,
@@ -229,7 +230,7 @@ export function IssueModal({
               <IssueStatusBadge status={activeIssue.status} />
             </div>
             <h3 className="text-lg font-semibold text-[#1A1A1A]">{activeIssue.title}</h3>
-            {activeIssue.description ? <p className="whitespace-pre-wrap text-sm text-[#6B7280]">{activeIssue.description}</p> : null}
+            {stripWorkMarker(activeIssue.description) ? <p className="whitespace-pre-wrap text-sm text-[#6B7280]">{stripWorkMarker(activeIssue.description)}</p> : null}
             <dl className="grid gap-1 text-[12px] text-[#6B7280]">
               <div className="flex gap-2">
                 <dt className="shrink-0 font-medium text-[#9CA3AF]">{tx("担当", "Assignees")}</dt>
