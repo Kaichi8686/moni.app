@@ -1670,6 +1670,7 @@ export default function WorkspaceIssues() {
             members={project?.members ?? []}
             stepLabel={stepLabel(screen.phaseId, sortedPhases, tx)}
             genreLabel={locale === "en" ? genreMeta.en : genreMeta.ja}
+            genre={genreMeta}
             uid={uid}
             canEdit={canEdit}
             onBack={() => {
