@@ -106,9 +106,11 @@ export function NowDot({ size = 22 }: { size?: number }) {
         className="absolute inset-0 rounded-full bg-[#FF9600]/30 motion-safe:animate-ping"
         aria-hidden
       />
-      <span className="relative flex h-full w-full items-center justify-center rounded-full border-[3px] border-[#FF9600] bg-white">
-        <span className="h-[7px] w-[7px] rounded-full bg-[#FF9600]" />
-      </span>
+      {/* 輪と中心の丸を別々の要素にすると、端数の位置で丸だけずれる。1枚のSVGで描いて中心をそろえる */}
+      <svg className="relative block" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={size / 2 - 1.5} fill="#fff" stroke="#FF9600" strokeWidth={3} />
+        <circle cx={size / 2} cy={size / 2} r={3.5} fill="#FF9600" />
+      </svg>
     </span>
   );
 }
