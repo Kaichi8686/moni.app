@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>moni UI方向の比較</title>
+<meta name="claude:search" content="moniアプリの見た目を3方向（ゲーム、洗練、使い分け）で並べた比較モック。ミッション、クリアの瞬間、プロフィールの3画面をスマホの枠で見比べ、「できた！」を押すとお祝いの演出も試せる。UIデザイン案、モックアップ、デザイン比較。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=M+PLUS+Rounded+1c:wght@500;800;900&family=Noto+Sans+JP:wght@400;500;600;700;800;900&family=Noto+Serif+JP:wght@500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0;margin:0}
+body{color-scheme:light;background:#fff;color:#1a1a1a;font:16px/1.7 Geist,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+button:focus-visible{outline:3px solid #1a1a1a;outline-offset:3px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.top,.sec,.rules{max-width:1240px;margin:auto;padding:36px 20px 20px}
+h1{font-size:clamp(28px,4.4vw,44px);line-height:1.2;font-weight:800;letter-spacing:-.02em}
+.top p,.sec p{max-width:44em;margin-top:10px;color:#444}
+.sec h2,.rules h2{font-size:24px;line-height:1.3;font-weight:800}
+nav{position:sticky;top:0;z-index:40;background:#fff;display:none;gap:6px;padding:8px 12px;border-bottom:1px solid #e6e6e6}
+nav button{flex:1;height:44px;border-radius:12px;font-weight:700;font-size:15px;background:#f1f1ef}
+nav .on{background:#1a1a1a;color:#fff}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.cell{padding:26px 16px 34px;display:flex;flex-direction:column;align-items:center}
+.cell:nth-child(1){background:#FFD84D}.cell:nth-child(2){background:#DEDCD6}.cell:nth-child(3){background:#FFB65C}
+.cell h3{font-size:19px;font-weight:800;width:100%;max-width:328px}
+.cell>p{font-size:14px;line-height:1.6;width:100%;max-width:328px;margin:2px 0 16px;min-height:3.2em}
+@media(max-width:1020px){nav{display:flex}.row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.cell{flex:0 0 min(400px,90vw);scroll-snap-align:center}}
+.rules{padding-bottom:64px}.rules ol{padding-left:1.3em;margin-top:14px;font-size:17px}.rules li{margin:8px 0}.rules small{display:block;margin-top:22px;font-size:13px;color:#666}
+
+/* 共通のスマホ */
+.ph{width:100%;max-width:328px;height:640px;background:#111;border-radius:42px;padding:9px;box-shadow:0 18px 34px -14px #0007}
+.s{position:relative;height:100%;border-radius:34px;overflow:hidden;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+.st{height:32px;padding:7px 24px 0;font-size:12px;font-weight:600;display:flex;justify-content:space-between;background:var(--hd)}
+.hd{background:var(--hd);padding:8px 16px 16px;border-bottom:var(--hb)}
+.pj{display:flex;justify-content:space-between;font-size:12px;color:var(--sub)}
+.tt{text-wrap:balance;word-break:auto-phrase;font-size:20px;line-height:1.35;margin-top:4px;font-weight:var(--tw);font-family:var(--tf)}
+.sl{font-size:12px;color:var(--sub);margin-top:12px}
+.bd{padding:16px}
+.lh{font-size:13px;font-weight:700;margin:0 0 8px}.lh+.it{margin-top:0}
+.it{display:flex;align-items:center;gap:11px}
+.it div{flex:1}.it b{display:block;font-size:14px;font-weight:var(--iw)}.it small{font-size:12px;color:var(--sub)}
+.go{min-height:36px;padding:0 13px;font-size:13px}
+.nav{position:absolute;left:0;right:0;bottom:0;height:62px;display:flex;justify-content:space-around;align-items:center;padding:0 12px 6px;background:var(--hd);border-top:var(--hb);color:var(--sub)}
+.nav .on{color:var(--on)}
+.road{display:flex;align-items:center;margin-top:14px;height:42px}
+.nd{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;flex:none}
+.ln{flex:1;height:3px}
+.bar{display:flex;gap:4px;margin-top:14px}.bar i{flex:1;height:3px;background:var(--off)}.bar .y{background:var(--fill)}
+.duo{height:48px;border-radius:16px;background:#FF9600;color:#fff;font-weight:800;font-size:16px;box-shadow:0 4px 0 #D97706;padding:0 20px;transition:transform .07s,box-shadow .07s}
+.duo:active{transform:translateY(4px);box-shadow:none}
+.w{width:100%}
+
+/* ゲーム */
+.g .s{--bg:#FFF6E0;--hd:#fff;--hb:2px solid #F0E3C4;--ink:#3c3c3c;--sub:#76684b;--tw:900;--tf:"M PLUS Rounded 1c";--iw:800;--on:#FF9600;--off:#eee0bd;--fill:#FF9600;font-family:"M PLUS Rounded 1c",sans-serif;font-weight:500}
+.g .hud{display:flex;gap:7px;margin-bottom:10px}.hud span{flex:1;display:flex;gap:5px;align-items:center;justify-content:center;height:32px;border-radius:12px;border:2px solid #F0E3C4;font-weight:800;font-size:13px}
+.g .nd{width:34px;height:34px;background:#eee0bd;color:#76684b;box-shadow:0 4px 0 #d9c89c;font-weight:900}.g .nd.d{background:#FFC800;color:#7a5200;box-shadow:0 4px 0 #dba500}.g .nd.n{width:42px;height:42px;background:#FF9600;color:#fff;box-shadow:0 5px 0 #D97706;font-size:18px}
+.g .ln{height:8px;background:#eee0bd}.g .ln.d{background:#FFC800}
+.g .it{background:#fff;border:2px solid #F0E3C4;border-bottom-width:5px;border-radius:18px;padding:9px 11px;margin-top:9px}
+.g .ic{width:38px;height:38px;border-radius:12px;color:#fff;display:grid;place-items:center;flex:none}
+.g .go{border-radius:12px;color:#fff;background:#1CB0F6;box-shadow:0 3px 0 #1899D6;font-weight:800}
+.g .now{border-color:#FF9600;flex-wrap:wrap}
+.g .xp{font-weight:900;color:#a85f00;font-size:13px}
+
+/* 洗練 */
+.r .s{--bg:#fff;--hd:#fff;--hb:1px solid #ecebe7;--ink:#1a1a1a;--sub:#6f6d68;--tw:600;--tf:inherit;--iw:500;--on:#1a1a1a;--off:#e6e4df;--fill:#1a1a1a}
+.r .hd{padding-bottom:22px}.r .tt{letter-spacing:-.01em;font-size:20px}
+.r .it{padding:14px 0;border-bottom:1px solid #ecebe7}
+.r .go{color:#1a1a1a;font-weight:600;border:1px solid #cfccc5;border-radius:8px}
+.r .ok{background:#1a1a1a;color:#fff;border-radius:8px;min-height:44px;padding:0 16px;font-weight:600;font-size:14px}
+.ci{width:20px;height:20px;border:1.5px solid #a9a69f;border-radius:50%;flex:none}
+
+/* 使い分け */
+.m .s{--bg:#FAFAF8;--hd:#fff;--hb:1px solid #ecebe7;--ink:#1a1a1a;--sub:#6b6964;--tw:800;--tf:inherit;--iw:600;--on:#1a1a1a;--off:#e9e7e2;--fill:#FF9600}
+.m .nd{background:#efede8;color:#6b6964}.m .nd.d{background:#FFE0A8;color:#7a4300}.m .nd.n{width:38px;height:38px;background:#FF9600;color:#1a1a1a;font-size:16px;font-weight:800;box-shadow:0 4px 0 #D97706}
+.m .ln{background:#e9e7e2}.m .ln.d{background:#FFE0A8}
+.m .now{background:#fff;border:1px solid #e6e4df;border-radius:18px;padding:14px;margin-bottom:20px}
+.m .now b{font-size:17px;font-weight:800;line-height:1.4}.m .now small{color:var(--sub);font-size:12px;display:block;margin:2px 0 14px}
+.m .duo{color:#1a1a1a}
+.m .it{padding:12px 0;border-bottom:1px solid #e9e7e2}
+.m .go{font-weight:600;border:1px solid #d3d0c9;border-radius:10px;background:#fff}
+
+/* クリア */
+.dim{position:absolute;inset:0;background:#1a1a1a73;z-index:5}
+.sh{position:absolute;left:0;right:0;bottom:0;z-index:6;background:#fff;border-radius:26px 26px 0 0;padding:26px 20px 22px;text-align:center}
+.sh h4{font-size:23px;line-height:1.35;font-weight:900}.sh>p{color:var(--sub);margin:6px 0 18px}
+.md{width:74px;height:74px;border-radius:50%;margin:8px auto 24px;background:#FF9600;color:#fff;display:grid;place-items:center;box-shadow:0 6px 0 #D97706;outline:5px solid #FFD84D;outline-offset:5px}
+.m .md{color:#1a1a1a}
+.sh .bar{margin:0 0 20px}.sh .bar i{height:9px;border-radius:9px}
+.full{position:absolute;inset:0;z-index:6;background:#FF9600;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center;padding:24px 18px 26px}
+.full h4{font-size:31px;font-weight:900;line-height:1.3;color:#3b2200;margin-top:16px}.full p{color:#3b2200;font-weight:800}
+.pt{display:flex;gap:9px;width:100%;margin:20px 0}.pt span{flex:1;background:#fff;color:#76684b;border-radius:16px;padding:10px 4px;font-size:12px;font-weight:800}.pt b{display:block;font-size:22px;font-weight:900;color:#a85f00}
+.full .duo{background:#fff;color:#a85f00;box-shadow:0 4px 0 #c56b00}
+.r .sh{border-radius:16px 16px 0 0;text-align:left;padding:28px 22px 24px}.r .sh h4{font-weight:600;font-size:21px}.r .sh .bar i{height:3px;border-radius:0}.r .sh .ok{width:100%}
+.cf{position:absolute;z-index:7;width:8px;height:13px;border-radius:2px;pointer-events:none}
+.play .cf{animation:f 1.1s ease-out backwards}.play .sh,.play .full{animation:u .32s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes f{from{transform:translateY(-240px) rotate(-200deg);opacity:0}}@keyframes u{from{transform:translateY(60%)}}
+@media(prefers-reduced-motion:reduce){.play *,.duo{animation:none!important;transition:none}}
+
+/* プロフィール */
+.pf{display:flex;gap:13px;align-items:center}.pf h4{font-size:21px;line-height:1.3;font-weight:var(--tw)}.pf p{font-size:12px;color:var(--sub)}
+.av{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-size:23px;font-weight:700;background:#e4e1da;flex:none}
+.why{margin:18px 0}.why small{font-size:12px;font-weight:600;color:var(--sub)}
+.why q{display:block;quotes:none;font:600 23px/1.65 "Noto Serif JP",serif;margin-top:6px}
+.pr{padding:13px 0;border-top:1px solid #e6e4df}.pr b{font-weight:600;font-size:15px;display:block}.pr small{font-size:12px;color:var(--sub)}
+.dt{font-size:13px;color:var(--sub);border-top:1px solid #e6e4df;padding-top:12px}
+.g .av{background:#1CB0F6;border:4px solid #FFC800;width:70px;height:70px;overflow:hidden}
+.g .why{background:#fff;border:2px solid #F0E3C4;border-bottom-width:5px;border-radius:18px;padding:12px 14px;margin:14px 0}.g .why q{font:900 17px/1.5 "M PLUS Rounded 1c"}
+.bg{display:flex;justify-content:space-between;margin:4px 0 14px}.bg span{width:54px;height:54px;border-radius:50%;color:#fff;display:grid;place-items:center;box-shadow:0 5px 0 #0003}
+.lv{height:15px;border-radius:9px;background:#eee0bd;margin-top:5px}.lv i{display:block;height:100%;width:68%;border-radius:9px;background:#FF9600}
+.m .av{background:#FFE0A8;color:#7a4300}
+.fl{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:2px;padding-top:12px;border-top:1px solid #e6e4df}.fl svg{color:#c76f00}
+</style></head><body>
+<header class="top"><h1>moniの見た目、3つの方向</h1><p>同じ企画、同じミッションを3通りの見た目と演出で並べました。「できた！」は実際に押せます。</p></header>
+<nav aria-label="方向を切り替え"></nav>
+<main id="main"></main>
+<section class="rules"><h2>「使い分け」を選ぶなら、守るルールは3つ</h2><ol><li>ブランド色はオレンジだけ。ほかは白と黒とグレー。</li><li>立体ボタンは1画面に1つまで。「今やること」にだけ使う。</li><li>紙吹雪は、クリアした瞬間だけ。</li></ol><small>名前、企画、数字はすべてサンプルです。キャラクターとポイントは「ゲーム」方向を見せるための仮の要素です。</small></section>
+<script>{
+const I={ok:'<path d="M20 6 9 17l-5-5"/>',home:'<path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/>',mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',list:'<path d="M10 6h11M10 12h11M10 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>',find:'<circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',fire:'<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-5 1-9z"/>',star:'<path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.300-5.600-3.100-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z"/>',flag:'<path d="M5 22V4c5-3 8 3 14 0v11c-6 3-9-3-14 0"/>',talk:'<path d="M3 4h18v13H10l-5 4v-4H3z"/>',yen:'<path d="m6 4 6 8 6-8M12 12v9M7 13h10M7 17h10"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>'};
+const i=(n,z=20,w=2)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" style="stroke-width:${w}" aria-hidden="true">${I[n]}</svg>`;
+const moni=z=>`<svg width="${z}" height="${z}" viewBox="0 0 120 120" style="stroke:none" aria-hidden="true"><path d="M60 10c32 0 48 24 48 54 0 32-18 46-48 46S12 96 12 64c0-30 16-54 48-54z" fill="#FFC800"/><path d="M98 34c7 9 10 19 10 30 0 32-18 46-48 46-20 0-34-6-42-19 40 14 82 0 80-57z" fill="#EFA900"/><circle cx="43" cy="56" r="13" fill="#fff"/><circle cx="77" cy="56" r="13" fill="#fff"/><circle cx="46" cy="57" r="7" fill="#3b2200"/><circle cx="74" cy="57" r="7" fill="#3b2200"/><path d="M46 78q14 16 28 0z" fill="#8a2c0d"/><circle cx="29" cy="75" r="6" fill="#FF8A5C"/><circle cx="91" cy="75" r="6" fill="#FF8A5C"/></svg>`;
+const st='<div class="st"><span>9:41</span><span>100%</span></div>';
+const nav=a=>`<div class="nav" aria-hidden="true">${['home','mail','list','find','me'].map(n=>`<span class="${n==a?'on':''}">${i(n,23,n==a?2.4:1.8)}</span>`).join('')}</div>`;
+const todo=[['朝の会で3分だけ発表する','1週間','mic','#CE82FF'],['先生に相談しに行く','2日','talk','#58CC02'],['必要なお金を調べる','3日','yen','#FF4B4B']];
+const pj='<div class="pj"><span>文化祭プロジェクト</span><span>あと39日</span></div>';
+const goal='クラスの半分が賛成している',task='LINEでアンケートを取る';
+const road=`<div class="road"><span class="nd d">${i('ok',16,3.4)}</span><i class="ln d"></i><span class="nd n">2</span><i class="ln"></i><span class="nd">3</span><i class="ln"></i><span class="nd">${i('flag',16)}</span></div>`;
+const bar=(n)=>`<div class="bar" role="img" aria-label="5つのうち${n}つ完了">${[0,1,2,3,4].map(k=>`<i class="${k<n?'y':''}"></i>`).join('')}</div>`;
+const items=(k)=>todo.map(t=>`<div class="it">${k=='g'?`<span class="ic" style="background:${t[3]}">${i(t[2],20,2.4)}</span>`:k=='r'?'<span class="ci"></span>':''}<div><b>${t[0]}</b><small>${t[1]}</small></div>${k=='g'?'<span class="xp">+10</span>':''}</div>`).join('');
+const mission={
+g:()=>`<div class="hd"><div class="hud"><span style="color:#c25e00">${i('fire',17,2.6)}7日</span><span style="color:#8f6500">${i('star',17,2.6)}120</span><span>レベル4</span></div>${pj}<div class="tt">${goal}</div>${road}</div><div class="bd"><div class="it now"><span class="ic" style="background:#FF9600">${i('talk',20,2.4)}</span><div><b>${task}</b><small>あと1日</small></div><span class="xp">+10</span><button class="duo w" data-go>できた！</button></div>${items('g')}</div>`,
+r:()=>`<div class="hd">${pj}<div class="sl">ステップ2 / 3</div><div class="tt">${goal}</div>${bar(2)}</div><div class="bd"><p class="lh">いまやってる</p><div class="it"><div><b>${task}</b><small>あと1日</small></div><button class="ok" data-go>できた</button></div><p class="lh" style="margin-top:24px">やることリスト</p>${items('r')}</div>`,
+m:()=>`<div class="hd">${pj}${road}<div class="tt" style="margin-top:12px">${goal}</div></div><div class="bd"><div class="now"><b>${task}</b><small>あと1日</small><button class="duo w" data-go>できた！</button></div><p class="lh">やることリスト</p>${items('m')}</div>`};
+const conf=n=>Array.from({length:n},(_,k)=>`<i class="cf" style="left:${(k*37+5)%96}%;top:${(k*17)%43+3}%;rotate:${k*47}deg;background:${['#FF9600','#FFD84D','#fff','#FF5C35'][k%4]};animation-delay:${k%6*50}ms"></i>`).join('');
+const clear={
+g:()=>`${conf(26)}<div class="full">${moni(150)}<h4>ナイス！<br>クリア！</h4><p>${task}</p><div class="pt"><span><b>+10</b>ポイント</span><span><b>8日</b>れんぞく</span><span><b>3/5</b>ミッション</span></div><button class="duo w" data-x>つぎへすすむ</button></div>`,
+r:()=>`<div class="dim"></div><div class="sh"><h4>${task}<br>完了しました</h4><p>このステップは、あと2つ</p>${bar(3)}<button class="ok" data-x>つぎをえらぶ</button></div>`,
+m:()=>`<div class="dim"></div>${conf(18)}<div class="sh"><span class="md">${i('ok',38,3.4)}</span><h4>1歩すすんだ！</h4><p>このステップは、あと2つ</p>${bar(3)}<button class="duo w" data-x>つぎをえらぶ</button></div>`};
+const why='<div class="why"><small>WHY</small><q>学校を、やりたいことが見つかる場所にしたい。</q></div>';
+const prs='<div class="pr"><b>文化祭プロジェクト</b><small>リーダー、進行中</small></div><div class="pr"><b>放課後の自習カフェ</b><small>メンバー、10月に完了</small></div>';
+const prof={
+g:()=>`<div class="hd"><div class="pf"><span class="av">${moni(56)}</span><div style="flex:1"><h4>はるか</h4><p>レベル4、つぎまで80ポイント</p><div class="lv"><i></i></div></div></div></div><div class="bd"><p class="lh">バッジ</p><div class="bg">${[['fire','#FF9600'],['star','#CE82FF'],['flag','#58CC02'],['talk','#1CB0F6']].map(b=>`<span style="background:${b[1]}">${i(b[0],27,2.4)}</span>`).join('')}</div>${why}<div class="it"><span class="ic" style="background:#FF9600">${i('flag',20,2.4)}</span><div><b>文化祭プロジェクト</b><small>リーダー、進行中</small></div></div><div class="it"><span class="ic" style="background:#58CC02">${i('ok',20,3)}</span><div><b>放課後の自習カフェ</b><small>メンバー、10月に完了</small></div></div></div>`,
+r:()=>`<div class="bd" style="padding:22px 20px"><div class="pf"><span class="av">は</span><div><h4>はるか</h4><p>高校2年、教育と場づくり</p></div></div><div style="padding:22px 0 14px">${why}</div>${prs}<p class="dt">フォロワー 48　フォロー中 31</p></div>`,
+m:()=>`<div class="bd" style="padding:22px 20px"><div class="pf"><span class="av">は</span><div><h4>はるか</h4><p>高校2年、教育と場づくり</p></div></div><div style="padding:22px 0 14px">${why}</div>${prs}<p class="fl">${i('fire',18,2.2)}7日つづけて進めてる</p></div>`};
+const K=['g','r','m'],N=['ゲーム','洗練','使い分け'];
+const S=[['ミッション','毎日開いて、手を動かす画面。',['行動は一番うながせる。色と飾りは多い。','内容は一番読みやすい。次に押す所は控えめ。','「今やること」だけが立体。ほかは静か。'],k=>st+mission[k]()+nav('list')],
+['クリアした瞬間','続けたくなるかどうかが決まる場面。',['キャラ、ポイント、記録で大きく祝う。','事実だけを伝える。うれしさは弱い。','ここだけは思いきり。ポイントは出さない。'],k=>st+mission[k]()+clear[k]()],
+['プロフィール','先生や審査員、仲間にも見られる画面。',['集めた成果が主役。WHYは少し埋もれる。','WHYと実績が主役。そのまま人に見せられる。','ほぼ洗練と同じ。続いた日数を1行だけ残す。'],k=>st+prof[k]()+nav('me')]];
+const main=document.getElementById('main'),bn=document.querySelector('nav');
+main.innerHTML=S.map(s=>`<section><div class="sec"><h2>${s[0]}</h2><p>${s[1]}</p></div><div class="row">${K.map((k,n)=>`<article class="cell ${k}"><h3>${N[n]}</h3><p>${s[2][n]}</p><div class="ph"><div class="s">${s[3](k)}</div></div></article>`).join('')}</div></section>`).join('');
+bn.innerHTML=N.map((n,k)=>`<button data-k="${k}">${n}</button>`).join('');
+const rows=[...document.querySelectorAll('.row')];let cur=0,lock=0;
+const mark=k=>{cur=k;[...bn.children].forEach((b,j)=>{b.classList.toggle('on',j==k);b.setAttribute('aria-pressed',j==k)})};
+const to=(r,k,b)=>{const c=r.children[k];r.scrollTo({left:c.offsetLeft-r.offsetLeft-(r.clientWidth-c.clientWidth)/2,behavior:b})};
+bn.onclick=e=>{const k=e.target.dataset.k;if(k==null)return;lock=Date.now()+700;mark(+k);rows.forEach(r=>to(r,+k,matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'))};
+rows.forEach(r=>{let t;r.addEventListener('scroll',()=>{if(Date.now()<lock)return;clearTimeout(t);t=setTimeout(()=>{const m=r.scrollLeft+r.clientWidth/2;let b=0,d=1e9;[...r.children].forEach((c,j)=>{const x=Math.abs(c.offsetLeft-r.offsetLeft+c.clientWidth/2-m);if(x<d){d=x;b=j}});if(b!=cur){mark(b);lock=Date.now()+300;rows.forEach(o=>o!=r&&to(o,b,'auto'))}},90)},{passive:true})});
+mark(0);
+main.onclick=e=>{const b=e.target.closest('[data-go],[data-x]');if(!b)return;const s=b.closest('.s'),k=b.closest('.cell').classList[1];
+if('go' in b.dataset){if(s.querySelector('.lay')||s.querySelector('.sh,.full'))return;const d=document.createElement('div');d.className='lay play';d.innerHTML=clear[k]();s.append(d);d.querySelector('[data-x]').focus({preventScroll:true})}
+else{const l=s.querySelector('.lay');if(l){l.remove();s.querySelector('[data-go]').focus({preventScroll:true})}else{s.classList.remove('play');void s.offsetWidth;s.classList.add('play')}}};
+}</script></body></html>
