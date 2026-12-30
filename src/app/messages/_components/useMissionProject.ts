@@ -48,6 +48,7 @@ export function useMissionProject(projectId: string): MissionProject | null {
         nestPhasesWithIssues((phaseRows ?? []) as PhaseRowDb[], []),
         context.roadmapWaypointIds,
         context.waypointReachedSteps,
+        context.stepsAfterWaypoint,
       );
       setProject({
         id: projectId,

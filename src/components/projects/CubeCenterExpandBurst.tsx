@@ -86,7 +86,7 @@ function BurstSession({
   if (reduce) {
     return (
       <motion.div
-        className="pointer-events-none fixed inset-0 z-[60]"
+        className="pointer-events-none fixed inset-0 z-[80]"
         style={{ background: color }}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -98,7 +98,7 @@ function BurstSession({
 
   return (
     <motion.div
-      className="pointer-events-none fixed inset-0 z-[60]"
+      className="pointer-events-none fixed inset-0 z-[80]"
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.2 } }}

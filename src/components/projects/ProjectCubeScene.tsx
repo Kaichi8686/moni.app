@@ -20,10 +20,9 @@ import {
 } from "@/components/project-office/StreetTown";
 import { projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
-import { projectHashIndex } from "@/lib/projects/projectCardVisual";
 import {
   CUBE_PRESS_REBOUND_MS,
-  PROJECT_CUBE_FACE_HEX,
+  hexForProject,
 } from "@/lib/projects/cubeExpand";
 import { stageForPoints } from "@/lib/project-office/expansion";
 import { EXPANSION_STAGES } from "@/lib/project-office/constants";
@@ -46,6 +45,8 @@ type Props = {
   onCreate: () => void;
   onOpenProject: (project: ProjectRow, accentColor: string) => void;
   loading?: boolean;
+  /** 上に別の3Dの画面が重なっているあいだ、描画を止める */
+  paused?: boolean;
 };
 
 type CubeItem = { kind: "project"; project: ProjectRow } | { kind: "create"; id: "__create__" };
@@ -53,15 +54,11 @@ type CubeItem = { kind: "project"; project: ProjectRow } | { kind: "create"; id:
 const NAV_BTN =
   "absolute top-1/2 z-30 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-800 shadow-md transition hover:bg-zinc-50 active:scale-95 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 sm:h-14 sm:w-14";
 
-function hexForProject(id: string) {
-  return PROJECT_CUBE_FACE_HEX[projectHashIndex(id, PROJECT_CUBE_FACE_HEX.length)] ?? "#52525b";
-}
-
 /**
  * 画面の形からカメラの距離と区画の間隔を決める。
  * 選んだ建物が大きく中央に映り、となりは端に少しだけ見えるよう、横長の画面では区画の間を広げる。
  */
-function streetLayout(width: number, height: number) {
+export function streetLayout(width: number, height: number) {
   const aspect = width / Math.max(1, height);
   const tanV = Math.tan(THREE.MathUtils.degToRad(CAM_FOV / 2));
   const tanH = tanV * aspect;
@@ -69,6 +66,11 @@ function streetLayout(width: number, height: number) {
   const halfW = dist * tanH;
   const spacing = Math.max(MIN_LOT_SPACING, halfW + BUILDING_HALF - NEIGHBOR_PEEK);
   return { dist, spacing };
+}
+
+/** 押した建物が縮んで戻るときの、次のコマの大きさ */
+export function nextTapScale(current: number, pressed: boolean) {
+  return current + ((pressed ? 0.94 : 1) - current) * 0.28;
 }
 
 /** 通りに建つ1軒。真ん中の建物だけ、押すと中に入れる */
@@ -97,8 +99,7 @@ function StreetBuilding({
   useFrame(() => {
     const g = group.current;
     if (!g) return;
-    const target = pressed.current ? 0.94 : 1;
-    tapScale.current += (target - tapScale.current) * 0.28;
+    tapScale.current = nextTapScale(tapScale.current, pressed.current);
     g.scale.setScalar(tapScale.current);
   });
 
@@ -185,8 +186,57 @@ function FollowCamera({ children }: { children: ReactNode }) {
   return <group ref={ref}>{children}</group>;
 }
 
+/** 街の光・空・通り・行き交う人と、カメラ。建物は children で置く */
+export function StreetScenery({
+  centerIndex,
+  spacing,
+  dist,
+  height,
+  children,
+}: {
+  centerIndex: number;
+  spacing: number;
+  dist: number;
+  /** 真ん中の建物の高さ */
+  height: number;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {/* 午後の街のやわらかい光 */}
+      <fog attach="fog" args={["#d9ebf7", 14, 34]} />
+      <ambientLight intensity={0.85} />
+      <hemisphereLight args={["#fff6dc", "#b8b0a2", 0.55]} />
+      <directionalLight position={[5, 8, 6]} intensity={1.15} color="#fff1d6" />
+      <directionalLight position={[-4, 3, -2]} intensity={0.35} color="#a8d4ff" />
+
+      <CameraRig targetX={centerIndex * spacing} dist={dist} height={height} />
+      <Clouds />
+      <Town centerIndex={centerIndex} spacing={spacing} />
+      {WALKER_LOOKS.map((look, i) => (
+        <Walker key={i} look={look} seed={i} />
+      ))}
+      <Taxi />
+
+      {children}
+
+      <FollowCamera>
+        <ContactShadows
+          position={[0, GROUND_Y + 0.02, 0]}
+          opacity={0.32}
+          scale={[24, 6]}
+          blur={2.2}
+          far={4}
+          resolution={512}
+          color="#4a4440"
+        />
+      </FollowCamera>
+    </>
+  );
+}
+
 /** 負の数でも 0〜n-1 に収める余り */
-function wrapIndex(i: number, n: number) {
+export function wrapIndex(i: number, n: number) {
   return n === 0 ? 0 : ((i % n) + n) % n;
 }
 
@@ -220,22 +270,7 @@ function SceneBuildings({
   }, [items, activeIndex]);
 
   return (
-    <>
-      {/* 午後の街のやわらかい光 */}
-      <fog attach="fog" args={["#d9ebf7", 14, 34]} />
-      <ambientLight intensity={0.85} />
-      <hemisphereLight args={["#fff6dc", "#b8b0a2", 0.55]} />
-      <directionalLight position={[5, 8, 6]} intensity={1.15} color="#fff1d6" />
-      <directionalLight position={[-4, 3, -2]} intensity={0.35} color="#a8d4ff" />
-
-      <CameraRig targetX={activeIndex * spacing} dist={dist} height={activeHeight} />
-      <Clouds />
-      <Town centerIndex={activeIndex} spacing={spacing} />
-      {WALKER_LOOKS.map((look, i) => (
-        <Walker key={i} look={look} seed={i} />
-      ))}
-      <Taxi />
-
+    <StreetScenery centerIndex={activeIndex} spacing={spacing} dist={dist} height={activeHeight}>
       {visible.map(({ item, index }) => {
         const level = item.kind === "project" ? (expansionByProject[item.project.id] ?? 0) : 0;
         return (
@@ -251,19 +286,7 @@ function SceneBuildings({
           />
         );
       })}
-
-      <FollowCamera>
-        <ContactShadows
-          position={[0, GROUND_Y + 0.02, 0]}
-          opacity={0.32}
-          scale={[24, 6]}
-          blur={2.2}
-          far={4}
-          resolution={512}
-          color="#4a4440"
-        />
-      </FollowCamera>
-    </>
+    </StreetScenery>
   );
 }
 
@@ -282,6 +305,7 @@ export function ProjectCubeCarousel({
   onCreate,
   onOpenProject,
   loading = false,
+  paused = false,
 }: Props) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [tabVisible, setTabVisible] = useState(true);
@@ -414,7 +438,7 @@ export function ProjectCubeCarousel({
         <Canvas
           className="!absolute inset-0 h-full w-full"
           dpr={[1, 1.5]}
-          frameloop={tabVisible ? "always" : "never"}
+          frameloop={tabVisible && !paused ? "always" : "never"}
           camera={{ position: [0, 2.2, 8], fov: CAM_FOV, near: 0.1, far: 60 }}
           gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
           style={{ background: "transparent" }}

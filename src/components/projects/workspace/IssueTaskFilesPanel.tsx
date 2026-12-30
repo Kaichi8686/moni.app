@@ -12,9 +12,11 @@ function subscribeNever() {
 import {
   ArrowLeft,
   CalendarDays,
-  ExternalLink,
+  Check,
+  ChevronDown,
   FileText,
   Image as ImageIcon,
+  ImagePlus,
   LayoutGrid,
   Link2,
   MoreVertical,
@@ -27,18 +29,25 @@ import {
   ProjectGoogleDocsShell,
   type ProjectGoogleDocsShellHandle,
 } from "@/components/projects/ProjectGoogleDocsShell";
+import { IssueLinkSlotView } from "@/components/projects/workspace/IssueLinkSlotView";
+import { IssuePhotoSlotView, type PhotoUploadProgress } from "@/components/projects/workspace/IssuePhotoSlotView";
 import { IssuePhotoViewer } from "@/components/projects/workspace/IssuePhotoViewer";
 import { appendImageToBoard, IssueWorkspaceCanvas } from "@/components/projects/workspace/IssueWorkspaceCanvas";
+import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
+import { MissionFaces } from "@/components/projects/workspace/missions/MissionFaces";
+import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { MissionSubmitConfirmDialog } from "@/components/projects/workspace/missions/MissionSubmitConfirmDialog";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { wordCountFromDocContent } from "@/lib/projects/documents";
 import { uploadProjectImage } from "@/lib/projects/uploadProjectImage";
 import { deleteProjectBoard } from "@/lib/projects/whiteboard/boardApi";
 import { supabase } from "@/lib/supabase";
-import { assigneeNames } from "@/lib/workspace/issueAssignees";
-import { daysUntilDue, isoToDateInput, isIssueSubmitted, type IssueWork } from "@/lib/workspace/issueWork";
+import { assigneeNames, issueAssigneeIds } from "@/lib/workspace/issueAssignees";
+import { daysUntilDue, isoToDateInput, isIssueSubmitted, stripWorkMarker, type IssueWork } from "@/lib/workspace/issueWork";
 import { groupMemoFilesByRoadmap } from "@/lib/workspace/genreMemos";
+import { dueLabel } from "@/lib/workspace/missionHelpers";
+import type { GenreDisplayMeta } from "@/lib/workspace/taskGenres";
 import {
   appendFileItem,
   createWorkFileId,
@@ -76,6 +85,8 @@ type Props = {
   members: Member[];
   stepLabel: string;
   genreLabel: string;
+  /** ミッション名の横に出すジャンルのアイコン */
+  genre?: GenreDisplayMeta;
   uid: string | null;
   canEdit: boolean;
   onBack: () => void;
@@ -158,6 +169,12 @@ function formatUpdated(iso: string, locale: string): string {
   });
 }
 
+/** 「1/5」のような短い日付 */
+function shortDate(iso?: string | null): string {
+  const [, month, day] = isoToDateInput(iso).split("-");
+  return month && day ? `${Number(month)}/${Number(day)}` : "";
+}
+
 function FileIcon({ kind, url }: { kind: IssueWorkFileKind; url?: string }) {
   if (kind === "doc") return <DocIcon />;
   if (kind === "board") return <BoardIcon />;
@@ -172,6 +189,16 @@ function kindLabel(kind: IssueWorkFileKind, tx: (ja: string, en: string) => stri
   if (kind === "photo") return tx("写真依頼", "Photo request");
   if (kind === "link") return tx("リンク依頼", "Link request");
   return tx("作業スペース", "Workspace");
+}
+
+/** 追加できるファイル。＋メニューと、ファイルが無いときの選択肢で使う */
+const ADD_KINDS: IssueWorkFileKind[] = ["doc", "canvas", "photo", "link"];
+
+function addKindHint(kind: IssueWorkFileKind, tx: (ja: string, en: string) => string) {
+  if (kind === "doc") return tx("文章でまとめる", "Write it up");
+  if (kind === "photo") return tx("写真を集める", "Collect photos");
+  if (kind === "link") return tx("URLを集める", "Collect links");
+  return tx("自由に書き出す", "Sketch freely");
 }
 
 const DOC_EDITOR_CLASS = "moni-doc-editor";
@@ -225,6 +252,7 @@ export function IssueTaskFilesPanel({
   members,
   stepLabel,
   genreLabel,
+  genre,
   uid,
   canEdit,
   onBack,
@@ -266,9 +294,6 @@ export function IssueTaskFilesPanel({
   const [canvasSaving, setCanvasSaving] = useState(false);
   const [canvasDraft, setCanvasDraft] = useState<IssueWorkspaceBoard>(() => createEmptyBoard());
   const [uploading, setUploading] = useState(false);
-  const [linkDraftOpen, setLinkDraftOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState("");
-  const [linkTitle, setLinkTitle] = useState("");
   const [namePrompt, setNamePrompt] = useState<IssueWorkFileKind | null>(null);
   const [renameId, setRenameId] = useState<string | null>(null);
   const [phasePickerId, setPhasePickerId] = useState<string | null>(null);
@@ -276,13 +301,10 @@ export function IssueTaskFilesPanel({
   const [draftSlotItems, setDraftSlotItems] = useState<IssueWorkFileItem[]>([]);
   const [draftLinkUrl, setDraftLinkUrl] = useState("");
   const [draftLinkTitle, setDraftLinkTitle] = useState("");
-  const [uploadingDraft, setUploadingDraft] = useState(false);
+  const [photoProgress, setPhotoProgress] = useState<PhotoUploadProgress | null>(null);
+  const uploadingDraft = photoProgress !== null;
   const [photoViewerItemId, setPhotoViewerItemId] = useState<string | null>(null);
-  const [linkItemMenuId, setLinkItemMenuId] = useState<string | null>(null);
-  const [confirmDeleteLinkItemId, setConfirmDeleteLinkItemId] = useState<string | null>(null);
-  const [deletingLinkItem, setDeletingLinkItem] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const slotPhotoInputRef = useRef<HTMLInputElement>(null);
   const draftPhotoRef = useRef<HTMLInputElement>(null);
   const canvasSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editorShellRef = useRef<ProjectGoogleDocsShellHandle>(null);
@@ -434,30 +456,12 @@ export function IssueTaskFilesPanel({
     setMenuId(null);
     setRenameId(null);
     setPhasePickerId(null);
-    setLinkDraftOpen(false);
     setPhotoViewerItemId(null);
-    setLinkItemMenuId(null);
-    setConfirmDeleteLinkItemId(null);
     if (canvasSaveTimer.current) {
       clearTimeout(canvasSaveTimer.current);
       canvasSaveTimer.current = null;
     }
   }, []);
-
-  // ⋯ メニュー外タップで閉じる（全画面 button だと画面全体が反応して見える）
-  useEffect(() => {
-    if (!linkItemMenuId) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest("[data-link-item-menu]")) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setLinkItemMenuId(null);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [linkItemMenuId]);
 
   const closeDocEditor = useCallback(() => {
     // ドキュメントタブと同様、シェル側の完了チェック経由で戻る
@@ -568,7 +572,6 @@ export function IssueTaskFilesPanel({
     setDraftSlotItems([]);
     setDraftLinkUrl("");
     setDraftLinkTitle("");
-    setUploadingDraft(false);
     if (draftPhotoRef.current) draftPhotoRef.current.value = "";
   }
 
@@ -596,27 +599,49 @@ export function IssueTaskFilesPanel({
     setError("");
   }
 
-  async function addDraftPhotos(list: FileList | null) {
-    if (!list || !canEdit || !uid || !supabase) return;
-    setUploadingDraft(true);
+  /**
+   * 選んだ写真を順にアップロードする。
+   * 途中で失敗しても、うまくいった分は返す（全部やり直しにしない）。
+   */
+  async function uploadPhotos(list: FileList): Promise<IssueWorkFileItem[]> {
+    if (!uid || !supabase) return [];
+    const photos = Array.from(list);
+    const added: IssueWorkFileItem[] = [];
+    let failed = 0;
+    let reason = "";
     setError("");
-    try {
-      const added: IssueWorkFileItem[] = [];
-      for (const file of Array.from(list)) {
-        const uploaded = await uploadProjectImage(supabase, uid, "issue-photo", issue.id, file);
+    setPhotoProgress({ done: 0, total: photos.length });
+    for (const [index, photo] of photos.entries()) {
+      try {
+        const uploaded = await uploadProjectImage(supabase, uid, "issue-photo", issue.id, photo);
         added.push({
           id: createWorkFileId(),
           url: uploaded.publicUrl,
-          title: file.name.replace(/\.[^.]+$/, "") || undefined,
+          title: photo.name.replace(/\.[^.]+$/, "") || undefined,
           addedBy: uid,
           addedAt: new Date().toISOString(),
         });
+      } catch (e) {
+        failed += 1;
+        reason = e instanceof Error ? e.message : "";
       }
+      setPhotoProgress({ done: index + 1, total: photos.length });
+    }
+    if (failed > 0) {
+      setError(
+        `${tx(`${failed}枚追加できませんでした。`, `${failed} ${failed === 1 ? "photo" : "photos"} couldn’t be added. `)}${reason}`,
+      );
+    }
+    return added;
+  }
+
+  async function addDraftPhotos(list: FileList | null) {
+    if (!list || list.length === 0 || !canEdit || uploadingDraft) return;
+    try {
+      const added = await uploadPhotos(list);
       setDraftSlotItems((prev) => [...prev, ...added]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("写真を追加できませんでした", "Couldn’t add the photo"));
     } finally {
-      setUploadingDraft(false);
+      setPhotoProgress(null);
       if (draftPhotoRef.current) draftPhotoRef.current.value = "";
     }
   }
@@ -764,25 +789,17 @@ export function IssueTaskFilesPanel({
   }
 
   async function addPhotosToOpenSlot(list: FileList | null) {
-    if (!list || !canEdit || !uid || !supabase || !openFile || openFile.kind !== "photo") return;
-    setUploading(true);
-    setError("");
+    if (!list || list.length === 0 || !canEdit || photoProgress || openFile?.kind !== "photo") return;
     try {
+      const added = await uploadPhotos(list);
+      if (added.length === 0) return;
       let next = openFile;
-      for (const file of Array.from(list)) {
-        const uploaded = await uploadProjectImage(supabase, uid, "issue-photo", issue.id, file);
-        next = appendFileItem(next, {
-          url: uploaded.publicUrl,
-          title: file.name.replace(/\.[^.]+$/, "") || undefined,
-          addedBy: uid,
-        });
-      }
+      for (const item of added) next = appendFileItem(next, item);
       await persistFiles(upsertWorkFile(files, next));
     } catch (e) {
       setError(e instanceof Error ? e.message : tx("写真を追加できませんでした", "Couldn’t add the photo"));
     } finally {
-      setUploading(false);
-      if (slotPhotoInputRef.current) slotPhotoInputRef.current.value = "";
+      setPhotoProgress(null);
     }
   }
 
@@ -793,46 +810,25 @@ export function IssueTaskFilesPanel({
     if (fileItems(next).length === 0) setPhotoViewerItemId(null);
   }
 
-  async function deleteLinkItem(itemId: string) {
-    if (!canEdit || submitted || !openFile || openFile.kind !== "link" || deletingLinkItem) return;
-    setDeletingLinkItem(true);
-    setError("");
+  /** 保存できなかったら一覧を戻す。残すと、やり直したときに同じリンクが二重に入る */
+  async function persistLinkFile(next: IssueWorkFile) {
+    const before = files;
     try {
-      const next = removeFileItem(openFile, itemId);
       await persistFiles(upsertWorkFile(files, next));
-      setConfirmDeleteLinkItemId(null);
-      setLinkItemMenuId(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : tx("リンクを削除できませんでした", "Couldn’t delete the link"));
-    } finally {
-      setDeletingLinkItem(false);
+      setFiles(before);
+      throw e;
     }
   }
 
-  async function addLinkToOpenSlot() {
-    if (!canEdit || !openFile || openFile.kind !== "link") return;
-    const url = normalizeExternalUrl(linkUrl);
-    if (!url) {
-      setError(tx("正しいURLを入力してください", "Enter a valid URL"));
-      return;
-    }
-    setCreating(true);
-    setError("");
-    try {
-      const next = appendFileItem(openFile, {
-        url,
-        title: linkTitle.trim() || undefined,
-        addedBy: uid ?? undefined,
-      });
-      await persistFiles(upsertWorkFile(files, next));
-      setLinkDraftOpen(false);
-      setLinkUrl("");
-      setLinkTitle("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("リンクを追加できませんでした", "Couldn’t add the link"));
-    } finally {
-      setCreating(false);
-    }
+  async function deleteLinkItem(itemId: string) {
+    if (!canEdit || submitted || openFile?.kind !== "link") return;
+    await persistLinkFile(removeFileItem(openFile, itemId));
+  }
+
+  async function addLinkToOpenSlot(url: string, title: string) {
+    if (!canEdit || submitted || openFile?.kind !== "link") return;
+    await persistLinkFile(appendFileItem(openFile, { url, title: title || undefined, addedBy: uid ?? undefined }));
   }
 
   async function markFileComplete(file: IssueWorkFile) {
@@ -984,87 +980,22 @@ export function IssueTaskFilesPanel({
           ? tx(`期限は今日（${isoToDateInput(issue.dueDate)}）`, `Due today (${isoToDateInput(issue.dueDate)})`)
           : tx(`期限を${Math.abs(dueDays)}日過ぎています（${isoToDateInput(issue.dueDate)}）`, `${Math.abs(dueDays)} days overdue (${isoToDateInput(issue.dueDate)})`);
 
-  const assignee = assigneeNames(issue, names).join("、") || tx("担当未設定", "No assignee");
+  const due = dueLabel(issue.dueDate, tx);
+  const dueShort = due?.text ?? tx("期限なし", "No due date");
+  const people = issueAssigneeIds(issue).flatMap((id) => members.find((member) => member.id === id) ?? []);
+  const description = isMemo ? "" : stripWorkMarker(issue.description);
+  /** 「12/28〜1/1」。始める日が無ければ期限の日付だけ */
+  const beginDate = shortDate(issue.beginAt);
+  const dateRange = `${beginDate ? `${beginDate}〜` : ""}${shortDate(issue.dueDate)}`;
+  const dueChipClass = `inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13.5px] font-bold tabular-nums ${
+    due?.urgent ? "bg-[#FCE8E6] text-[#c5221f]" : due ? "bg-[#FFF3E0] text-[#9A5200]" : "bg-[#f1f3f4] text-[#5f6368]"
+  }`;
+  const requiredFiles = files.filter((file) => file.required);
+  const requiredLeft = requiredFiles.filter((file) => !file.completedAt).length;
+  /** ファイルが無いミッションでは、＋の代わりに選択肢をそのまま並べる */
+  const showAddTiles = !isMemo && canEdit && !submitted && files.length === 0;
 
-  const linkDraftPortal =
-    linkDraftOpen && portalReady
-      ? createPortal(
-          <div className="fixed inset-0 z-[270] flex items-end justify-center bg-black/40 p-4 sm:items-center">
-            <button
-              type="button"
-              className="absolute inset-0"
-              aria-label={tx("閉じる", "Close")}
-              onClick={() => {
-                setLinkDraftOpen(false);
-                setError("");
-              }}
-            />
-            <div className="relative z-10 w-full max-w-md rounded-2xl bg-white p-4 shadow-xl">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-zinc-900">{tx("リンクを入れる", "Add link")}</h2>
-                <button
-                  type="button"
-                  className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-100"
-                  aria-label={tx("閉じる", "Close")}
-                  onClick={() => {
-                    setLinkDraftOpen(false);
-                    setError("");
-                  }}
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <label className="block text-[13px] font-semibold text-zinc-700">
-                {tx("URL", "URL")}
-                <input
-                  type="text"
-                  inputMode="url"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  value={linkUrl}
-                  onChange={(e) => setLinkUrl(e.target.value)}
-                  placeholder="https://"
-                  className="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-[15px] text-zinc-900 outline-none focus:border-[#1a73e8]"
-                  autoFocus
-                />
-              </label>
-              <label className="mt-3 block text-[13px] font-semibold text-zinc-700">
-                {tx("タイトル（任意）", "Title (optional)")}
-                <input
-                  type="text"
-                  value={linkTitle}
-                  onChange={(e) => setLinkTitle(e.target.value)}
-                  placeholder={tx("表示名", "Display name")}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-[15px] text-zinc-900 outline-none focus:border-[#1a73e8]"
-                />
-              </label>
-              {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  className="rounded-full px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100"
-                  onClick={() => {
-                    setLinkDraftOpen(false);
-                    setError("");
-                  }}
-                >
-                  {tx("キャンセル", "Cancel")}
-                </button>
-                <button
-                  type="button"
-                  disabled={creating || !linkUrl.trim()}
-                  onClick={() => void addLinkToOpenSlot()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1a73e8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1765cc] disabled:opacity-50"
-                >
-                  <ExternalLink className="h-4 w-4" aria-hidden />
-                  {tx("追加", "Add")}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
+  const assignee = assigneeNames(issue, names).join("、") || tx("担当未設定", "No assignee");
 
   if (openFile && portalReady) {
     if (openFile.kind === "doc") {
@@ -1144,151 +1075,22 @@ export function IssueTaskFilesPanel({
       );
     }
 
-    if (openFile.kind === "photo" || openFile.kind === "link") {
+    if (openFile.kind === "photo") {
       const items = fileItems(openFile);
-      const canAdd = canEdit && !submitted;
-      const confirmDeleteLinkItem =
-        openFile.kind === "link" && confirmDeleteLinkItemId
-          ? items.find((item) => item.id === confirmDeleteLinkItemId) ?? null
-          : null;
-      return (
-        <>
-          {createPortal(
+      return createPortal(
         <div className="fixed inset-0 z-[240] flex flex-col bg-white">
-          <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-2">
-            <button
-              type="button"
-              onClick={closeEditor}
-              className="inline-flex h-10 items-center gap-1 rounded-full px-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              {tx("戻る", "Back")}
-            </button>
-            <p className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900">{openFile.title}</p>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <p className="mb-3 text-[13px] text-zinc-500">
-              {openFile.kind === "photo"
-                ? tx("担当者が写真をここに追加します。", "Assignees add photos here.")
-                : tx("担当者がリンクをここに追加します。", "Assignees add links here.")}
-            </p>
-            <div className="space-y-3">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className={`relative rounded-2xl border border-zinc-200 bg-white ${
-                    openFile.kind === "photo" ? "overflow-hidden" : ""
-                  } ${linkItemMenuId === item.id ? "z-20" : ""}`}
-                >
-                  {openFile.kind === "photo" ? (
-                    <button
-                      type="button"
-                      onClick={() => setPhotoViewerItemId(item.id)}
-                      className="block w-full bg-zinc-50 text-left"
-                      aria-label={item.title || tx("写真を開く", "Open photo")}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- slot photo */}
-                      <img src={item.url} alt={item.title || ""} className="max-h-80 w-full object-contain" />
-                    </button>
-                  ) : (
-                    <div className="flex items-stretch">
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-sm font-semibold text-[#1565C0] hover:bg-zinc-50"
-                      >
-                        <ExternalLink className="h-4 w-4 shrink-0" />
-                        <span className="min-w-0 truncate">{item.title || item.url}</span>
-                      </a>
-                      {canAdd ? (
-                        <div data-link-item-menu className="relative flex shrink-0 items-center pr-1">
-                          <button
-                            type="button"
-                            className="rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
-                            aria-label={tx("その他", "More")}
-                            aria-expanded={linkItemMenuId === item.id}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setLinkItemMenuId((prev) => (prev === item.id ? null : item.id));
-                            }}
-                          >
-                            <MoreVertical className="h-5 w-5" aria-hidden />
-                          </button>
-                          {linkItemMenuId === item.id ? (
-                            <div className="absolute right-0 top-[calc(100%-0.25rem)] z-50 min-w-[148px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
-                              <button
-                                type="button"
-                                className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setLinkItemMenuId(null);
-                                  setConfirmDeleteLinkItemId(item.id);
-                                }}
-                              >
-                                {tx("削除", "Delete")}
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {canAdd ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={uploading}
-                    onClick={() => {
-                      if (openFile.kind === "photo") slotPhotoInputRef.current?.click();
-                      else {
-                        setLinkDraftOpen(true);
-                        setError("");
-                      }
-                    }}
-                    className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#F0B85A] bg-[#FFF8EE] px-4 py-10 text-[14px] font-bold text-[#9A5B1F] transition hover:bg-[#FFF3E0] disabled:opacity-50"
-                  >
-                    <Plus className="h-6 w-6" aria-hidden strokeWidth={2.5} />
-                    {openFile.kind === "photo"
-                      ? uploading
-                        ? tx("アップロード中…", "Uploading…")
-                        : items.length === 0
-                          ? tx("写真を追加", "Add photos")
-                          : tx("さらに写真を追加", "Add more photos")
-                      : items.length === 0
-                        ? tx("リンクを追加", "Add link")
-                        : tx("さらにリンクを追加", "Add another link")}
-                    {items.length === 0 ? (
-                      <span className="text-[12px] font-semibold text-[#9A5B1F]/70">
-                        {tx("まだ何もありません", "Nothing yet")}
-                      </span>
-                    ) : null}
-                  </button>
-                  {openFile.kind === "photo" ? (
-                    <input
-                      ref={slotPhotoInputRef}
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={(event) => void addPhotosToOpenSlot(event.target.files)}
-                    />
-                  ) : null}
-                </>
-              ) : items.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center text-sm text-zinc-500">
-                  {tx("まだ何もありません", "Nothing yet")}
-                </p>
-              ) : null}
-            </div>
-            {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
-          </div>
-          {openFile.kind === "photo" && photoViewerItemId ? (
+          <IssuePhotoSlotView
+            title={openFile.title?.trim() || defaultTitle("photo")}
+            required={!isMemo && Boolean(openFile.required)}
+            items={items}
+            canAdd={canEdit && !submitted}
+            progress={photoProgress}
+            error={error}
+            onBack={closeEditor}
+            onOpen={setPhotoViewerItemId}
+            onAdd={addPhotosToOpenSlot}
+          />
+          {photoViewerItemId ? (
             <IssuePhotoViewer
               items={items}
               initialItemId={photoViewerItemId}
@@ -1297,49 +1099,26 @@ export function IssueTaskFilesPanel({
               onDelete={(itemId) => deletePhotoItem(itemId)}
             />
           ) : null}
-          {confirmDeleteLinkItem ? (
-            <div className="absolute inset-0 z-[250] flex items-center justify-center bg-black/40 p-4">
-              <div
-                role="dialog"
-                aria-modal
-                aria-labelledby="link-item-delete-title"
-                className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
-              >
-                <h3 id="link-item-delete-title" className="text-base font-semibold text-[#202124]">
-                  {tx("このリンクを削除しますか？", "Delete this link?")}
-                </h3>
-                <p className="mt-2 break-all text-sm text-[#5f6368]">
-                  {tx(
-                    `「${confirmDeleteLinkItem.title || confirmDeleteLinkItem.url}」を削除します。この操作は取り消せません。`,
-                    `“${confirmDeleteLinkItem.title || confirmDeleteLinkItem.url}” will be deleted. This can’t be undone.`,
-                  )}
-                </p>
-                <div className="mt-5 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    className="rounded-lg px-4 py-2 text-sm font-medium text-[#5f6368] hover:bg-[#f1f3f4]"
-                    disabled={deletingLinkItem}
-                    onClick={() => setConfirmDeleteLinkItemId(null)}
-                  >
-                    {tx("キャンセル", "Cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg bg-[#d93025] px-4 py-2 text-sm font-semibold text-white hover:bg-[#c5221f] disabled:opacity-60"
-                    disabled={deletingLinkItem}
-                    onClick={() => void deleteLinkItem(confirmDeleteLinkItem.id)}
-                  >
-                    {deletingLinkItem ? tx("削除中…", "Deleting…") : tx("削除する", "Delete")}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
         </div>,
         document.body,
-          )}
-          {linkDraftPortal}
-        </>
+      );
+    }
+
+    if (openFile.kind === "link") {
+      return createPortal(
+        <div className="fixed inset-0 z-[240] flex flex-col bg-white">
+          <IssueLinkSlotView
+            title={openFile.title?.trim() || defaultTitle("link")}
+            required={!isMemo && Boolean(openFile.required)}
+            items={fileItems(openFile)}
+            canAdd={canEdit && !submitted}
+            memberName={(id) => members.find((member) => member.id === id)?.name}
+            onBack={closeEditor}
+            onAdd={addLinkToOpenSlot}
+            onDelete={deleteLinkItem}
+          />
+        </div>,
+        document.body,
       );
     }
 
@@ -1477,7 +1256,7 @@ export function IssueTaskFilesPanel({
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[11px] font-semibold text-zinc-500">
+          <p className={`truncate font-semibold text-zinc-500 ${isMemo ? "text-[11px]" : "text-[12.5px]"}`}>
             {stepLabel}
             {genreLabel ? (
               <>
@@ -1486,18 +1265,15 @@ export function IssueTaskFilesPanel({
               </>
             ) : null}
           </p>
-          <h1 className="flex min-w-0 items-center gap-1.5 text-xl font-bold tracking-tight text-zinc-950">
-            {!isMemo && issue.pinnedAt ? (
-              <Pin className="h-5 w-5 shrink-0 fill-[#FF9600] text-[#FF9600]" aria-hidden strokeWidth={2.25} />
-            ) : null}
-            <span className="truncate">{isMemo ? tx("メモ", "Memo") : issue.title}</span>
-          </h1>
+          {isMemo ? (
+            <h1 className="truncate text-xl font-bold tracking-tight text-zinc-950">{tx("メモ", "Memo")}</h1>
+          ) : null}
         </div>
         {!isMemo && canEdit ? (
           <div className="relative shrink-0">
             <button
               type="button"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 shadow-sm hover:bg-zinc-50"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100"
               aria-label={tx("ミッションの操作", "Mission options")}
               aria-expanded={issueMenuOpen}
               onClick={() => setIssueMenuOpen((open) => !open)}
@@ -1560,45 +1336,54 @@ export function IssueTaskFilesPanel({
       </div>
 
       {!isMemo ? (
-        canEdit && onSaveDueDate ? (
-          <button
-            type="button"
-            onClick={() => setDueEditOpen(true)}
-            className="w-full rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-left text-sm text-zinc-700 hover:bg-zinc-100 active:bg-zinc-100"
-            aria-label={tx(`期限：${dueText}。日にちを変える`, `${dueText}. Change the date`)}
-          >
-            <p className="flex items-center">
-              <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
-              <span className="mx-2 text-zinc-300">·</span>
-              <span className="min-w-0 flex-1">{dueText}</span>
-              <CalendarDays className="ml-2 h-4 w-4 shrink-0 text-zinc-400" aria-hidden />
-            </p>
-            <p className="mt-1 text-[13px] text-zinc-500">
-              {[
-                assignee,
-                issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </button>
-        ) : (
-          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-sm text-zinc-700">
-            <p>
-              <span className="font-semibold text-zinc-800">{tx("期限", "Deadline")}</span>
-              <span className="mx-2 text-zinc-300">·</span>
-              {dueText}
-            </p>
-            <p className="mt-1 text-[13px] text-zinc-500">
-              {[
-                assignee,
-                issue.beginAt ? tx(`開始 ${isoToDateInput(issue.beginAt)}`, `Start ${isoToDateInput(issue.beginAt)}`) : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
+        <div className="pb-1">
+          <div className="flex items-start gap-3">
+            {genre ? <MissionGenreTile meta={genre} size="lg" /> : null}
+            <h1 className="min-w-0 flex-1 self-center break-words text-[20px] font-extrabold leading-snug text-[#202124]">
+              {issue.pinnedAt ? (
+                <Pin
+                  className="mr-1.5 inline h-4 w-4 fill-[#FF9600] align-baseline text-[#FF9600]"
+                  aria-label={tx("ピン留め中", "Pinned")}
+                  strokeWidth={2.25}
+                />
+              ) : null}
+              {issue.title}
+            </h1>
           </div>
-        )
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            {canEdit && onSaveDueDate ? (
+              <button
+                type="button"
+                onClick={() => setDueEditOpen(true)}
+                className={`relative after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] active:opacity-60 ${dueChipClass}`}
+                aria-label={tx(
+                  `期限：${dueText}。${beginDate ? `開始 ${beginDate}。` : ""}日にちを変える`,
+                  `${dueText}. ${beginDate ? `Starts ${beginDate}. ` : ""}Change the date`,
+                )}
+              >
+                <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2.4} aria-hidden />
+                {dueShort}
+                {dateRange ? <span className="font-medium">{dateRange}</span> : null}
+                <ChevronDown className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} aria-hidden />
+              </button>
+            ) : (
+              <span className={dueChipClass}>
+                <CalendarDays className="h-4 w-4 shrink-0" strokeWidth={2.4} aria-hidden />
+                {dueShort}
+                {dateRange ? <span className="font-medium">{dateRange}</span> : null}
+              </span>
+            )}
+            <span className="flex min-w-0 items-center gap-2 text-[13px] text-[#5f6368]">
+              {people.length > 0 ? <MissionFaces people={people} /> : null}
+              <span className="min-w-0 truncate">{assignee}</span>
+            </span>
+          </div>
+          {description ? (
+            <p className="mt-3 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-[#3c4043]">
+              {description}
+            </p>
+          ) : null}
+        </div>
       ) : (
         <p className="text-[13px] font-semibold text-zinc-500">
           {tx(
@@ -1623,25 +1408,72 @@ export function IssueTaskFilesPanel({
             : "pb-[calc(8.5rem+1rem+env(safe-area-inset-bottom,0px))]"
         }`}
       >
-        <div className="sticky top-0 z-10 border-b border-[#e8eaed] bg-white px-3 pb-2 pt-2 sm:px-4">
-          <div className="flex items-center gap-2 rounded-full bg-[#f1f3f4] px-3 py-2.5">
-            <FileText className="h-4 w-4 shrink-0 text-[#5f6368]" aria-hidden />
-            <span className="min-w-0 flex-1 truncate text-[14px] text-[#5f6368]">
-              {isMemo
-                ? tx("メモのファイル", "Files in this memo")
-                : tx("このミッションのファイル", "Files in this mission")}
-            </span>
+        {isMemo ? (
+          <div className="sticky top-0 z-10 border-b border-[#e8eaed] bg-white px-3 pb-2 pt-2 sm:px-4">
+            <div className="flex items-center gap-2 rounded-full bg-[#f1f3f4] px-3 py-2.5">
+              <FileText className="h-4 w-4 shrink-0 text-[#5f6368]" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-[14px] text-[#5f6368]">
+                {tx("メモのファイル", "Files in this memo")}
+              </span>
+            </div>
+            <div className="mt-3 flex items-center justify-between px-1">
+              <p className="text-[14px] text-[#202124]">{tx("ファイル", "Files")}</p>
+              <LayoutGrid className="h-5 w-5 text-[#5f6368]" aria-hidden />
+            </div>
           </div>
-          <div className="mt-3 flex items-center justify-between px-1">
-            <p className="text-[14px] text-[#202124]">{tx("ファイル", "Files")}</p>
-            <LayoutGrid className="h-5 w-5 text-[#5f6368]" aria-hidden />
+        ) : (
+          <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-[#eceef0] px-4">
+            <h2 className="text-[15px] font-extrabold text-[#202124]">
+              {tx("ファイル", "Files")}
+              {files.length > 0 ? (
+                <span className="ml-1.5 text-[13px] font-medium text-[#5f6368]">{files.length}</span>
+              ) : null}
+            </h2>
+            {requiredFiles.length > 0 ? (
+              <p
+                className={`flex items-center gap-1 text-[13px] font-bold ${
+                  requiredLeft === 0 ? "text-[#4B7A1E]" : "text-[#9A5200]"
+                }`}
+              >
+                {requiredLeft === 0 ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : null}
+                {tx(
+                  `必須 ${requiredFiles.length - requiredLeft}/${requiredFiles.length} 完了`,
+                  `${requiredFiles.length - requiredLeft}/${requiredFiles.length} required done`,
+                )}
+              </p>
+            ) : null}
           </div>
-        </div>
+        )}
 
         <ul className="min-h-0 flex-1 divide-y divide-[#e8eaed] overflow-y-auto pb-8">
-          {files.length === 0 ? (
+          {showAddTiles ? (
+            <li className="px-4 py-5">
+              <p className="text-[14px] text-[#5f6368]">
+                {tx("どれで進める？ あとから足すこともできます。", "How do you want to work? You can add more later.")}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2.5">
+                {ADD_KINDS.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    disabled={creating}
+                    onClick={() => openNamePrompt(kind)}
+                    className="flex flex-col items-start gap-2.5 rounded-2xl border border-[#e8eaed] bg-white p-3.5 text-left transition-colors hover:bg-[#f8f9fa] active:bg-[#f1f3f4] disabled:opacity-50"
+                  >
+                    <FileIcon kind={kind} />
+                    <span>
+                      <span className="block text-[14.5px] font-bold text-[#202124]">{kindLabel(kind, tx)}</span>
+                      <span className="mt-0.5 block text-[12.5px] text-[#5f6368]">{addKindHint(kind, tx)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </li>
+          ) : files.length === 0 ? (
             <li className="px-4 py-16 text-center text-[14px] text-[#5f6368]">
-              {tx("まだファイルはありません。右下の＋から追加できます。", "No files yet. Add one with + below.")}
+              {canEdit && !submitted
+                ? tx("まだファイルはありません。右下の＋から追加できます。", "No files yet. Add one with + below.")
+                : tx("ファイルはありません。", "No files.")}
             </li>
           ) : (
             memoListEntries.map((entry) => {
@@ -1663,16 +1495,20 @@ export function IssueTaskFilesPanel({
               return (
               <li
                 key={file.id}
-                className={`relative flex items-center gap-1 border-l-4 pr-2 ${
-                  file.required
-                    ? "border-l-[#FF9600] bg-[#FFF4EC]"
-                    : "border-l-transparent bg-white"
+                className={`relative flex items-center gap-1 pr-2 ${
+                  !isMemo
+                    ? "bg-white"
+                    : file.required
+                      ? "border-l-4 border-l-[#FF9600] bg-[#FFF4EC]"
+                      : "border-l-4 border-l-transparent bg-white"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => void openExisting(file)}
-                  className="flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition hover:bg-[#f8f9fa]/80 active:bg-[#f1f3f4] sm:px-4"
+                  className={`flex min-w-0 flex-1 items-center gap-3 py-3 text-left transition hover:bg-[#f8f9fa]/80 active:bg-[#f1f3f4] ${
+                    isMemo ? "px-3 sm:px-4" : "pl-4 pr-2"
+                  }`}
                 >
                   <FileIcon kind={file.kind} url={items[0]?.url || file.url} />
                   <span className="min-w-0 flex-1">
@@ -1680,16 +1516,16 @@ export function IssueTaskFilesPanel({
                       {file.pinnedAt ? (
                         <Pin className="h-4 w-4 shrink-0 fill-[#FF9600] text-[#FF9600]" aria-hidden strokeWidth={2.25} />
                       ) : null}
-                      <span className="block min-w-0 truncate text-[15px] font-normal text-[#202124]">
+                      <span
+                        className={`block min-w-0 truncate text-[15px] text-[#202124] ${isMemo ? "font-normal" : "font-bold"}`}
+                      >
                         {file.title?.trim() || defaultTitle(file.kind)}
                       </span>
-                      {!isMemo && file.required ? (
-                        <span className="shrink-0 rounded-md bg-[#FF9600] px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-white">
-                          {tx("必須", "Required")}
-                        </span>
-                      ) : null}
                     </span>
                     <span className="mt-0.5 block truncate text-[13px] text-[#5f6368]">
+                      {!isMemo && file.required ? (
+                        <span className="font-bold text-[#C76F00]">{tx("必須", "Required")} · </span>
+                      ) : null}
                       {kindLabel(file.kind, tx)}
                       {isCollectSlot(file) ? ` · ${tx(`${items.length}件`, `${items.length}`)}` : ""}
                       {file.updatedAt ? ` · ${formatUpdated(file.updatedAt, locale)}` : ""}
@@ -1699,28 +1535,30 @@ export function IssueTaskFilesPanel({
                 {!isMemo && file.required ? (
                   <button
                     type="button"
-                    role="switch"
-                    aria-checked={Boolean(file.completedAt)}
                     aria-label={
                       file.completedAt
-                        ? tx("完了を取り消す", "Mark as not complete")
-                        : tx("完了にする", "Mark as complete")
+                        ? tx(`「${file.title}」の完了を取り消す`, `Mark “${file.title}” as not done`)
+                        : tx(`「${file.title}」を完了にする`, `Mark “${file.title}” as done`)
                     }
                     disabled={!canEdit || submitted}
                     onClick={() => {
                       if (file.completedAt) void undoFileComplete(file);
                       else void markFileComplete(file);
                     }}
-                    className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                      file.completedAt ? "bg-[#6AA62F]" : "bg-zinc-200"
+                    className={`relative inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-[11px] px-3 text-[13px] font-bold transition-colors after:absolute after:-inset-y-1 after:inset-x-0 after:content-[''] disabled:cursor-not-allowed ${
+                      file.completedAt
+                        ? "bg-[#EEF7DC] text-[#4B7A1E]"
+                        : "border-[1.5px] border-[#e3e5e8] bg-white text-[#C76F00] enabled:active:bg-[#FFF8EE] disabled:opacity-50"
                     }`}
                   >
-                    <span
-                      aria-hidden
-                      className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-sm transition-[left] ${
-                        file.completedAt ? "left-[1.35rem]" : "left-0.5"
-                      }`}
-                    />
+                    {file.completedAt ? (
+                      <>
+                        <Check className="h-4 w-4" strokeWidth={3} aria-hidden />
+                        {tx("完了", "Done")}
+                      </>
+                    ) : (
+                      tx("完了にする", "Mark done")
+                    )}
                   </button>
                 ) : null}
                 {canEdit ? (
@@ -1818,26 +1656,23 @@ export function IssueTaskFilesPanel({
                   <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
                     {error ? <p className="text-center text-sm text-rose-600">{error}</p> : null}
                     {!requiredFilesReady(files) && !submitted ? (
-                      <p className="text-center text-[12px] font-semibold text-[#9A5B1F]">
-                        {tx("必須ファイルを「完了」にしてから提出できます", "Mark required files as complete before submitting")}
+                      <p className="text-center text-[13px] font-bold text-[#9A5200]">
+                        {tx(
+                          `必須ファイルがあと${requiredLeft}つ残っています`,
+                          `Mark ${requiredLeft} more required ${requiredLeft === 1 ? "file" : "files"} done to submit`,
+                        )}
                       </p>
                     ) : null}
-                    <button
-                      type="button"
-                      disabled={!canSubmit}
-                      onClick={() => setConfirmSubmit(true)}
-                      className={`inline-flex min-h-[50px] w-full select-none items-center justify-center rounded-full px-6 text-[17px] font-semibold tracking-[-0.022em] transition-[opacity,transform] duration-100 ease-out active:scale-[0.99] active:opacity-70 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 disabled:active:opacity-40 ${
-                        submitted
-                          ? "bg-[#F2F2F7] text-[#3C3C43]/60"
-                          : "bg-[#FF9600] text-white"
-                      }`}
-                    >
-                      {submitted
-                        ? tx("提出済み", "Submitted")
-                        : submitting
-                          ? tx("提出中…", "Submitting…")
-                          : tx("提出する", "Submit")}
-                    </button>
+                    {submitted ? (
+                      <p className="flex min-h-[50px] items-center justify-center gap-1.5 text-[16px] font-extrabold text-[#4B7A1E]">
+                        <Check className="h-5 w-5" strokeWidth={3} aria-hidden />
+                        {tx("提出済み", "Submitted")}
+                      </p>
+                    ) : (
+                      <DuoButton fullWidth disabled={!canSubmit} onClick={() => setConfirmSubmit(true)} className="mb-1">
+                        {submitting ? tx("提出中…", "Submitting…") : tx("提出する", "Submit")}
+                      </DuoButton>
+                    )}
                   </div>
                 </div>
               ) : error ? (
@@ -1846,59 +1681,39 @@ export function IssueTaskFilesPanel({
                 </p>
               ) : null}
 
-              {canEdit && !submitted ? (
+              {canEdit && !submitted && !showAddTiles ? (
                 <div
                   className={`pointer-events-none fixed right-4 z-[221] flex flex-col items-end gap-2 ${
                     isMemo
                       ? "bottom-[max(1.25rem,env(safe-area-inset-bottom))]"
-                      : "bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))]"
+                      : requiredLeft > 0
+                        ? "bottom-[calc(7.75rem+env(safe-area-inset-bottom,0px))]"
+                        : "bottom-[calc(6rem+env(safe-area-inset-bottom,0px))]"
                   }`}
                 >
                   {fabOpen ? (
                     <div className="pointer-events-auto mb-1 flex w-[220px] flex-col gap-2 rounded-2xl border border-[#dadce0] bg-white p-2 shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
-                      <button
-                        type="button"
-                        disabled={creating}
-                        onClick={() => openNamePrompt("doc")}
-                        className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] font-semibold text-[#202124] hover:bg-[#f8f9fa] disabled:opacity-50"
-                      >
-                        <DocIcon />
-                        {tx("ドキュメント", "Document")}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={creating}
-                        onClick={() => openNamePrompt("canvas")}
-                        className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] font-semibold text-[#202124] hover:bg-[#f8f9fa] disabled:opacity-50"
-                      >
-                        <CanvasIcon />
-                        {tx("作業スペース", "Workspace")}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={creating}
-                        onClick={() => openNamePrompt("photo")}
-                        className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] font-semibold text-[#202124] hover:bg-[#f8f9fa] disabled:opacity-50"
-                      >
-                        <PhotoIcon />
-                        {tx("写真依頼", "Photo request")}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={creating}
-                        onClick={() => openNamePrompt("link")}
-                        className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] font-semibold text-[#202124] hover:bg-[#f8f9fa] disabled:opacity-50"
-                      >
-                        <LinkIcon />
-                        {tx("リンク依頼", "Link request")}
-                      </button>
+                      {ADD_KINDS.map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          disabled={creating}
+                          onClick={() => openNamePrompt(kind)}
+                          className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] font-semibold text-[#202124] hover:bg-[#f8f9fa] disabled:opacity-50"
+                        >
+                          <FileIcon kind={kind} />
+                          {kindLabel(kind, tx)}
+                        </button>
+                      ))}
                     </div>
                   ) : null}
                   <button
                     type="button"
                     disabled={creating}
                     onClick={() => setFabOpen((v) => !v)}
-                    className="pointer-events-auto inline-flex h-[68px] w-[68px] items-center justify-center rounded-full border-2 border-[#FF9600] bg-white text-[#FF9600] shadow-sm transition hover:bg-[#FFF8EE] active:bg-[#FFF0DC] disabled:opacity-50"
+                    className={`pointer-events-auto inline-flex items-center justify-center rounded-full border-2 border-[#FF9600] bg-white text-[#FF9600] shadow-sm transition hover:bg-[#FFF8EE] active:bg-[#FFF0DC] disabled:opacity-50 ${
+                      isMemo ? "h-[68px] w-[68px]" : "h-14 w-14"
+                    }`}
                     aria-label={fabOpen ? tx("閉じる", "Close") : tx("新規作成", "New")}
                   >
                     {fabOpen ? <X className="h-8 w-8" aria-hidden strokeWidth={3} /> : <Plus className="h-8 w-8" aria-hidden strokeWidth={3} />}
@@ -1929,7 +1744,9 @@ export function IssueTaskFilesPanel({
                     ? tx("名前を変更", "Rename")
                     : namePrompt === "canvas"
                       ? tx("作業スペースの名前", "Workspace name")
-                      : tx("ファイル名", "File name")}
+                      : namePrompt === "photo"
+                        ? tx("どんな写真を集める？", "What photos do you need?")
+                        : tx("ファイル名", "File name")}
                 </h2>
                 <input
                   value={draftName}
@@ -1946,37 +1763,40 @@ export function IssueTaskFilesPanel({
                 />
 
                 {!renameId && namePrompt === "photo" ? (
-                  <div className="mt-4 space-y-2">
-                    <p className="text-[12px] font-semibold text-zinc-600">
-                      {tx("写真（任意・何枚でも）", "Photos (optional, any number)")}
+                  <div className="mt-4">
+                    <p className="text-[13px] text-[#5f6368]">
+                      {tx("写真は、つくったあとでも入れられます。", "You can add photos later too.")}
                     </p>
-                    {draftSlotItems.length > 0 ? (
-                      <ul className="grid grid-cols-3 gap-2">
-                        {draftSlotItems.map((item) => (
-                          <li key={item.id} className="relative overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
-                            {/* eslint-disable-next-line @next/next/no-img-element -- draft preview */}
-                            <img src={item.url} alt={item.title || ""} className="aspect-square w-full object-cover" />
-                            <button
-                              type="button"
-                              className="absolute right-1 top-1 rounded-full bg-black/55 p-1 text-white"
-                              aria-label={tx("削除", "Remove")}
-                              onClick={() => setDraftSlotItems((prev) => prev.filter((x) => x.id !== item.id))}
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    <button
-                      type="button"
-                      disabled={uploadingDraft || !uid}
-                      onClick={() => draftPhotoRef.current?.click()}
-                      className="flex w-full flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[#F0B85A] bg-[#FFF8EE] px-4 py-6 text-[13px] font-bold text-[#9A5B1F] disabled:opacity-50"
-                    >
-                      <Plus className="h-5 w-5" aria-hidden />
-                      {uploadingDraft ? tx("アップロード中…", "Uploading…") : tx("写真を追加", "Add photos")}
-                    </button>
+                    <ul className="mt-2 grid grid-cols-4 gap-2">
+                      {draftSlotItems.map((item) => (
+                        <li key={item.id} className="relative overflow-hidden rounded-xl bg-[#f1f3f4]">
+                          {/* eslint-disable-next-line @next/next/no-img-element -- draft preview */}
+                          <img src={item.url} alt={item.title || ""} className="aspect-square w-full object-cover" />
+                          <button
+                            type="button"
+                            className="absolute right-0 top-0 p-1.5"
+                            aria-label={tx("この写真を外す", "Remove this photo")}
+                            onClick={() => setDraftSlotItems((prev) => prev.filter((x) => x.id !== item.id))}
+                          >
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white">
+                              <X className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                      <li>
+                        <button
+                          type="button"
+                          disabled={uploadingDraft || !uid}
+                          onClick={() => draftPhotoRef.current?.click()}
+                          className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-xl border-[1.5px] border-dashed border-[#F0B85A] bg-[#FFF8EE] text-[12px] font-bold text-[#9A5200] active:bg-[#FFF0DC] disabled:opacity-60"
+                          aria-label={tx("写真を追加", "Add photos")}
+                        >
+                          <ImagePlus className="h-6 w-6" aria-hidden />
+                          {photoProgress ? `${photoProgress.done}/${photoProgress.total}` : tx("写真", "Photos")}
+                        </button>
+                      </li>
+                    </ul>
                     <input
                       ref={draftPhotoRef}
                       type="file"
@@ -2082,7 +1902,9 @@ export function IssueTaskFilesPanel({
                         : tx("作成中…", "Creating…")
                       : renameId
                         ? tx("保存", "Save")
-                        : tx("追加", "Add")}
+                        : namePrompt === "photo"
+                          ? tx("つくる", "Create")
+                          : tx("追加", "Add")}
                   </button>
                 </div>
               </div>
@@ -2090,8 +1912,6 @@ export function IssueTaskFilesPanel({
             document.body,
           )
         : null}
-
-      {linkDraftPortal}
 
       {phasePickerId && portalReady && memoPhases
         ? createPortal(

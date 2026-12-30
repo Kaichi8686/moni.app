@@ -3,15 +3,23 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Code2, HeartHandshake, Wrench, type LucideIcon } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { buildRoadmapTemplateRows, PROJECT_LINE_META, projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
+import { buildRoadmapTemplateRows, projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
 import { ActiveProjectCard } from "@/components/home/ActiveProjectCard";
 import { ProjectCubeCarousel } from "@/components/projects/ProjectCubeCarousel";
 import { CreateProjectExpandOverlay } from "@/components/projects/CreateProjectExpandOverlay";
+import {
+  CreateProjectForm,
+  EMPTY_CREATE_PROJECT_FORM,
+  type CreateProjectFormValue,
+} from "@/components/projects/CreateProjectForm";
+import { ProjectBuildOverlay, preloadProjectBuildScene } from "@/components/projects/ProjectBuildOverlay";
+import type { BuildNeighbor } from "@/components/projects/ProjectBuildScene";
 import { CubeCenterExpandBurst } from "@/components/projects/CubeCenterExpandBurst";
 import { pickDefaultProjectPhoto } from "@/lib/projects/defaultProjectPhotos";
+import { stageForPoints } from "@/lib/project-office/expansion";
+import { loadLocalOffice } from "@/lib/project-office/store";
 import { PROJECT_ICON_BG, projectHashIndex } from "@/lib/projects/projectCardVisual";
 import { ensureOwnerMembership } from "@/lib/projects/ensureOwnerMembership";
 import { openProjectCluster } from "@/lib/navigation/projectCluster";
@@ -20,13 +28,7 @@ import {
   readRecentProjectIds,
   rememberLastProject,
 } from "@/lib/workspace/lastProject";
-import { CREATE_CUBE_COLOR, rememberExpandColor } from "@/lib/projects/cubeExpand";
-
-const PROJECT_LINE_ICONS: Record<"software" | "maker" | "social", LucideIcon> = {
-  software: Code2,
-  maker: Wrench,
-  social: HeartHandshake,
-};
+import { CREATE_CUBE_COLOR, hexForProject, rememberExpandColor } from "@/lib/projects/cubeExpand";
 
 export type AppFeatureKey = "projects" | "articles" | "mentor" | "discovery" | "chat" | "account";
 
@@ -169,6 +171,14 @@ export function ProjectTabGlide({
   const projectOpenLockRef = useRef(false);
   const gridCreateBtnRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
+  const [createErr, setCreateErr] = useState("");
+  /** 作った直後の、オフィスが建つ場面 */
+  const [building, setBuilding] = useState<{
+    id: string;
+    name: string;
+    isFirst: boolean;
+    neighbors: BuildNeighbor[];
+  } | null>(null);
   const [projectOpen, setProjectOpen] = useState<{
     id: string;
     name: string;
@@ -195,7 +205,12 @@ export function ProjectTabGlide({
   const closeCreate = useCallback(() => {
     setCreateOpen(false);
     setCreateSkipExpand(false);
+    setCreateErr("");
   }, []);
+
+  useEffect(() => {
+    if (createOpen) preloadProjectBuildScene();
+  }, [createOpen]);
 
   const openProjectWithExpand = useCallback(
     (project: ProjectRow, accentColor: string) => {
@@ -224,15 +239,7 @@ export function ProjectTabGlide({
       window.removeEventListener("storage", syncRecent);
     };
   }, []);
-  const [form, setForm] = useState({
-    name: "",
-    business_type: "software" as "maker" | "software" | "social",
-    visibility: "public" as "public" | "private",
-    category: "探究",
-    tags: "",
-    thumbnail_url: "",
-  });
-  const [showAdvancedFields, setShowAdvancedFields] = useState(false);
+  const [form, setForm] = useState<CreateProjectFormValue>(EMPTY_CREATE_PROJECT_FORM);
   const load = useCallback(async () => {
     if (!supabase) {
       setLoading(false);
@@ -340,26 +347,27 @@ export function ProjectTabGlide({
   }, [projects, query, sort, fillViewport, recentIds]);
 
   async function onCreate() {
-    if (!supabase || !form.name.trim()) return;
+    if (!supabase || busy || !form.name.trim()) return;
     setBusy(true);
     setErr("");
+    setCreateErr("");
     const { data: session } = await supabase.auth.getSession();
     const uid = session?.session?.user.id;
     if (!uid) {
-      setErr("ログインが必要です。");
+      setCreateErr("ログインが必要です。");
       setBusy(false);
       return;
     }
     /** きっかけ・ゴールは作成後に概要で入力する（初回は空） */
-    const defaultPhoto = form.thumbnail_url.trim() || pickDefaultProjectPhoto();
+    const defaultPhoto = pickDefaultProjectPhoto();
     const fullPayload = {
       owner_id: uid,
       name: form.name.trim(),
       description: "",
       coaching_context: {},
       business_type: form.business_type,
-      category: form.category.trim() || "探究",
-      tags: form.tags.split(/[,、]/).map((x) => x.trim()).filter(Boolean),
+      category: "探究",
+      tags: [] as string[],
       thumbnail_url: defaultPhoto,
       visibility: form.visibility,
       recruitment_target: "",
@@ -423,11 +431,26 @@ export function ProjectTabGlide({
       if (!schemaMismatch) break;
     }
     if (error || !data?.id) {
-      setErr(error?.message ?? "プロジェクトの作成に失敗しました。");
+      setCreateErr(error?.message ?? "プロジェクトの作成に失敗しました。");
       setBusy(false);
       return;
     }
     const projectId = data.id as string;
+    // 残りの準備は、オフィスが建つ場面を見せているあいだに進める
+    setBuilding({
+      id: projectId,
+      name: fullPayload.name,
+      // 一覧を読めていないときは「最初の」と言い切らない
+      isFirst: !loading && !err && projects.length === 0,
+      neighbors: [
+        ...displayList.map((p) => ({
+          id: p.id,
+          level: stageForPoints(loadLocalOffice(p.id).totalEarned).level,
+        })),
+        { id: "create", level: null },
+      ],
+    });
+    router.prefetch(`/projects/${projectId}/overview`);
     if (!usedThumbnail) {
       const { error: thumbErr } = await supabase
         .from("projects")
@@ -461,23 +484,20 @@ export function ProjectTabGlide({
     } catch (e) {
       console.warn("[projects] project group conversation seed skipped:", e);
     }
-    closeCreate();
-    setForm({
-      name: "",
-      business_type: "software",
-      category: "探究",
-      tags: "",
-      visibility: "public",
-      thumbnail_url: "",
-    });
-    setShowAdvancedFields(false);
     setBusy(false);
+    rememberLastProject(projectId, fullPayload.name);
     void load();
-    if (data?.id) {
-      rememberLastProject(data.id, form.name.trim() || "プロジェクト");
-      openProjectCluster();
-      router.push(`/projects/${data.id as string}/overview`);
-    }
+  }
+
+  function finishCreateForm() {
+    closeCreate();
+    setForm(EMPTY_CREATE_PROJECT_FORM);
+  }
+
+  function enterNewProject() {
+    if (!building || projectOpenLockRef.current) return;
+    projectOpenLockRef.current = true;
+    setProjectOpen({ id: building.id, name: building.name, color: hexForProject(building.id) });
   }
 
   if (!hasSession) {
@@ -571,6 +591,7 @@ export function ProjectTabGlide({
                 currentUserId={currentUserId}
                 joinedIds={joinedIds}
                 loading={loading}
+                paused={Boolean(building)}
                 onCreate={() => openCreate()}
                 onOpenProject={openProjectWithExpand}
               />
@@ -668,102 +689,26 @@ export function ProjectTabGlide({
         skipExpand={createSkipExpand}
         onClose={closeCreate}
       >
-        <div className="space-y-2">
-          <input
-            className="w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm"
-            placeholder="名前 *"
-            value={form.name}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-          />
-          <p className="text-[11px] leading-relaxed text-zinc-500">
-            作成したあと、4つ押していくだけで始められます。
-          </p>
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-zinc-700">プロジェクトの系統</p>
-            <p className="text-[11px] leading-relaxed text-zinc-500">
-              ロードマップのテンプレートが変わります。途中から変更もできます。
-            </p>
-            <div className="grid gap-2">
-              {(["software", "maker", "social"] as const).map((bt) => {
-                const meta = PROJECT_LINE_META[bt];
-                const selected = form.business_type === bt;
-                const Icon = PROJECT_LINE_ICONS[meta.icon];
-                return (
-                  <button
-                    key={bt}
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, business_type: bt }))}
-                    className={`flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
-                      selected
-                        ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500"
-                        : "border-zinc-200 bg-white hover:border-zinc-300"
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-                        selected ? "bg-indigo-500 text-white" : "bg-zinc-100 text-zinc-600"
-                      }`}
-                      aria-hidden
-                    >
-                      <Icon className="h-4 w-4" strokeWidth={2.25} />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-zinc-900">{meta.shortLabel}</span>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-zinc-500">{meta.description}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <select
-            className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-            value={form.visibility}
-            onChange={(e) => setForm((f) => ({ ...f, visibility: e.target.value as "public" | "private" }))}
-          >
-            <option value="public">公開</option>
-            <option value="private">非公開</option>
-          </select>
-          <button
-            type="button"
-            className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-left text-xs font-semibold text-zinc-600"
-            onClick={() => setShowAdvancedFields((prev) => !prev)}
-          >
-            {showAdvancedFields ? "詳細設定を閉じる" : "詳細設定（任意）を開く"}
-          </button>
-          {showAdvancedFields ? (
-            <div className="space-y-2 rounded-xl border border-zinc-100 bg-zinc-50 p-2">
-              <input
-                className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                placeholder="カテゴリ（任意）"
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-              />
-              <input
-                className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                placeholder="タグ（任意・カンマ区切り）"
-                value={form.tags}
-                onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-              />
-              <input
-                className="w-full rounded-xl border border-zinc-200 px-3 py-2 text-sm"
-                placeholder="サムネURL（任意）"
-                value={form.thumbnail_url}
-                onChange={(e) => setForm((f) => ({ ...f, thumbnail_url: e.target.value }))}
-              />
-            </div>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          disabled={busy || !form.name.trim()}
-          className="mt-4 w-full min-h-[44px] rounded-xl bg-zinc-900 text-sm font-semibold text-white disabled:opacity-50"
-          onClick={() => void onCreate()}
-        >
-          {busy ? "作成中…" : "作成して開く"}
-        </button>
+        <CreateProjectForm
+          value={form}
+          onChange={setForm}
+          busy={busy}
+          error={createErr}
+          onSubmit={() => void onCreate()}
+        />
       </CreateProjectExpandOverlay>
 
+      {building ? (
+        <ProjectBuildOverlay
+          key={building.id}
+          projectName={building.name}
+          isFirst={building.isFirst}
+          neighbors={building.neighbors}
+          ready={!busy}
+          onCovered={finishCreateForm}
+          onEnter={enterNewProject}
+        />
+      ) : null}
     </div>
   );
 }

@@ -282,8 +282,18 @@ export default function WorkspaceIssues() {
   );
 
   const journey = useMemo(
-    () => buildStepJourney(sortedPhases, coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps),
-    [coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps, sortedPhases],
+    () => buildStepJourney(
+        sortedPhases,
+        coachingContext.roadmapWaypointIds,
+        coachingContext.waypointReachedSteps,
+        coachingContext.stepsAfterWaypoint,
+      ),
+    [
+      coachingContext.roadmapWaypointIds,
+      coachingContext.stepsAfterWaypoint,
+      coachingContext.waypointReachedSteps,
+      sortedPhases,
+    ],
   );
   const roadmap = useRoadmapProject(projectId);
   const flow = useStepFlow({ roadmap, onShowStep: goToStep });
@@ -1670,6 +1680,7 @@ export default function WorkspaceIssues() {
             members={project?.members ?? []}
             stepLabel={stepLabel(screen.phaseId, sortedPhases, tx)}
             genreLabel={locale === "en" ? genreMeta.en : genreMeta.ja}
+            genre={genreMeta}
             uid={uid}
             canEdit={canEdit}
             onBack={() => {

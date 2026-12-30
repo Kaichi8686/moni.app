@@ -42,7 +42,7 @@ function pct(v: number) {
   return `${v.toFixed(3)}%`;
 }
 
-function FlagDot({ status, size = 24 }: { status: TrackStatus; size?: number }) {
+export function FlagDot({ status, size = 24 }: { status: TrackStatus; size?: number }) {
   const icon = Math.round(size * 0.52);
   if (status === "done") {
     return (
@@ -74,7 +74,7 @@ function FlagDot({ status, size = 24 }: { status: TrackStatus; size?: number }) 
   );
 }
 
-function StartDot({ size = 28 }: { size?: number }) {
+export function StartDot({ size = 28 }: { size?: number }) {
   return (
     <span
       className="flex items-center justify-center rounded-full bg-[#FF9600] text-white"
@@ -85,7 +85,7 @@ function StartDot({ size = 28 }: { size?: number }) {
   );
 }
 
-function GoalDot({ status, size = 28 }: { status: TrackStatus; size?: number }) {
+export function GoalDot({ status, size = 28 }: { status: TrackStatus; size?: number }) {
   const reached = status === "done";
   return (
     <span
@@ -99,7 +99,7 @@ function GoalDot({ status, size = 28 }: { status: TrackStatus; size?: number }) 
   );
 }
 
-function NowDot({ size = 22 }: { size?: number }) {
+export function NowDot({ size = 22 }: { size?: number }) {
   return (
     <span className="relative flex shrink-0" style={{ width: size, height: size }}>
       <span

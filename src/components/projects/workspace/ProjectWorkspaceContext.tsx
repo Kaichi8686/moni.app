@@ -1249,7 +1249,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
    */
   const keepWhileReloading =
     project?.id === projectId &&
-    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/overview)?\/?$/)));
+    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/(?:overview|roadmap))?\/?$/)));
   /** 活動（オーバーフローメニュー）はヘッダー・タブなし（戻るは画面側） */
   const isActivityPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/activity\/?$/));
   const isMembersPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/members\/?$/));

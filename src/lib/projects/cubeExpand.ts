@@ -1,3 +1,5 @@
+import { projectHashIndex } from "@/lib/projects/projectCardVisual";
+
 /** Shared helpers for cube → screen expand transitions. */
 
 export type CubeExpandOrigin = {
@@ -18,6 +20,11 @@ export const PROJECT_CUBE_FACE_HEX = [
   "#f43f5e",
   "#06b6d4",
 ] as const;
+
+/** プロジェクトを開くときに広がる色 */
+export function hexForProject(id: string) {
+  return PROJECT_CUBE_FACE_HEX[projectHashIndex(id, PROJECT_CUBE_FACE_HEX.length)] ?? "#52525b";
+}
 
 /** Wait after tap so the 3D cube can shrink and rebound before the DOM expand. */
 export const CUBE_PRESS_REBOUND_MS = 280;

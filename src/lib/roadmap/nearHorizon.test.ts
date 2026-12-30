@@ -71,3 +71,28 @@ describe("partitionNearHorizon", () => {
     assert.equal(firstOpenWaypoint(wps)?.id, "w2");
   });
 });
+
+describe("steps planned for a later section", () => {
+  const planned = { w1: ["b"] };
+
+  it("keeps them after their waypoint until it is reached, then makes them current", () => {
+    const phases = [phase("a", 0), phase("b", 1), phase("w1", 2), phase("w2", 3)];
+    assert.deepEqual(partitionNearHorizon(phases, ["w1", "w2"], undefined, planned).segments.map(ids), [["a"], ["b"], []]);
+    const arrived = [phase("a", 0, "completed"), phase("b", 1), phase("w1", 2, "completed"), phase("w2", 3)];
+    const result = partitionNearHorizon(arrived, ["w1", "w2"], { w1: ["a"] }, planned);
+    assert.deepEqual(result.segments.map(ids), [["a"], ["b"], []]);
+    assert.deepEqual(ids(result.nearSteps), ["b"]);
+  });
+
+  it("falls back to the current section when the waypoint is deleted or already passed", () => {
+    const phases = [phase("a", 0), phase("b", 1), phase("w2", 3)];
+    assert.deepEqual(partitionNearHorizon(phases, ["w2"], undefined, planned).segments.map(ids), [["a", "b"], []]);
+    const passed = [phase("b", 1), phase("w1", 2, "completed"), phase("w2", 3, "completed")];
+    assert.deepEqual(partitionNearHorizon(passed, ["w1", "w2"], { w1: [], w2: [] }, planned).segments.map(ids), [[], [], ["b"]]);
+  });
+
+  it("records only the current section when a waypoint is reached", () => {
+    const phases = [phase("a", 0, "completed"), phase("b", 1, "completed"), phase("w1", 2), phase("w2", 3)];
+    assert.deepEqual(reachedStepsForWaypoint(phases, ["w1", "w2"], undefined, "w1", planned), { w1: ["a"] });
+  });
+});
