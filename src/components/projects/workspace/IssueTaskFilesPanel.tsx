@@ -14,7 +14,6 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  ExternalLink,
   FileText,
   Image as ImageIcon,
   ImagePlus,
@@ -30,6 +29,7 @@ import {
   ProjectGoogleDocsShell,
   type ProjectGoogleDocsShellHandle,
 } from "@/components/projects/ProjectGoogleDocsShell";
+import { IssueLinkSlotView } from "@/components/projects/workspace/IssueLinkSlotView";
 import { IssuePhotoSlotView, type PhotoUploadProgress } from "@/components/projects/workspace/IssuePhotoSlotView";
 import { IssuePhotoViewer } from "@/components/projects/workspace/IssuePhotoViewer";
 import { appendImageToBoard, IssueWorkspaceCanvas } from "@/components/projects/workspace/IssueWorkspaceCanvas";
@@ -294,9 +294,6 @@ export function IssueTaskFilesPanel({
   const [canvasSaving, setCanvasSaving] = useState(false);
   const [canvasDraft, setCanvasDraft] = useState<IssueWorkspaceBoard>(() => createEmptyBoard());
   const [uploading, setUploading] = useState(false);
-  const [linkDraftOpen, setLinkDraftOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState("");
-  const [linkTitle, setLinkTitle] = useState("");
   const [namePrompt, setNamePrompt] = useState<IssueWorkFileKind | null>(null);
   const [renameId, setRenameId] = useState<string | null>(null);
   const [phasePickerId, setPhasePickerId] = useState<string | null>(null);
@@ -307,9 +304,6 @@ export function IssueTaskFilesPanel({
   const [photoProgress, setPhotoProgress] = useState<PhotoUploadProgress | null>(null);
   const uploadingDraft = photoProgress !== null;
   const [photoViewerItemId, setPhotoViewerItemId] = useState<string | null>(null);
-  const [linkItemMenuId, setLinkItemMenuId] = useState<string | null>(null);
-  const [confirmDeleteLinkItemId, setConfirmDeleteLinkItemId] = useState<string | null>(null);
-  const [deletingLinkItem, setDeletingLinkItem] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const draftPhotoRef = useRef<HTMLInputElement>(null);
   const canvasSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -462,30 +456,12 @@ export function IssueTaskFilesPanel({
     setMenuId(null);
     setRenameId(null);
     setPhasePickerId(null);
-    setLinkDraftOpen(false);
     setPhotoViewerItemId(null);
-    setLinkItemMenuId(null);
-    setConfirmDeleteLinkItemId(null);
     if (canvasSaveTimer.current) {
       clearTimeout(canvasSaveTimer.current);
       canvasSaveTimer.current = null;
     }
   }, []);
-
-  // ⋯ メニュー外タップで閉じる（全画面 button だと画面全体が反応して見える）
-  useEffect(() => {
-    if (!linkItemMenuId) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest("[data-link-item-menu]")) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setLinkItemMenuId(null);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [linkItemMenuId]);
 
   const closeDocEditor = useCallback(() => {
     // ドキュメントタブと同様、シェル側の完了チェック経由で戻る
@@ -834,46 +810,25 @@ export function IssueTaskFilesPanel({
     if (fileItems(next).length === 0) setPhotoViewerItemId(null);
   }
 
-  async function deleteLinkItem(itemId: string) {
-    if (!canEdit || submitted || !openFile || openFile.kind !== "link" || deletingLinkItem) return;
-    setDeletingLinkItem(true);
-    setError("");
+  /** 保存できなかったら一覧を戻す。残すと、やり直したときに同じリンクが二重に入る */
+  async function persistLinkFile(next: IssueWorkFile) {
+    const before = files;
     try {
-      const next = removeFileItem(openFile, itemId);
       await persistFiles(upsertWorkFile(files, next));
-      setConfirmDeleteLinkItemId(null);
-      setLinkItemMenuId(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : tx("リンクを削除できませんでした", "Couldn’t delete the link"));
-    } finally {
-      setDeletingLinkItem(false);
+      setFiles(before);
+      throw e;
     }
   }
 
-  async function addLinkToOpenSlot() {
-    if (!canEdit || !openFile || openFile.kind !== "link") return;
-    const url = normalizeExternalUrl(linkUrl);
-    if (!url) {
-      setError(tx("正しいURLを入力してください", "Enter a valid URL"));
-      return;
-    }
-    setCreating(true);
-    setError("");
-    try {
-      const next = appendFileItem(openFile, {
-        url,
-        title: linkTitle.trim() || undefined,
-        addedBy: uid ?? undefined,
-      });
-      await persistFiles(upsertWorkFile(files, next));
-      setLinkDraftOpen(false);
-      setLinkUrl("");
-      setLinkTitle("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("リンクを追加できませんでした", "Couldn’t add the link"));
-    } finally {
-      setCreating(false);
-    }
+  async function deleteLinkItem(itemId: string) {
+    if (!canEdit || submitted || openFile?.kind !== "link") return;
+    await persistLinkFile(removeFileItem(openFile, itemId));
+  }
+
+  async function addLinkToOpenSlot(url: string, title: string) {
+    if (!canEdit || submitted || openFile?.kind !== "link") return;
+    await persistLinkFile(appendFileItem(openFile, { url, title: title || undefined, addedBy: uid ?? undefined }));
   }
 
   async function markFileComplete(file: IssueWorkFile) {
@@ -1042,86 +997,6 @@ export function IssueTaskFilesPanel({
 
   const assignee = assigneeNames(issue, names).join("、") || tx("担当未設定", "No assignee");
 
-  const linkDraftPortal =
-    linkDraftOpen && portalReady
-      ? createPortal(
-          <div className="fixed inset-0 z-[270] flex items-end justify-center bg-black/40 p-4 sm:items-center">
-            <button
-              type="button"
-              className="absolute inset-0"
-              aria-label={tx("閉じる", "Close")}
-              onClick={() => {
-                setLinkDraftOpen(false);
-                setError("");
-              }}
-            />
-            <div className="relative z-10 w-full max-w-md rounded-2xl bg-white p-4 shadow-xl">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-zinc-900">{tx("リンクを入れる", "Add link")}</h2>
-                <button
-                  type="button"
-                  className="rounded-full p-1.5 text-zinc-500 hover:bg-zinc-100"
-                  aria-label={tx("閉じる", "Close")}
-                  onClick={() => {
-                    setLinkDraftOpen(false);
-                    setError("");
-                  }}
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-              <label className="block text-[13px] font-semibold text-zinc-700">
-                {tx("URL", "URL")}
-                <input
-                  type="text"
-                  inputMode="url"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  value={linkUrl}
-                  onChange={(e) => setLinkUrl(e.target.value)}
-                  placeholder="https://"
-                  className="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-[15px] text-zinc-900 outline-none focus:border-[#1a73e8]"
-                  autoFocus
-                />
-              </label>
-              <label className="mt-3 block text-[13px] font-semibold text-zinc-700">
-                {tx("タイトル（任意）", "Title (optional)")}
-                <input
-                  type="text"
-                  value={linkTitle}
-                  onChange={(e) => setLinkTitle(e.target.value)}
-                  placeholder={tx("表示名", "Display name")}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-[15px] text-zinc-900 outline-none focus:border-[#1a73e8]"
-                />
-              </label>
-              {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
-              <div className="mt-4 flex justify-end gap-2">
-                <button
-                  type="button"
-                  className="rounded-full px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-100"
-                  onClick={() => {
-                    setLinkDraftOpen(false);
-                    setError("");
-                  }}
-                >
-                  {tx("キャンセル", "Cancel")}
-                </button>
-                <button
-                  type="button"
-                  disabled={creating || !linkUrl.trim()}
-                  onClick={() => void addLinkToOpenSlot()}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1a73e8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1765cc] disabled:opacity-50"
-                >
-                  <ExternalLink className="h-4 w-4" aria-hidden />
-                  {tx("追加", "Add")}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
-
   if (openFile && portalReady) {
     if (openFile.kind === "doc") {
       return createPortal(
@@ -1230,156 +1105,20 @@ export function IssueTaskFilesPanel({
     }
 
     if (openFile.kind === "link") {
-      const items = fileItems(openFile);
-      const canAdd = canEdit && !submitted;
-      const confirmDeleteLinkItem = confirmDeleteLinkItemId
-        ? items.find((item) => item.id === confirmDeleteLinkItemId) ?? null
-        : null;
-      return (
-        <>
-          {createPortal(
+      return createPortal(
         <div className="fixed inset-0 z-[240] flex flex-col bg-white">
-          <div className="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-2">
-            <button
-              type="button"
-              onClick={closeEditor}
-              className="inline-flex h-10 items-center gap-1 rounded-full px-2 text-sm font-semibold text-zinc-800 hover:bg-zinc-100"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden />
-              {tx("戻る", "Back")}
-            </button>
-            <p className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-900">{openFile.title}</p>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <p className="mb-3 text-[13px] text-zinc-500">
-              {tx("担当者がリンクをここに追加します。", "Assignees add links here.")}
-            </p>
-            <div className="space-y-3">
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  className={`relative rounded-2xl border border-zinc-200 bg-white ${
-                    linkItemMenuId === item.id ? "z-20" : ""
-                  }`}
-                >
-                  <div className="flex items-stretch">
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-sm font-semibold text-[#1565C0] hover:bg-zinc-50"
-                    >
-                      <ExternalLink className="h-4 w-4 shrink-0" />
-                      <span className="min-w-0 truncate">{item.title || item.url}</span>
-                    </a>
-                    {canAdd ? (
-                      <div data-link-item-menu className="relative flex shrink-0 items-center pr-1">
-                        <button
-                          type="button"
-                          className="rounded-full p-2 text-[#5f6368] hover:bg-[#f1f3f4]"
-                          aria-label={tx("その他", "More")}
-                          aria-expanded={linkItemMenuId === item.id}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setLinkItemMenuId((prev) => (prev === item.id ? null : item.id));
-                          }}
-                        >
-                          <MoreVertical className="h-5 w-5" aria-hidden />
-                        </button>
-                        {linkItemMenuId === item.id ? (
-                          <div className="absolute right-0 top-[calc(100%-0.25rem)] z-50 min-w-[148px] rounded-lg border border-[#dadce0] bg-white py-1 shadow-lg">
-                            <button
-                              type="button"
-                              className="block w-full px-4 py-2.5 text-left text-[14px] text-[#d93025] hover:bg-[#fce8e6]"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setLinkItemMenuId(null);
-                                setConfirmDeleteLinkItemId(item.id);
-                              }}
-                            >
-                              {tx("削除", "Delete")}
-                            </button>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-
-              {canAdd ? (
-                <button
-                  type="button"
-                  disabled={uploading}
-                  onClick={() => {
-                    setLinkDraftOpen(true);
-                    setError("");
-                  }}
-                  className="flex w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#F0B85A] bg-[#FFF8EE] px-4 py-10 text-[14px] font-bold text-[#9A5B1F] transition hover:bg-[#FFF3E0] disabled:opacity-50"
-                >
-                  <Plus className="h-6 w-6" aria-hidden strokeWidth={2.5} />
-                  {items.length === 0
-                    ? tx("リンクを追加", "Add link")
-                    : tx("さらにリンクを追加", "Add another link")}
-                  {items.length === 0 ? (
-                    <span className="text-[12px] font-semibold text-[#9A5B1F]/70">
-                      {tx("まだ何もありません", "Nothing yet")}
-                    </span>
-                  ) : null}
-                </button>
-              ) : items.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-4 py-10 text-center text-sm text-zinc-500">
-                  {tx("まだ何もありません", "Nothing yet")}
-                </p>
-              ) : null}
-            </div>
-            {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
-          </div>
-          {confirmDeleteLinkItem ? (
-            <div className="absolute inset-0 z-[250] flex items-center justify-center bg-black/40 p-4">
-              <div
-                role="dialog"
-                aria-modal
-                aria-labelledby="link-item-delete-title"
-                className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl"
-              >
-                <h3 id="link-item-delete-title" className="text-base font-semibold text-[#202124]">
-                  {tx("このリンクを削除しますか？", "Delete this link?")}
-                </h3>
-                <p className="mt-2 break-all text-sm text-[#5f6368]">
-                  {tx(
-                    `「${confirmDeleteLinkItem.title || confirmDeleteLinkItem.url}」を削除します。この操作は取り消せません。`,
-                    `“${confirmDeleteLinkItem.title || confirmDeleteLinkItem.url}” will be deleted. This can’t be undone.`,
-                  )}
-                </p>
-                <div className="mt-5 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    className="rounded-lg px-4 py-2 text-sm font-medium text-[#5f6368] hover:bg-[#f1f3f4]"
-                    disabled={deletingLinkItem}
-                    onClick={() => setConfirmDeleteLinkItemId(null)}
-                  >
-                    {tx("キャンセル", "Cancel")}
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-lg bg-[#d93025] px-4 py-2 text-sm font-semibold text-white hover:bg-[#c5221f] disabled:opacity-60"
-                    disabled={deletingLinkItem}
-                    onClick={() => void deleteLinkItem(confirmDeleteLinkItem.id)}
-                  >
-                    {deletingLinkItem ? tx("削除中…", "Deleting…") : tx("削除する", "Delete")}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : null}
+          <IssueLinkSlotView
+            title={openFile.title?.trim() || defaultTitle("link")}
+            required={!isMemo && Boolean(openFile.required)}
+            items={fileItems(openFile)}
+            canAdd={canEdit && !submitted}
+            memberName={(id) => members.find((member) => member.id === id)?.name}
+            onBack={closeEditor}
+            onAdd={addLinkToOpenSlot}
+            onDelete={deleteLinkItem}
+          />
         </div>,
         document.body,
-          )}
-          {linkDraftPortal}
-        </>
       );
     }
 
@@ -2173,8 +1912,6 @@ export function IssueTaskFilesPanel({
             document.body,
           )
         : null}
-
-      {linkDraftPortal}
 
       {phasePickerId && portalReady && memoPhases
         ? createPortal(

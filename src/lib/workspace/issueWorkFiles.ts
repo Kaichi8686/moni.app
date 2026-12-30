@@ -284,10 +284,32 @@ export function normalizeExternalUrl(raw: string): string | null {
   try {
     const parsed = new URL(withProtocol);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    // 「j」のような、住所になっていない文字は受け付けない
+    if (!/[^.]\.[^.]/.test(parsed.hostname)) return null;
     return parsed.toString();
   } catch {
     return null;
   }
+}
+
+/** 一覧に出す名前とサイト名。名前が無ければURLを読みやすくして使う */
+export function linkDisplay(item: Pick<IssueWorkFileItem, "url" | "title">): { name: string; site: string } {
+  let site = item.url;
+  let address = item.url;
+  try {
+    const parsed = new URL(item.url);
+    site = parsed.hostname.replace(/^www\./, "");
+    const path = `${parsed.pathname}${parsed.search}`.replace(/\/$/, "");
+    address = `${site}${path}`;
+    try {
+      address = decodeURI(address);
+    } catch {
+      // 読めない並びのときは、そのまま出す
+    }
+  } catch {
+    // 古いデータでURLとして読めないものは、そのまま出す
+  }
+  return { name: item.title?.trim() || address, site };
 }
 
 export function upsertWorkFile(files: IssueWorkFile[], next: IssueWorkFile): IssueWorkFile[] {
