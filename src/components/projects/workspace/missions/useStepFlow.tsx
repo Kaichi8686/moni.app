@@ -120,9 +120,10 @@ export function useStepFlow({
   const phases = roadmap.phases.length > 0 ? roadmap.phases : workspacePhases;
   const waypointIds = coachingContext.roadmapWaypointIds;
   const reached = coachingContext.waypointReachedSteps;
+  const planned = coachingContext.stepsAfterWaypoint;
   const journey = useMemo(
-    () => buildStepJourney<(typeof phases)[number]>([...phases], waypointIds, reached),
-    [phases, reached, waypointIds],
+    () => buildStepJourney<(typeof phases)[number]>([...phases], waypointIds, reached, planned),
+    [phases, planned, reached, waypointIds],
   );
   const activeWaypoint = firstOpenWaypoint(journey.waypoints);
   const brief = resolveProjectBrief({ coachingContext, description: project?.description });
@@ -239,19 +240,26 @@ export function useStepFlow({
     const kind = kindOf(phase);
     try {
       // 中間地点に着いたら、ここまでに終えたステップを記録する。次のステップは次の区間に並ぶ
+      let nearSteps: (typeof phases)[number][] = journey.nearSteps;
       if (kind === "waypoint") {
-        await saveCoachingContext({
-          waypointReachedSteps: reachedStepsForWaypoint([...phases], waypointIds, reached, phase.id),
-        });
+        const nextReached = reachedStepsForWaypoint([...phases], waypointIds, reached, phase.id, planned);
+        await saveCoachingContext({ waypointReachedSteps: nextReached });
+        // 先に決めておいた次の区間のステップへ、そのまま続ける
+        nearSteps = buildStepJourney<(typeof phases)[number]>(
+          phases.map((item) => (item.id === phase.id ? { ...item, status: "completed" as const } : item)),
+          waypointIds,
+          nextReached,
+          planned,
+        ).nearSteps;
       }
       await roadmap.updatePhase(phase.id, { status: "completed" });
-      const openSteps = journey.nearSteps.filter((step) => step.id !== phase.id && !isPhaseCompleted(step.status));
+      const openSteps = nearSteps.filter((step) => step.id !== phase.id && !isPhaseCompleted(step.status));
       const next =
         openSteps.find((step) => step.status === "in_progress") ??
-        openSteps.find((step) => step.order > phase.order) ??
+        (kind === "step" ? openSteps.find((step) => step.order > phase.order) : undefined) ??
         openSteps[0] ??
         null;
-      if (kind === "step" && next && next.status !== "in_progress") {
+      if (kind !== "side" && next && next.status !== "in_progress") {
         await roadmap.updatePhase(next.id, { status: "in_progress" });
       }
       await reload();

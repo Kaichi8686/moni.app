@@ -71,6 +71,8 @@ export type CoachingContext = {
   roadmapWaypointIds?: string[];
   /** 中間地点 id → その中間地点に着くまでに終えたステップ id（中間地点を達成したときに記録） */
   waypointReachedSteps?: Record<string, string[]>;
+  /** 中間地点 id → その中間地点に着いたあとに歩く予定のステップ id（先の区間に置いたステップ） */
+  stepsAfterWaypoint?: Record<string, string[]>;
   /** 中間地点を書き直す前の文（新しい順・最大30） */
   waypointHistory?: WaypointHistoryEntry[];
   /** 最後に「中間地点に向かってる？」を聞いた時点の、達成済み本線ステップ数 */
@@ -203,6 +205,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
   const waypointHistory = waypointHistoryParsed.length > 0 ? waypointHistoryParsed : undefined;
   const waypointCheckAtCompleted = parseCheckCount(o.waypointCheckAtCompleted);
   const waypointReachedSteps = parseWaypointReachedSteps(o.waypointReachedSteps);
+  const stepsAfterWaypoint = parseWaypointReachedSteps(o.stepsAfterWaypoint);
   const projectOverview = parseStoredOverview(o.projectOverview);
   const starterWho = typeof o.starterWho === "string" ? o.starterWho : undefined;
   const roadmapSummaryDocumentId =
@@ -234,6 +237,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     waypointHistory,
     waypointCheckAtCompleted,
     waypointReachedSteps,
+    stepsAfterWaypoint,
     projectOverview,
     starterWho,
     starterSkipped,
@@ -300,6 +304,11 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const parsed = parseWaypointReachedSteps(patch.waypointReachedSteps);
     if (parsed) next.waypointReachedSteps = parsed;
     else delete next.waypointReachedSteps;
+  }
+  if (patch.stepsAfterWaypoint !== undefined) {
+    const parsed = parseWaypointReachedSteps(patch.stepsAfterWaypoint);
+    if (parsed) next.stepsAfterWaypoint = parsed;
+    else delete next.stepsAfterWaypoint;
   }
   if (patch.waypointCheckAtCompleted !== undefined) {
     const n = parseCheckCount(patch.waypointCheckAtCompleted);

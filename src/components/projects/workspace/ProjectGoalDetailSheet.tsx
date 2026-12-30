@@ -33,15 +33,22 @@ export function ProjectGoalDetailSheet({
   const [closing, setClosing] = useState(false);
 
   const name = projectName.trim() || tx("プロジェクト", "Project");
-  const title = tx(`「${name}」の影響とゴール`, `Impact and goal of “${name}”`);
   const editable = Boolean(canEdit && onSave);
+  const title = editable
+    ? tx("ゴールを編集", "Edit goal")
+    : tx(`「${name}」の影響とゴール`, `Impact and goal of “${name}”`);
+  const dirty =
+    editable &&
+    (goalDraft.trim() !== goal.trim() || motivationDraft.trim() !== problemMotivation.trim());
 
   useEffect(() => {
     if (!open) return;
     setGoalDraft(goal);
     setMotivationDraft(problemMotivation);
     setError("");
-  }, [open, goal, problemMotivation]);
+    // 開いたときだけ取り込む（読み直しで書きかけが戻らないように）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -107,7 +114,10 @@ export function ProjectGoalDetailSheet({
           closing ? "roadmap-phase-sheet-backdrop-out" : "roadmap-phase-sheet-backdrop-in"
         }`}
         aria-label={tx("閉じる", "Close")}
-        onClick={requestClose}
+        // 書きかけのときは、外側に触れただけで消えないようにする
+        onClick={() => {
+          if (!dirty) requestClose();
+        }}
       />
       <div
         className={`relative z-10 flex max-h-[min(92dvh,640px)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:mx-4 sm:mb-4 sm:rounded-2xl ${
@@ -133,68 +143,84 @@ export function ProjectGoalDetailSheet({
         </div>
 
         <div
-          className={`min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-5 text-center ${
+          className={`min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pt-5 ${
             editable
               ? "pb-5"
-              : "pb-[max(2rem,calc(env(safe-area-inset-bottom)+1.5rem))]"
+              : "text-center pb-[max(2rem,calc(env(safe-area-inset-bottom)+1.5rem))]"
           }`}
         >
-          <div className="px-1 pb-2">
-            <label
-              htmlFor="project-goal-sheet-motivation"
-              className="block text-[11px] font-semibold text-zinc-500"
-            >
-              {tx(
-                "社会にどのような影響を与えたいか",
-                "The impact you want to have on society",
-              )}
-            </label>
-            {editable ? (
-              <textarea
-                id="project-goal-sheet-motivation"
-                value={motivationDraft}
-                onChange={(event) => setMotivationDraft(event.target.value)}
-                disabled={busy}
-                rows={4}
-                placeholder={tx(
-                  "例: 学校の行事を、だれも見逃さずに参加できる学校にしたい",
-                  "e.g. Make school events something nobody misses",
-                )}
-                className="mt-2 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2.5 text-center text-sm leading-relaxed text-zinc-800 outline-none focus:border-orange-400 disabled:opacity-60"
-              />
-            ) : (
-              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-800">
-                {problemMotivation.trim() || "—"}
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-orange-100 bg-orange-50/70 p-5">
-            <label
-              htmlFor="project-goal-sheet-goal"
-              className="block text-[11px] font-bold tracking-wide text-orange-800"
-            >
-              {tx("このプロジェクトのゴール", "Project goal")}
-            </label>
-            {editable ? (
-              <textarea
-                id="project-goal-sheet-goal"
-                value={goalDraft}
-                onChange={(event) => setGoalDraft(event.target.value)}
-                disabled={busy}
-                rows={3}
-                placeholder={tx(
-                  "例: 文化祭までに、クラス全員が見られる告知アプリを公開する",
-                  "e.g. Ship a notice app the whole class can use by the school festival",
-                )}
-                className="mt-2 w-full resize-none rounded-xl border border-orange-200 bg-white px-3 py-2.5 text-center text-base font-semibold leading-relaxed text-zinc-900 outline-none focus:border-orange-400 disabled:opacity-60"
-              />
-            ) : (
-              <p className="mt-2 whitespace-pre-wrap text-base font-semibold leading-relaxed text-zinc-900">
-                {goal.trim()}
-              </p>
-            )}
-          </div>
+          {editable ? (
+            <>
+              <div>
+                <label htmlFor="project-goal-sheet-goal" className="block text-[14px] font-bold text-zinc-900">
+                  {tx("このプロジェクトのゴール", "Project goal")}
+                </label>
+                <p id="project-goal-sheet-goal-hint" className="mt-0.5 text-[12px] leading-snug text-zinc-500">
+                  {tx("いつまでに、何ができていたらうれしい？", "By when, and what would you love to have done?")}
+                </p>
+                <textarea
+                  id="project-goal-sheet-goal"
+                  aria-describedby="project-goal-sheet-goal-hint"
+                  value={goalDraft}
+                  onChange={(event) => {
+                    setGoalDraft(event.target.value);
+                    setError("");
+                  }}
+                  disabled={busy}
+                  rows={3}
+                  placeholder={tx(
+                    "例: 文化祭までに、クラス全員が見られる告知アプリを公開する",
+                    "e.g. Ship a notice app the whole class can use by the school festival",
+                  )}
+                  className="mt-2 w-full resize-none rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-[16px] font-semibold leading-relaxed text-zinc-900 outline-none [field-sizing:content] placeholder:text-zinc-400 focus:border-orange-400 disabled:opacity-60"
+                />
+              </div>
+              <div>
+                <label htmlFor="project-goal-sheet-motivation" className="block text-[14px] font-bold text-zinc-900">
+                  {tx("社会にどのような影響を与えたいか", "The impact you want to have on society")}
+                  {problemMotivation.trim() ? null : (
+                    <span className="ml-1.5 text-[12px] font-normal text-zinc-500">
+                      {tx("あとでもOK", "Can wait")}
+                    </span>
+                  )}
+                </label>
+                <textarea
+                  id="project-goal-sheet-motivation"
+                  value={motivationDraft}
+                  onChange={(event) => {
+                    setMotivationDraft(event.target.value);
+                    setError("");
+                  }}
+                  disabled={busy}
+                  rows={3}
+                  placeholder={tx(
+                    "例: 学校の行事を、だれも見逃さずに参加できる学校にしたい",
+                    "e.g. Make school events something nobody misses",
+                  )}
+                  className="mt-2 w-full resize-none rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-[16px] leading-relaxed text-zinc-900 outline-none [field-sizing:content] placeholder:text-zinc-400 focus:border-orange-400 disabled:opacity-60"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="px-1 pb-2">
+                <p className="text-[11px] font-semibold text-zinc-500">
+                  {tx("社会にどのような影響を与えたいか", "The impact you want to have on society")}
+                </p>
+                <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-800">
+                  {problemMotivation.trim() || "—"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-orange-100 bg-orange-50/70 p-5">
+                <p className="text-[11px] font-bold tracking-wide text-orange-800">
+                  {tx("このプロジェクトのゴール", "Project goal")}
+                </p>
+                <p className="mt-2 whitespace-pre-wrap text-base font-semibold leading-relaxed text-zinc-900">
+                  {goal.trim()}
+                </p>
+              </div>
+            </>
+          )}
         </div>
 
         {editable ? (
@@ -206,9 +232,9 @@ export function ProjectGoalDetailSheet({
             ) : null}
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !dirty}
               onClick={() => void handleSave()}
-              className="min-h-[44px] w-full rounded-2xl bg-orange-500 text-sm font-bold text-white hover:bg-orange-600 disabled:opacity-50"
+              className="min-h-[48px] w-full rounded-2xl bg-orange-500 text-[15px] font-bold text-white hover:bg-orange-600 disabled:opacity-40"
             >
               {busy ? tx("保存中…", "Saving…") : tx("保存する", "Save")}
             </button>

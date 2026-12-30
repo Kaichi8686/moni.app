@@ -2,30 +2,36 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Map, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Map, Plus, Sparkles, Star } from "lucide-react";
 import { addDays } from "date-fns";
 import { AiChatCopyButton } from "@/components/ai/AiChatCopyButton";
 import { AiChatRichText } from "@/components/ai/AiChatRichText";
-import { ProjectGoalBanner } from "@/components/projects/workspace/ProjectGoalBanner";
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
-import { NearHorizonRoadmapView } from "@/components/projects/workspace/roadmap/NearHorizonRoadmapView";
-import { RoadmapPhaseEditSheet } from "@/components/projects/workspace/roadmap/RoadmapPhaseEditSheet";
-import { RoadmapStepCreateSheet } from "@/components/projects/workspace/roadmap/RoadmapStepCreateSheet";
-import { RoadmapWaypointEditor } from "@/components/projects/workspace/roadmap/RoadmapWaypointEditor";
+import { RoadmapCardList } from "@/components/projects/workspace/roadmap/RoadmapCardList";
+import { RoadmapDeleteDialog } from "@/components/projects/workspace/roadmap/RoadmapDeleteDialog";
+import { RoadmapEditTrack } from "@/components/projects/workspace/roadmap/RoadmapEditTrack";
+import {
+  RoadmapItemSheet,
+  type RoadmapItemKind,
+  type RoadmapItemValues,
+} from "@/components/projects/workspace/roadmap/RoadmapItemSheet";
 import { resolveRoadmapMarkId } from "@/components/projects/workspace/roadmap/roadmapPathMarks";
 import { persistProjectMotivationAndGoal } from "@/lib/projects/persistProjectBrief";
 import { resolveProjectBrief } from "@/lib/projects/projectBrief";
-import { buildStepListItems } from "@/lib/roadmap/buildStepListItems";
 import {
+  isPhaseCompleted,
   partitionNearHorizon,
   resolveWaypointIdsForPersist,
 } from "@/lib/roadmap/nearHorizon";
-import { splitRoadmapPathLayout } from "@/lib/roadmap/pathLayout";
+import type { RoadmapPhase } from "@/lib/roadmap/types";
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
+
+/** 開いているシート。中身は開いた時点のもの（読み直しで書きかけが戻らないように） */
+type ItemSheet = { kind: RoadmapItemKind; phase: RoadmapPhase | null; number: number };
 
 type DraftMessage = { id: string; role: "user" | "assistant"; content: string };
 
@@ -49,21 +55,25 @@ export function RoadmapMapEditor() {
     reload: workspaceReload,
     saveCoachingContext,
     issues,
-    uid,
   } = useProjectWorkspace();
   const roadmap = useRoadmapProject(projectId);
   const [mode, setMode] = useState<"manual" | "ai">("manual");
-  const [createSheetOpen, setCreateSheetOpen] = useState(false);
+  const [sheet, setSheet] = useState<ItemSheet | null>(null);
+  const [deleting, setDeleting] = useState<{ kind: RoadmapItemKind; phase: RoadmapPhase } | null>(null);
+  /** 上の道の下で、区間のロードマップと中間地点のどちらを編集するか */
+  const [tab, setTab] = useState<RoadmapItemKind>("step");
+  /** 見ている区間。null なら、いま歩いている区間 */
+  const [pickedSection, setPickedSection] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [aiInput, setAiInput] = useState("");
   const [aiMessages, setAiMessages] = useState<DraftMessage[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [proposed, setProposed] = useState<string[]>([]);
-  const [expandedIds, setExpandedIds] = useState<string[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [goalDetailOpen, setGoalDetailOpen] = useState(false);
-  const waypointPersistDoneRef = useRef(false);
+  /** 並べ替えを保存している間だけ、画面を先に動かしておく */
+  const [pendingWaypointIds, setPendingWaypointIds] = useState<string[] | null>(null);
+  const openedPhaseParamRef = useRef<string | null>(null);
 
   const projectBrief = useMemo(
     () =>
@@ -86,94 +96,39 @@ export function RoadmapMapEditor() {
     [roadmap.phases],
   );
 
-  const { main: mainSteps } = useMemo(() => splitRoadmapPathLayout(steps), [steps]);
-
+  const waypointIds = pendingWaypointIds ?? coachingContext.roadmapWaypointIds;
   const {
     nearSteps: nearPhases,
     waypoints: waypointPhases,
+    segments,
+    activeSegment,
   } = useMemo(
-    () =>
-      partitionNearHorizon(steps, coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps),
-    [coachingContext.roadmapWaypointIds, coachingContext.waypointReachedSteps, steps],
+    () => partitionNearHorizon(steps, waypointIds, coachingContext.waypointReachedSteps, coachingContext.stepsAfterWaypoint),
+    [coachingContext.stepsAfterWaypoint, coachingContext.waypointReachedSteps, steps, waypointIds],
   );
-
-  const { items: nearStepItems, currentMainIndex } = useMemo(
-    () =>
-      buildStepListItems(nearPhases, {
-        issues,
-        assigneeUserId: uid,
-        nextMoveLabel: tx("次の一手", "Next move"),
-        dueLabelPrefix: tx("期限", "Due"),
-      }),
-    [issues, nearPhases, tx, uid],
-  );
-
-  const waypointItems = useMemo(
-    () =>
-      waypointPhases.map((phase) => ({
-        id: phase.id,
-        title: phase.title,
-        goal: phase.goal,
-        status: phase.status,
-      })),
-    [waypointPhases],
-  );
-
-
-  const selectedStep = useMemo(
-    () => (selectedId ? steps.find((step) => step.id === selectedId) ?? null : null),
-    [selectedId, steps],
-  );
-  /** reload の一瞬 steps が空でもシートを閉じない */
-  const selectedStepRef = useRef(selectedStep);
-  if (selectedStep) selectedStepRef.current = selectedStep;
-  const sheetStep =
-    selectedStep ??
-    (selectedId && selectedStepRef.current?.id === selectedId ? selectedStepRef.current : null);
+  const hasOpenStep = nearPhases.some((step) => !isPhaseCompleted(step.status));
+  const canEditPlan = roadmap.canEdit && workspaceCanEdit;
+  const section = Math.min(pickedSection ?? activeSegment, waypointPhases.length);
 
   const overviewHref = `/projects/${projectId}/overview`;
 
-  useEffect(() => {
-    setSelectedId(null);
-    setExpandedIds([]);
-    waypointPersistDoneRef.current = false;
-  }, [projectId]);
-
-  /** 旧データの3番目以降を中間地点として一度だけ永続化 */
-  useEffect(() => {
-    if (!roadmap.canEdit || roadmap.loading || waypointPersistDoneRef.current) return;
-    if ((coachingContext.roadmapWaypointIds?.length ?? 0) > 0) {
-      waypointPersistDoneRef.current = true;
-      return;
-    }
-    if (waypointPhases.length === 0) {
-      waypointPersistDoneRef.current = true;
-      return;
-    }
-    waypointPersistDoneRef.current = true;
-    const ids = resolveWaypointIdsForPersist(steps, undefined);
-    void saveCoachingContext({ roadmapWaypointIds: ids }).catch(() => {
-      waypointPersistDoneRef.current = false;
-    });
-  }, [
-    coachingContext.roadmapWaypointIds,
-    roadmap.canEdit,
-    roadmap.loading,
-    saveCoachingContext,
-    steps,
-    waypointPhases.length,
-  ]);
-
   const phaseIdFromUrl = searchParams.get("phase");
   useEffect(() => {
-    if (!phaseIdFromUrl || steps.length === 0) return;
-    if (steps.some((step) => step.id === phaseIdFromUrl)) {
-      setExpandedIds((prev) =>
-        prev.includes(phaseIdFromUrl) ? prev : [...prev, phaseIdFromUrl],
-      );
-      if (roadmap.canEdit) setSelectedId(phaseIdFromUrl);
+    // 保存して読み直したときに、もう一度開かないよう1回だけ
+    if (!phaseIdFromUrl || !roadmap.canEdit || openedPhaseParamRef.current === phaseIdFromUrl) return;
+    const phase = steps.find((step) => step.id === phaseIdFromUrl);
+    if (!phase) return;
+    openedPhaseParamRef.current = phaseIdFromUrl;
+    const waypointAt = waypointPhases.findIndex((waypoint) => waypoint.id === phase.id);
+    if (waypointAt >= 0) {
+      setTab("waypoint");
+      setSheet({ kind: "waypoint", phase, number: waypointAt + 1 });
+      return;
     }
-  }, [phaseIdFromUrl, steps, roadmap.canEdit]);
+    const at = segments.findIndex((list) => list.some((step) => step.id === phase.id));
+    if (at >= 0) setPickedSection(at);
+    setSheet({ kind: "step", phase, number: segments.flat().findIndex((step) => step.id === phase.id) + 1 });
+  }, [phaseIdFromUrl, roadmap.canEdit, segments, steps, waypointPhases]);
 
   const addFromUrl = searchParams.get("add") === "1";
   const roadmapHref = `/projects/${projectId}/roadmap`;
@@ -182,135 +137,112 @@ export function RoadmapMapEditor() {
     if (!roadmap.canEdit || roadmap.loading) return;
     // ?add=1 は作成シートを直接開く（横/下の選択はしない）
     if (addFromUrl) {
-      setCreateSheetOpen(true);
+      setSheet({ kind: "step", phase: null, number: 0 });
       router.replace(roadmapHref, { scroll: false });
     }
   }, [addFromUrl, roadmap.canEdit, roadmap.loading, roadmapHref, router]);
 
-  function openCreateStep() {
-    if (!roadmap.canEdit || busy) return;
-    setSelectedId(null);
-    setMode("manual");
-    setCreateSheetOpen(true);
+  function openItem(kind: RoadmapItemKind, id: string, number: number) {
+    const phase = steps.find((step) => step.id === id);
+    if (phase) setSheet({ kind, phase, number });
   }
 
-  async function persistWaypointIds(nextIds: string[]) {
-    await saveCoachingContext({ roadmapWaypointIds: nextIds });
+  function askDelete(kind: RoadmapItemKind, id: string) {
+    const phase = steps.find((step) => step.id === id);
+    if (phase) setDeleting({ kind, phase });
   }
 
-  async function createStepBelow(values: {
-    title: string;
-    goal: string;
-    description: string;
-    icon: string;
-  }) {
-    if (!roadmap.canEdit) return;
-    setBusy(true);
-    setError("");
-    try {
-      const start = new Date();
-      await roadmap.createPhase({
-        title: values.title,
-        goal: values.goal,
-        description: values.description,
-        icon: values.icon,
-        startDate: start.toISOString(),
-        endDate: addDays(start, 14).toISOString(),
-        status: nearPhases.length === 0 ? "in_progress" : "planned",
-      });
-      await workspaceReload();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("ステップを追加できませんでした", "Couldn’t add the step"));
-      throw e;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function addWaypoint(title: string) {
-    if (!roadmap.canEdit) return;
-    setBusy(true);
-    setError("");
-    try {
-      const start = new Date();
-      const createdId = await roadmap.createPhase({
-        title,
-        goal: "",
-        description: "",
-        icon: "flag",
-        startDate: start.toISOString(),
-        endDate: addDays(start, 14).toISOString(),
-        status: "planned",
-      });
-      if (!createdId) throw new Error(tx("中間地点を追加できませんでした", "Couldn’t add waypoint"));
-      const nextIds = [
-        ...resolveWaypointIdsForPersist(steps, coachingContext.roadmapWaypointIds),
-        createdId,
-      ];
-      await persistWaypointIds(nextIds);
-      await workspaceReload();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("中間地点を追加できませんでした", "Couldn’t add waypoint"));
-      throw e;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updateWaypointTitle(id: string, title: string) {
-    if (!roadmap.canEdit) return;
-    setBusy(true);
-    setError("");
-    try {
-      await roadmap.updatePhase(id, { title });
-      await workspaceReload();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("保存できませんでした", "Couldn’t save"));
-      throw e;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeWaypoint(id: string) {
-    if (!roadmap.canEdit) return;
-    setBusy(true);
-    setError("");
-    try {
-      await roadmap.deletePhase(id);
-      const nextIds = resolveWaypointIdsForPersist(steps, coachingContext.roadmapWaypointIds).filter(
-        (item) => item !== id,
-      );
-      await persistWaypointIds(nextIds);
-      await workspaceReload();
-      setSelectedId((current) => (current === id ? null : current));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx("削除できませんでした", "Couldn’t delete"));
-      throw e;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeStep(phaseId: string) {
-    if (!roadmap.canEdit) return;
-    setBusy(true);
-    setError("");
-    try {
-      await roadmap.deletePhase(phaseId);
-      if ((coachingContext.roadmapWaypointIds ?? []).includes(phaseId)) {
-        await persistWaypointIds(
-          (coachingContext.roadmapWaypointIds ?? []).filter((id) => id !== phaseId),
+  async function createItem(kind: RoadmapItemKind, values: RoadmapItemValues) {
+    const start = new Date();
+    const id = await roadmap.createPhase({
+      ...values,
+      icon: kind === "waypoint" ? "flag" : resolveRoadmapMarkId(undefined, nearPhases.length),
+      startDate: start.toISOString(),
+      endDate: addDays(start, 14).toISOString(),
+      status: kind === "step" && section === activeSegment && !hasOpenStep ? "in_progress" : "planned",
+    });
+    /** 先の区間に置くステップは、どの中間地点のあとかを覚えておく */
+    const after = kind === "step" && section > activeSegment ? waypointPhases[section - 1] : undefined;
+    if (kind === "waypoint" || after) {
+      if (!id) throw new Error(tx("追加できませんでした", "Couldn’t add it"));
+      const planned = coachingContext.stepsAfterWaypoint ?? {};
+      try {
+        await saveCoachingContext(
+          after
+            ? { stepsAfterWaypoint: { ...planned, [after.id]: [...(planned[after.id] ?? []), id] } }
+            : { roadmapWaypointIds: [...resolveWaypointIdsForPersist(steps, coachingContext.roadmapWaypointIds), id] },
         );
+      } catch (e) {
+        // 置き場所を保存できないと、いまの区間のステップとして残ってしまう
+        await roadmap.deletePhase(id).catch(() => undefined);
+        throw e;
       }
+    }
+    await workspaceReload();
+  }
+
+  async function updateItem(kind: RoadmapItemKind, phase: RoadmapPhase, values: RoadmapItemValues) {
+    await roadmap.updatePhase(phase.id, values);
+    const previous = phase.title.trim();
+    if (kind === "waypoint" && previous && previous !== values.title) {
+      // 概要の「見直す」と同じく、前の文を残す
+      await saveCoachingContext({
+        waypointHistory: [
+          { waypointId: phase.id, title: previous, replacedAt: new Date().toISOString() },
+          ...(coachingContext.waypointHistory ?? []),
+        ],
+      });
+    }
+    await workspaceReload();
+  }
+
+  async function deleteItem(kind: RoadmapItemKind, phase: RoadmapPhase) {
+    await roadmap.deletePhase(phase.id);
+    if (kind === "waypoint") {
+      await saveCoachingContext({
+        roadmapWaypointIds: (coachingContext.roadmapWaypointIds ?? []).filter((id) => id !== phase.id),
+      });
+    }
+    await workspaceReload();
+  }
+
+  /** 並べ替え。画面は先に動いているので、失敗したら読み直して元に戻す */
+  async function reorder(save: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await save();
       await workspaceReload();
-      setSelectedId((current) => (current === phaseId ? null : current));
     } catch (e) {
-      setError(e instanceof Error ? e.message : tx("削除できませんでした", "Couldn’t delete"));
-      throw e;
+      setError(e instanceof Error ? e.message : tx("並べ替えを保存できませんでした", "Couldn’t save the new order"));
     } finally {
+      setPendingWaypointIds(null);
       setBusy(false);
     }
+  }
+
+  function reorderWaypoints(ids: string[]) {
+    // 着いた中間地点は、いつも手前に残す
+    const reachedIds = new Set(waypointPhases.slice(0, activeSegment).map((waypoint) => waypoint.id));
+    const next = [...ids.filter((id) => reachedIds.has(id)), ...ids.filter((id) => !reachedIds.has(id))];
+    setPendingWaypointIds(next);
+    void reorder(() => saveCoachingContext({ roadmapWaypointIds: next }));
+  }
+
+  function deleteNoteOf({ kind, phase }: { kind: RoadmapItemKind; phase: RoadmapPhase }): string {
+    if (kind === "waypoint") return tx("ステップは消えません。この先に置いたステップは、いまの区間に移ります。", "Your steps stay. Steps planned after it move to the current section.");
+    const missions = issues.filter((issue) => issue.phaseId === phase.id).length;
+    const sides = steps.filter((step) => step.sideOf === phase.id).length;
+    const notes = [
+      missions > 0
+        ? tx(
+            `つながっているミッション${missions}件は消えず、ステップなしになります。`,
+            `Its ${missions} linked missions stay, without a step.`,
+          )
+        : "",
+      sides > 0 ? tx(`横に置いたステップ${sides}個も消えます。`, `${sides} side steps will be deleted too.`) : "",
+    ].filter(Boolean);
+    return notes.join(" ") || tx("元には戻せません。", "This can’t be undone.");
   }
 
   async function askAi(event?: FormEvent) {
@@ -364,7 +296,7 @@ export function RoadmapMapEditor() {
         goal: "",
         start_date: start.toISOString(),
         end_date: addDays(start, 14).toISOString(),
-        status: nearPhases.length === 0 && index === 0 ? "in_progress" : "planned",
+        status: !hasOpenStep && index === 0 ? "in_progress" : "planned",
         color: "amber",
         icon: resolveRoadmapMarkId(undefined, maxOrder + 1 + index),
         order: maxOrder + 1 + index,
@@ -394,15 +326,25 @@ export function RoadmapMapEditor() {
     return <WorkspacePageSkeleton className="p-6" />;
   }
 
-  const hasSteps = nearPhases.length > 0 || waypointPhases.length > 0;
-  const showCreateFab =
-    roadmap.canEdit &&
-    !selectedId &&
-    !createSheetOpen &&
-    mode === "manual";
+  const placeName = (place: number) =>
+    place === 0
+      ? tx("スタート", "Start")
+      : place > waypointPhases.length
+        ? tx("ゴール", "Goal")
+        : tx(`中間地点${place}`, `Waypoint ${place}`);
+  const sectionEnd = waypointPhases[section];
+  const sectionSteps = segments[section] ?? [];
+  const firstNumber = segments.slice(0, section).reduce((sum, list) => sum + list.length, 0) + 1;
+  const currentStepId = (
+    nearPhases.find((step) => step.status === "in_progress") ?? nearPhases.find((step) => !isPhaseCompleted(step.status))
+  )?.id;
+  /** 着いた区間には足さない。先の区間は、置き場所も保存できるときだけ */
+  const canAddStep = section === activeSegment ? roadmap.canEdit : section > activeSegment && canEditPlan;
+  const addButton =
+    "flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-orange-300 text-[14px] font-bold text-[#B45309] transition-colors hover:bg-orange-50 disabled:opacity-40";
 
   return (
-    <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-1 pb-28 pt-1">
+    <div className="relative mx-auto flex w-full max-w-3xl flex-col gap-5 px-1 pb-10 pt-1">
       <button
         type="button"
         onClick={() => router.push(overviewHref)}
@@ -416,179 +358,253 @@ export function RoadmapMapEditor() {
           <div className="flex items-center gap-2">
             <Map className="h-6 w-6 shrink-0 text-orange-500" aria-hidden />
             <h1 className="text-xl font-bold tracking-tight text-zinc-950 sm:text-2xl">
-              {hasSteps
-                ? tx("ロードマップを編集", "Edit roadmap")
-                : tx("この挑戦の計画を、今から描こう", "Start building this plan")}
+              {tx("ロードマップを編集", "Edit roadmap")}
             </h1>
           </div>
-          <p className="mt-1 text-[13px] text-zinc-500">
-            {tx(
-              "いまの区間のステップ（どうなっていたいか）を決め、ゴールの手前に中間地点を置きます。あいだは霧のまま。",
-              "Decide the arrival states for this section, place waypoints as states toward the goal, and leave the gaps foggy.",
-            )}
-          </p>
         </div>
       </div>
 
-      {project && projectGoal ? (
-        <ProjectGoalBanner
-          projectName={project.name}
-          goal={projectGoal}
-          onClick={() => setGoalDetailOpen(true)}
+      <div className="space-y-4">
+        <RoadmapEditTrack
+          waypoints={waypointPhases.map((waypoint) => ({
+            id: waypoint.id,
+            title: waypoint.title,
+            completed: isPhaseCompleted(waypoint.status),
+          }))}
+          activeSegment={activeSegment}
+          selected={tab === "step" ? section : null}
+          onSelectSection={(index) => {
+            setTab("step");
+            setPickedSection(index);
+          }}
+          onOpenWaypoint={
+            canEditPlan ? (index) => openItem("waypoint", waypointPhases[index]!.id, index + 1) : undefined
+          }
+          onOpenGoal={projectGoal || canEditPlan ? () => setGoalDetailOpen(true) : undefined}
         />
-      ) : null}
 
-      {roadmap.canEdit ? (
-        <button
-          type="button"
-          onClick={() => setMode((current) => (current === "ai" ? "manual" : "ai"))}
-          className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-semibold shadow-sm transition ${
-            mode === "ai"
-              ? "border-violet-600 bg-violet-600 text-white"
-              : "border-violet-200 bg-violet-50 text-violet-800"
-          }`}
-        >
-          <span
-            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${
-              mode === "ai" ? "bg-white/20" : "bg-violet-600 text-white"
-            }`}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden />
-          </span>
-          {mode === "ai" ? tx("AIを閉じる", "Close AI") : tx("AIで作る", "AI draft")}
-        </button>
-      ) : null}
-
-      {mode === "ai" ? (
-        <section className="rounded-2xl border border-orange-100 bg-orange-50/60 p-3">
-          <div className="max-h-64 space-y-2 overflow-y-auto">
-            {aiMessages.length === 0 ? (
-              <p className="px-1 py-2 text-sm text-zinc-600">
-                {tx(
-                  "やりたいことを話すと、ステップの案を出します。",
-                  "Describe the challenge and I’ll draft arrival states.",
-                )}
-              </p>
-            ) : (
-              aiMessages.map((message) =>
-                message.role === "assistant" ? (
-                  <div key={message.id} className="rounded-xl bg-orange-100/80 px-3 py-2 text-sm leading-relaxed text-zinc-800">
-                    <AiChatRichText text={message.content} />
-                    <div className="mt-1.5">
-                      <AiChatCopyButton text={message.content} className="text-zinc-600" />
-                    </div>
-                  </div>
-                ) : (
-                  <div key={message.id} className="rounded-xl bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800">
-                    <p className="select-text whitespace-pre-wrap">{message.content}</p>
-                    <div className="mt-1.5">
-                      <AiChatCopyButton text={message.content} className="text-zinc-600" />
-                    </div>
-                  </div>
-                ),
-              )
-            )}
-            {aiLoading ? <p className="text-sm text-zinc-500">{tx("考え中…", "Thinking…")}</p> : null}
-          </div>
-          <form className="mt-3 flex gap-2" onSubmit={(event) => void askAi(event)}>
-            <input
-              value={aiInput}
-              onChange={(event) => setAiInput(event.target.value)}
-              placeholder={tx("例: 文化祭でカフェを出したい", "e.g. I want to run a festival cafe")}
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 text-sm outline-none focus:border-orange-400"
-            />
+        <div className="flex rounded-full bg-zinc-100 p-1" role="tablist" aria-label={tx("編集するもの", "What to edit")}>
+          {(
+            [
+              ["step", tx("ロードマップ", "Roadmap")],
+              ["waypoint", tx("中間地点", "Waypoints")],
+            ] as const
+          ).map(([key, label]) => (
             <button
-              type="submit"
-              disabled={aiLoading || !aiInput.trim()}
-              className="min-h-[44px] rounded-xl bg-zinc-900 px-3 text-sm font-semibold text-white disabled:opacity-40"
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`min-h-[44px] flex-1 rounded-full text-[14px] font-bold transition-colors ${
+                tab === key ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-600"
+              }`}
             >
-              {tx("送る", "Send")}
+              {label}
             </button>
-          </form>
-          {proposed.length > 0 ? (
-            <div className="mt-3 space-y-2">
-              {proposed.map((title, index) => (
-                <input
-                  key={`proposal-${index}`}
-                  value={title}
-                  onChange={(event) =>
-                    setProposed((prev) => prev.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))
-                  }
-                  className="min-h-[40px] w-full rounded-xl border border-orange-200 bg-white px-3 text-sm"
-                />
-              ))}
+          ))}
+        </div>
+
+        {tab === "step" ? (
+          <section className="space-y-3" aria-label={tx("区間のロードマップ", "Section roadmap")}>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={section === 0}
+                onClick={() => setPickedSection(section - 1)}
+                aria-label={tx("前の区間", "Previous section")}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50 disabled:opacity-30"
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden />
+              </button>
+              <div className="min-w-0 flex-1 text-center" aria-live="polite">
+                <p className="text-[16px] font-bold text-zinc-950">
+                  {placeName(section)} → {placeName(section + 1)}
+                </p>
+                {sectionEnd || projectGoal ? (
+                  <p className="mt-0.5 line-clamp-2 px-1 text-[12px] leading-snug text-zinc-500">
+                    {sectionEnd ? sectionEnd.title : projectGoal}
+                  </p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                disabled={section >= waypointPhases.length}
+                onClick={() => setPickedSection(section + 1)}
+                aria-label={tx("次の区間", "Next section")}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-200 text-zinc-700 hover:bg-zinc-50 disabled:opacity-30"
+              >
+                <ChevronRight className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+
+            <RoadmapCardList
+              kind="step"
+              cards={sectionSteps.map((step, index) => ({ ...step, number: firstNumber + index }))}
+              currentId={currentStepId}
+              canEdit={roadmap.canEdit}
+              canReorder={section >= activeSegment}
+              busy={busy}
+              onOpen={(card) => openItem("step", card.id, card.number)}
+              onDelete={(card) => askDelete("step", card.id)}
+              onReorder={(ids) => void reorder(() => roadmap.reorderPhases(ids))}
+            />
+            {sectionSteps.length === 0 ? (
+              <p className="py-3 text-center text-[13px] text-zinc-500">
+                {tx("この区間には、まだステップがありません", "No steps in this section yet")}
+              </p>
+            ) : null}
+            {canAddStep ? (
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void adoptProposed()}
-                className="min-h-[44px] w-full rounded-full bg-orange-500 text-sm font-bold text-white disabled:opacity-40"
+                onClick={() => setSheet({ kind: "step", phase: null, number: 0 })}
+                className={addButton}
               >
-                {tx("この案を近視野にする", "Use as near-horizon steps")}
+                <Plus className="h-5 w-5" strokeWidth={2.4} aria-hidden />
+                {tx("ステップを追加", "Add a step")}
               </button>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
+            ) : null}
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold text-zinc-900">
-            {tx("いまの区間のステップ", "Arrival states in this section")}
-          </h2>
-          <p className="mt-1 text-[12px] text-zinc-500">
-            {tx(
-              `${nearPhases.length}個 · 方法ではなく「〜な状態」で書く`,
-              `${nearPhases.length} · Write states, not methods`,
-            )}
-          </p>
-        </div>
-        <NearHorizonRoadmapView
-          nearSteps={nearStepItems}
-          waypoints={[]}
-          currentIndex={currentMainIndex}
-          expandedIds={expandedIds}
-          showTasks={false}
-          emphasizeCurrent={false}
-          onToggle={(id) => {
-            setExpandedIds((prev) =>
-              prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-            );
-          }}
-          projectName={project?.name ?? ""}
-          projectGoal=""
-          renderExpandedActions={(step) =>
-            roadmap.canEdit ? (
+          {roadmap.canEdit && section === activeSegment ? (
+            <button
+              type="button"
+              onClick={() => setMode((current) => (current === "ai" ? "manual" : "ai"))}
+              className={`inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border px-3 text-sm font-semibold shadow-sm transition ${
+                mode === "ai"
+                  ? "border-violet-600 bg-violet-600 text-white"
+                  : "border-violet-200 bg-violet-50 text-violet-800"
+              }`}
+            >
+              <span
+                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${
+                  mode === "ai" ? "bg-white/20" : "bg-violet-600 text-white"
+                }`}
+              >
+                <Sparkles className="h-4 w-4" aria-hidden />
+              </span>
+              {mode === "ai" ? tx("AIを閉じる", "Close AI") : tx("AIで作る", "AI draft")}
+            </button>
+          ) : null}
+
+          {mode === "ai" && section === activeSegment ? (
+            <section className="rounded-2xl border border-orange-100 bg-orange-50/60 p-3">
+              <div className="max-h-64 space-y-2 overflow-y-auto">
+                {aiMessages.length === 0 ? (
+                  <p className="px-1 py-2 text-sm text-zinc-600">
+                    {tx(
+                      "やりたいことを話すと、ステップの案を出します。",
+                      "Describe the challenge and I’ll draft arrival states.",
+                    )}
+                  </p>
+                ) : (
+                  aiMessages.map((message) =>
+                    message.role === "assistant" ? (
+                      <div key={message.id} className="rounded-xl bg-orange-100/80 px-3 py-2 text-sm leading-relaxed text-zinc-800">
+                        <AiChatRichText text={message.content} />
+                        <div className="mt-1.5">
+                          <AiChatCopyButton text={message.content} className="text-zinc-600" />
+                        </div>
+                      </div>
+                    ) : (
+                      <div key={message.id} className="rounded-xl bg-white px-3 py-2 text-sm leading-relaxed text-zinc-800">
+                        <p className="select-text whitespace-pre-wrap">{message.content}</p>
+                        <div className="mt-1.5">
+                          <AiChatCopyButton text={message.content} className="text-zinc-600" />
+                        </div>
+                      </div>
+                    ),
+                  )
+                )}
+                {aiLoading ? <p className="text-sm text-zinc-500">{tx("考え中…", "Thinking…")}</p> : null}
+              </div>
+              <form className="mt-3 flex gap-2" onSubmit={(event) => void askAi(event)}>
+                <input
+                  value={aiInput}
+                  onChange={(event) => setAiInput(event.target.value)}
+                  placeholder={tx("例: 文化祭でカフェを出したい", "e.g. I want to run a festival cafe")}
+                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-orange-200 bg-white px-3 text-sm outline-none focus:border-orange-400"
+                />
+                <button
+                  type="submit"
+                  disabled={aiLoading || !aiInput.trim()}
+                  className="min-h-[44px] rounded-xl bg-zinc-900 px-3 text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  {tx("送る", "Send")}
+                </button>
+              </form>
+              {proposed.length > 0 ? (
+                <div className="mt-3 space-y-2">
+                  {proposed.map((title, index) => (
+                    <input
+                      key={`proposal-${index}`}
+                      value={title}
+                      onChange={(event) =>
+                        setProposed((prev) => prev.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))
+                      }
+                      className="min-h-[40px] w-full rounded-xl border border-orange-200 bg-white px-3 text-sm"
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void adoptProposed()}
+                    className="min-h-[44px] w-full rounded-full bg-orange-500 text-sm font-bold text-white disabled:opacity-40"
+                  >
+                    {tx("この案をステップに追加", "Add these as steps")}
+                  </button>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+          </section>
+        ) : (
+          <section className="space-y-3" aria-label={tx("中間地点", "Waypoints")}>
+            <RoadmapCardList
+              kind="waypoint"
+              cards={waypointPhases.map((waypoint, index) => ({ ...waypoint, number: index + 1 }))}
+              canEdit={canEditPlan}
+              canReorder
+              busy={busy}
+              onOpen={(card) => openItem("waypoint", card.id, card.number)}
+              onDelete={(card) => askDelete("waypoint", card.id)}
+              onReorder={reorderWaypoints}
+            />
+            {waypointPhases.length === 0 ? (
+              <p className="py-3 text-center text-[13px] text-zinc-500">
+                {tx("ゴールまでが遠いときは、途中に目印を置こう", "If the goal feels far, place a marker along the way")}
+              </p>
+            ) : null}
+            {canEditPlan ? (
               <button
                 type="button"
-                onClick={() => setSelectedId(step.id)}
-                className="min-h-[44px] w-full rounded-full border border-zinc-200 bg-white text-sm font-semibold text-zinc-800 hover:bg-zinc-50"
+                disabled={busy}
+                onClick={() => setSheet({ kind: "waypoint", phase: null, number: 0 })}
+                className={addButton}
               >
-                {tx("このステップを編集", "Edit this step")}
+                <Plus className="h-5 w-5" strokeWidth={2.4} aria-hidden />
+                {tx("中間地点を追加", "Add a waypoint")}
               </button>
-            ) : null
-          }
-          emptyNearSteps={
-            <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/80 px-6 py-10 text-center">
-              <p className="text-sm font-semibold text-zinc-800">
-                {tx("まだステップがありません", "No arrival states yet")}
-              </p>
-              <p className="mt-1 text-[13px] text-zinc-500">
-                {tx("右下からステップを追加できます。", "Add arrival states from the button below.")}
-              </p>
-            </div>
-          }
-        />
-      </section>
+            ) : null}
+          </section>
+        )}
 
-      <RoadmapWaypointEditor
-        waypoints={waypointItems}
-        canEdit={roadmap.canEdit}
-        busy={busy}
-        onAdd={addWaypoint}
-        onUpdateTitle={updateWaypointTitle}
-        onRemove={removeWaypoint}
-      />
-
+        {projectGoal ? null : canEditPlan ? (
+          <button
+            type="button"
+            onClick={() => setGoalDetailOpen(true)}
+            className="flex w-full items-center gap-3 rounded-2xl border-2 border-[#FF9600] px-3.5 py-3 text-left hover:bg-orange-50"
+          >
+            <Star className="h-5 w-5 shrink-0 text-[#FF9600]" aria-hidden />
+            <span>
+              <span className="block text-[15px] font-bold text-zinc-950">{tx("ゴールを書く", "Write your goal")}</span>
+              <span className="block text-[13px] text-zinc-500">
+                {tx("いつまでに、何ができていたらうれしい？", "By when, and what would you love to have done?")}
+              </span>
+            </span>
+          </button>
+        ) : null}
+      </div>
 
       {error || roadmap.error ? (
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error || roadmap.error}</p>
@@ -596,87 +612,44 @@ export function RoadmapMapEditor() {
 
       <button
         type="button"
-        disabled={steps.length === 0 || busy}
         onClick={() => router.push(overviewHref)}
-        className="min-h-[52px] w-full rounded-full bg-orange-500 text-base font-bold text-white shadow-sm transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
+        className="min-h-[52px] w-full rounded-full bg-orange-500 text-base font-bold text-white shadow-sm transition hover:bg-orange-600"
       >
         {tx("この計画で進める", "Continue with this plan")}
       </button>
 
-      {showCreateFab ? (
-        <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-40 md:right-[max(1.5rem,calc((100vw-48rem)/2+1rem))]">
-          <button
-            type="button"
-            onClick={openCreateStep}
-            disabled={busy}
-            aria-label={tx("ステップを作る", "Create arrival state")}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#FF9600] px-4 py-3 text-[15px] font-semibold tracking-tight text-white shadow-[0_1px_3px_rgba(0,0,0,0.14),0_4px_14px_rgba(255,150,0,0.28)] transition hover:bg-[#F08C00] active:scale-[0.97] disabled:opacity-40"
-          >
-            <Plus className="h-5 w-5 shrink-0" aria-hidden strokeWidth={2.25} />
-            {tx("ステップを追加", "Add arrival state")}
-          </button>
-        </div>
+      {sheet ? (
+        <RoadmapItemSheet
+          key={`${sheet.kind}-${sheet.phase?.id ?? "new"}`}
+          kind={sheet.kind}
+          item={sheet.phase}
+          number={sheet.number}
+          toward={
+            sheet.phase && isPhaseCompleted(sheet.phase.status)
+              ? null
+              : sheet.kind === "step" && sectionEnd
+                ? { kind: "waypoint", title: sectionEnd.title }
+                : projectGoal
+                  ? { kind: "goal", title: projectGoal }
+                  : null
+          }
+          onClose={() => setSheet(null)}
+          onSave={(values) =>
+            sheet.phase ? updateItem(sheet.kind, sheet.phase, values) : createItem(sheet.kind, values)
+          }
+        />
       ) : null}
 
-      <RoadmapPhaseEditSheet
-        open={Boolean(selectedId) && Boolean(sheetStep) && roadmap.canEdit}
-        phase={
-          sheetStep
-            ? {
-                id: sheetStep.id,
-                title: sheetStep.title,
-                goal: sheetStep.goal,
-                description: sheetStep.description,
-                icon: sheetStep.icon,
-                stepNumber: (() => {
-                  const mainAt = mainSteps.findIndex((item) => item.id === sheetStep.id);
-                  if (mainAt >= 0) return mainAt + 1;
-                  return steps.findIndex((item) => item.id === sheetStep.id) + 1;
-                })(),
-              }
-            : null
-        }
-        busy={busy}
-        onClose={() => setSelectedId(null)}
-        onSave={async (patch) => {
-          const targetId = sheetStep?.id ?? selectedId;
-          if (!targetId) {
-            throw new Error(tx("保存できませんでした", "Couldn’t save"));
-          }
-          setError("");
-          try {
-            await roadmap.updatePhase(targetId, {
-              title: patch.title,
-              goal: patch.goal,
-              description: patch.description,
-              icon: patch.icon,
-            });
-            await workspaceReload();
-          } catch (e) {
-            setError(
-              e instanceof Error ? e.message : tx("保存できませんでした", "Couldn’t save"),
-            );
-            throw e;
-          }
-        }}
-        onDelete={
-          sheetStep
-            ? async () => {
-                await removeStep(sheetStep.id);
-              }
-            : undefined
-        }
-      />
+      {deleting ? (
+        <RoadmapDeleteDialog
+          title={deleting.phase.title}
+          note={deleteNoteOf(deleting)}
+          onClose={() => setDeleting(null)}
+          onDelete={() => deleteItem(deleting.kind, deleting.phase)}
+        />
+      ) : null}
 
-      <RoadmapStepCreateSheet
-        open={createSheetOpen && roadmap.canEdit}
-        busy={busy}
-        initialIcon={resolveRoadmapMarkId(undefined, nearPhases.length)}
-        onClose={() => setCreateSheetOpen(false)}
-        onSubmit={createStepBelow}
-      />
-
-      {project && projectGoal ? (
+      {project ? (
         <ProjectGoalDetailSheet
           open={goalDetailOpen}
           onClose={() => setGoalDetailOpen(false)}
