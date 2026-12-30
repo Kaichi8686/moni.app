@@ -11,6 +11,7 @@ import {
   type PhaseTaskRowDb,
 } from "@/lib/roadmap/mapRows";
 import type { PhaseStatus, PhaseTask, RoadmapBusinessType, RoadmapPhase, RoadmapProjectMeta } from "@/lib/roadmap/types";
+import { phaseOrderChanges } from "@/lib/roadmap/reorderRoad";
 import { logRoadmapPhaseAchievedActivity } from "@/lib/projects/projectActivity";
 import { notifyProjectMembers } from "@/lib/projects/workspaceNotifications";
 import { OFFICE_POINTS_ROADMAP_ACHIEVED } from "@/lib/project-office/constants";
@@ -211,6 +212,29 @@ export function useRoadmapProject(projectId: string) {
     [canEdit, phases, projectId, reload, uid],
   );
 
+  /** 渡したステップだけを、その順に並べ替える（ほかの位置は変えない） */
+  const reorderPhases = useCallback(
+    async (nextIds: string[]) => {
+      if (!supabase) throw new Error("Supabase に接続できません");
+      if (!canEdit) throw new Error("編集権限がありません");
+      const client = supabase;
+      const changes = phaseOrderChanges(phases, nextIds);
+      if (changes.length === 0) return;
+      const orderOf = new Map(changes.map((change) => [change.id, change.order]));
+      setPhases((prev) => prev.map((phase) => ({ ...phase, order: orderOf.get(phase.id) ?? phase.order })));
+      const updatedAt = new Date().toISOString();
+      const results = await Promise.all(
+        changes.map(({ id, order }) =>
+          client.from("project_phases").update({ order, updated_at: updatedAt }).eq("id", id),
+        ),
+      );
+      await reload();
+      const failed = results.find((result) => result.error)?.error;
+      if (failed) throw new Error(failed.message);
+    },
+    [canEdit, phases, reload],
+  );
+
   const deletePhase = useCallback(
     async (phaseId: string) => {
       if (!supabase || !canEdit) return;
@@ -399,6 +423,7 @@ export function useRoadmapProject(projectId: string) {
     movePhase,
     resizePhase,
     updatePhase,
+    reorderPhases,
     deletePhase,
     createPhase,
     bulkCreateFromTemplate,
