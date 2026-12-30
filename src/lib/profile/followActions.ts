@@ -183,6 +183,8 @@ export async function loadFollowingIds(
   return new Set((rows as Array<{ following_id: string }>).map((r) => r.following_id));
 }
 
+export type PersonSummary = Pick<FollowListUser, "id" | "displayName" | "username" | "avatarUrl">;
+
 /** People the viewer follows, newest first (for 「フォロー中の人とチャット」). */
 export async function loadFollowingListRecent(
   client: SupabaseClient,
@@ -201,31 +203,30 @@ export async function loadFollowingListRecent(
   if (error || !rows?.length) return [];
 
   const ids = (rows as Array<{ following_id: string }>).map((r) => r.following_id);
+  const people = await loadPeopleByIds(client, ids);
+  return people.map((p) => ({ ...p, isFollowing: true, isPending: false }));
+}
+
+/** 指定した id の人のプロフィールを、渡した順で返す */
+export async function loadPeopleByIds(client: SupabaseClient, ids: string[]): Promise<PersonSummary[]> {
+  if (ids.length === 0) return [];
   const { data: profiles } = await client
     .from("profiles")
     .select("id,display_name,avatar_url")
     .in("id", ids);
 
-  const profileMap = new Map<string, FollowListUser>();
+  const byId = new Map<string, PersonSummary>();
   for (const p of profiles ?? []) {
     const id = p.id as string;
     const displayName = ((p.display_name as string) || "ユーザー").trim() || "ユーザー";
-    profileMap.set(id, {
+    byId.set(id, {
       id,
       displayName,
       username: profileUsername(displayName, id),
       avatarUrl: resolveMemberAvatarUrl(id, (p.avatar_url as string | null) ?? null),
-      isFollowing: true,
-      isPending: false,
     });
   }
-
-  const result: FollowListUser[] = [];
-  for (const id of ids) {
-    const user = profileMap.get(id);
-    if (user) result.push(user);
-  }
-  return result;
+  return ids.map((id) => byId.get(id)).filter((p): p is PersonSummary => Boolean(p));
 }
 
 /**

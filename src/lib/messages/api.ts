@@ -651,6 +651,7 @@ export async function fetchInboxConversations(
       isPinned: pinnedMap.get(id) ?? false,
       otherUser: c.type === "direct" && otherId ? profileMap.get(otherId) : undefined,
       memberCount: members.length,
+      otherMemberIds: members.filter((mid) => mid !== userId),
       lastMessage: last
         ? {
             content: (last.content as string | null) ?? undefined,

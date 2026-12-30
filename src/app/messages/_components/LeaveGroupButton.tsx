@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { leaveGroupConversation } from "@/lib/messages/api";
-import { mailInboxHref } from "@/lib/messages/mailScope";
+import { mailInboxHref, readMailProjectScope } from "@/lib/messages/mailScope";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
 
@@ -22,7 +22,7 @@ export function LeaveGroupButton({ conversationId, title }: { conversationId: st
     setFailed(false);
     const ok = await leaveGroupConversation(supabase, conversationId);
     if (ok) {
-      router.replace(mailInboxHref());
+      router.replace(mailInboxHref(readMailProjectScope()));
       return;
     }
     setBusy(false);

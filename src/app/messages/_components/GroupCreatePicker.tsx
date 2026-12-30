@@ -8,24 +8,29 @@ import { PeopleListSkeleton } from "@/components/ui/Skeleton";
 import { createGroupConversation } from "@/lib/messages/api";
 import { clearMailProjectScope, conversationHref } from "@/lib/messages/mailScope";
 import { closeProjectCluster } from "@/lib/navigation/projectCluster";
-import { loadFollowingListRecent } from "@/lib/profile/followActions";
-import type { FollowListUser } from "@/lib/profile/types";
+import {
+  loadFollowingListRecent,
+  loadPeopleByIds,
+  type PersonSummary,
+} from "@/lib/profile/followActions";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
 
 type Props = {
   currentUserId: string;
+  /** プロジェクト側から開いたとき: 選べるのはそのプロジェクトのメンバーだけ */
+  project?: { id: string; memberIds: ReadonlySet<string> } | null;
   onClose: () => void;
   onCreated: () => void;
 };
 
 const MAX_GROUP_NAME = 40;
 
-/** メッセージタブ: フォロー中の人から複数人を選んでグループチャットを作成 */
-export function GroupCreatePicker({ currentUserId, onClose, onCreated }: Props) {
+/** メッセージタブ: フォロー中の人（プロジェクト側ではそのメンバー）を選んでグループチャットを作成 */
+export function GroupCreatePicker({ currentUserId, project, onClose, onCreated }: Props) {
   const { tx } = useI18n();
   const router = useRouter();
-  const [peers, setPeers] = useState<FollowListUser[]>([]);
+  const [peers, setPeers] = useState<PersonSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [groupName, setGroupName] = useState("");
@@ -33,13 +38,19 @@ export function GroupCreatePicker({ currentUserId, onClose, onCreated }: Props) 
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
 
+  // 一覧の定期更新で Set が作り直されても読み直さないよう、文字列で比べる
+  const projectMemberKey = project ? [...project.memberIds].sort().join(",") : null;
+
   useEffect(() => {
     if (!supabase) return;
+    const client = supabase;
     let cancelled = false;
     void (async () => {
-      const list = await loadFollowingListRecent(supabase, currentUserId, 200).catch(
-        () => [] as FollowListUser[],
-      );
+      const list = await (
+        projectMemberKey === null
+          ? loadFollowingListRecent(client, currentUserId, 200)
+          : loadPeopleByIds(client, projectMemberKey.split(",").filter(Boolean))
+      ).catch(() => [] as PersonSummary[]);
       if (!cancelled) {
         setPeers(list);
         setLoading(false);
@@ -48,12 +59,12 @@ export function GroupCreatePicker({ currentUserId, onClose, onCreated }: Props) 
     return () => {
       cancelled = true;
     };
-  }, [currentUserId]);
+  }, [currentUserId, projectMemberKey]);
 
   const peerById = useMemo(() => new Map(peers.map((u) => [u.id, u])), [peers]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const selectedUsers = useMemo(
-    () => selected.map((id) => peerById.get(id)).filter((u): u is FollowListUser => Boolean(u)),
+    () => selected.map((id) => peerById.get(id)).filter((u): u is PersonSummary => Boolean(u)),
     [selected, peerById],
   );
 
@@ -89,10 +100,12 @@ export function GroupCreatePicker({ currentUserId, onClose, onCreated }: Props) 
       setError(tx("グループを作成できませんでした", "Could not create the group"));
       return;
     }
-    clearMailProjectScope();
-    closeProjectCluster();
+    if (!project) {
+      clearMailProjectScope();
+      closeProjectCluster();
+    }
     onCreated();
-    router.push(conversationHref(convId));
+    router.push(conversationHref(convId, project?.id));
   }
 
   return (
@@ -162,7 +175,11 @@ export function GroupCreatePicker({ currentUserId, onClose, onCreated }: Props) 
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={tx("フォロー中の人を検索", "Search people you follow")}
+              placeholder={
+                project
+                  ? tx("メンバーを検索", "Search members")
+                  : tx("フォロー中の人を検索", "Search people you follow")
+              }
               className="flex-1 bg-transparent text-base outline-none sm:text-sm"
             />
           </div>
@@ -173,7 +190,9 @@ export function GroupCreatePicker({ currentUserId, onClose, onCreated }: Props) 
             <PeopleListSkeleton count={8} />
           ) : filtered.length === 0 ? (
             <p className="px-4 py-8 text-center text-sm text-zinc-500">
-              {peers.length === 0
+              {peers.length === 0 && project
+                ? tx("まだ他のメンバーがいません。", "No other members yet.")
+                : peers.length === 0
                 ? tx(
                     "まだ誰もフォローしていません。探すタブから友達をフォローするとグループに招待できます。",
                     "You’re not following anyone yet. Follow friends in Discover to add them to a group.",
