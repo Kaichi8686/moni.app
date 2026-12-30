@@ -15,6 +15,7 @@ import {
   OthersMissionsSheet,
   type OthersMission,
 } from "@/components/projects/workspace/missions/OthersMissions";
+import { SubmittedMissionsEntry, SubmittedMissionsView } from "@/components/projects/workspace/missions/SubmittedMissions";
 import { MissionStepPath } from "@/components/projects/workspace/missions/MissionStepPath";
 import { StepSwitcher } from "@/components/projects/workspace/missions/StepSwitcher";
 import { useStepFlow } from "@/components/projects/workspace/missions/useStepFlow";
@@ -76,6 +77,8 @@ import {
   rememberIssueScreen,
   type RememberedIssueScreen,
 } from "@/lib/workspace/issueStepMemory";
+import { writeIssueWorkOpen } from "@/lib/workspace/issueWorkOpenMemory";
+import { listSubmittedMissions } from "@/lib/workspace/submittedMissions";
 import type { Issue, Member, Phase } from "@/lib/workspace/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -212,6 +215,9 @@ export default function WorkspaceIssues() {
   /** 「ほかのステップのミッションも見る」の画面 */
   const [allStepsOpen, setAllStepsOpen] = useState(false);
   const [allStepsExiting, setAllStepsExiting] = useState(false);
+  /** 「提出したミッションを見返す」の画面 */
+  const [submittedOpen, setSubmittedOpen] = useState(false);
+  const [submittedExiting, setSubmittedExiting] = useState(false);
   /** ミッションを最後に開いた時刻。大きいカードを最近開いた順にする */
   const [openTimes, setOpenTimes] = useState(() => readMissionOpenTimes(projectId));
   const [othersOpen, setOthersOpen] = useState(false);
@@ -245,14 +251,15 @@ export default function WorkspaceIssues() {
       screen?.kind === "genre" ||
       screen?.kind === "memo" ||
       screen?.kind === "task" ||
-      (allStepsOpen && !allStepsExiting);
+      (allStepsOpen && !allStepsExiting) ||
+      (submittedOpen && !submittedExiting);
     document.documentElement.classList.toggle("moni-issues-drill", Boolean(drill));
     const wasDrill = issuesDrillActive.current;
     issuesDrillActive.current = drill;
     // Only repair when leaving the fixed slide stack entirely (not genre→task).
     if (wasDrill && !drill) repairIosLayoutViewport();
     return () => document.documentElement.classList.remove("moni-issues-drill");
-  }, [allStepsExiting, allStepsOpen, screen?.kind]);
+  }, [allStepsExiting, allStepsOpen, screen?.kind, submittedExiting, submittedOpen]);
 
   // だれかが「やる」を押したら、いっしょに担当している人の画面でも「いまやってる」に入るようにする
   useEffect(() => {
@@ -298,6 +305,8 @@ export default function WorkspaceIssues() {
     [issues],
   );
 
+  const submittedMissions = useMemo(() => listSubmittedMissions(openIssues), [openIssues]);
+
   const unlinkedCount = useMemo(
     () => openIssues.filter((issue) => !issue.phaseId).length,
     [openIssues],
@@ -313,6 +322,7 @@ export default function WorkspaceIssues() {
     setMemoExiting(false);
     setDoneOpen(false);
     setAllStepsOpen(false);
+    setSubmittedOpen(false);
     setOthersOpen(false);
     setError("");
     setScreen({ kind: "step", phaseId: nextId });
@@ -598,6 +608,16 @@ export default function WorkspaceIssues() {
     window.setTimeout(() => {
       setAllStepsOpen(false);
       setAllStepsExiting(false);
+    }, SLIDE_OUT_MS);
+  }
+
+  function closeSubmitted() {
+    if (submittedExiting) return;
+    setSubmittedExiting(true);
+    setError("");
+    window.setTimeout(() => {
+      setSubmittedOpen(false);
+      setSubmittedExiting(false);
     }, SLIDE_OUT_MS);
   }
 
@@ -1142,6 +1162,16 @@ export default function WorkspaceIssues() {
               </div>
             ) : null}
 
+            {submittedMissions.length > 0 ? (
+              <SubmittedMissionsEntry
+                count={submittedMissions.length}
+                onOpen={() => {
+                  setError("");
+                  setSubmittedOpen(true);
+                }}
+              />
+            ) : null}
+
             {summary.visible && (!journey.currentStepId || summary.exists) ? (
               <RoadmapSummaryCard
                 exists={summary.exists}
@@ -1389,6 +1419,40 @@ export default function WorkspaceIssues() {
             </div>
           ) : null}
           {error ? <p className="pt-3 text-sm font-bold text-[#d93025]">{error}</p> : null}
+        </IssuesSlidePanel>
+      ) : null}
+
+      {submittedOpen ? (
+        <IssuesSlidePanel exiting={submittedExiting} zClass="z-[190]">
+          <SubmittedMissionsView
+            missions={submittedMissions}
+            steps={journey.nodes.map((node) => ({
+              id: node.phase.id,
+              label: `${nodeName(node)} ・ ${node.phase.title}`,
+            }))}
+            genreOf={genreOf}
+            genreLabelOf={genreLabelOf}
+            peopleOf={peopleOf}
+            error={error}
+            onBack={closeSubmitted}
+            onOpen={(issue, fileId) => {
+              // ファイルの行を押したときは、ミッションの中でそのファイルを開いておく
+              if (fileId) writeIssueWorkOpen(projectId, issue.id, fileId);
+              openMission(issue);
+            }}
+            onTogglePin={
+              canEdit
+                ? async (issue) => {
+                    setError("");
+                    try {
+                      await saveIssueWork(issue.id, { pinnedAt: issue.pinnedAt ? null : new Date().toISOString() });
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : tx("ピン留めできませんでした", "Couldn’t pin it"));
+                    }
+                  }
+                : undefined
+            }
+          />
         </IssuesSlidePanel>
       ) : null}
 
