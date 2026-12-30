@@ -6,6 +6,7 @@
  * ドアが開くと、最初からある机と椅子が見える。
  */
 import { useMemo } from "react";
+import { BuildPart, type BuildClock } from "@/components/project-office/BuildPart";
 import { Block, Cyl } from "@/components/project-office/ToyPrimitives";
 import {
   StarterChair,
@@ -200,22 +201,33 @@ function Interior() {
   );
 }
 
-export function Warehouse3D({ isDoorOpen }: { isDoorOpen?: () => boolean }) {
+export function Warehouse3D({
+  isDoorOpen,
+  buildClock,
+}: {
+  isDoorOpen?: () => boolean;
+  /** 渡すと、部品が時間差で組み上がる（WAREHOUSE_BUILD_SECONDS で完成）。省くと完成した姿 */
+  buildClock?: BuildClock;
+}) {
   const ribsZ = [-0.56, -0.4, -0.24, -0.08, 0.08, 0.24, 0.4, 0.56];
   return (
     <group>
       {/* コンクリの土台 */}
-      <Block
-        p={[0, 0.045, 0.05]}
-        s={[W + 0.14, 0.09, D + 0.24]}
-        c={C.floor}
-        r={0.04}
-      />
+      <BuildPart clock={buildClock} at={0.25} motion="pop">
+        <Block
+          p={[0, 0.045, 0.05]}
+          s={[W + 0.14, 0.09, D + 0.24]}
+          c={C.floor}
+          r={0.04}
+        />
+      </BuildPart>
 
       {/* 後ろ・左右の壁 */}
-      <Block p={[0, H / 2, -D / 2 + T / 2]} s={[W, H, T]} c={C.wall} />
+      <BuildPart clock={buildClock} at={0.62} motion="rise">
+        <Block p={[0, H / 2, -D / 2 + T / 2]} s={[W, H, T]} c={C.wall} />
+      </BuildPart>
       {[-1, 1].map((d) => (
-        <group key={d}>
+        <BuildPart key={d} clock={buildClock} at={d < 0 ? 0.8 : 0.93} motion="rise">
           <Block p={[d * (HALF - T / 2), H / 2, 0]} s={[T, H, D]} c={C.wall} />
           {ribsZ.map((z) => (
             <Cyl
@@ -226,111 +238,139 @@ export function Warehouse3D({ isDoorOpen }: { isDoorOpen?: () => boolean }) {
               c={C.rib}
             />
           ))}
-        </group>
+        </BuildPart>
       ))}
-      {RIBS_X.map((x) => (
-        <Cyl
-          key={x}
-          p={[x, H / 2 + 0.03, -D / 2]}
-          r={0.028}
-          h={H - 0.08}
-          c={C.rib}
-        />
-      ))}
+      <BuildPart clock={buildClock} at={0.8} motion="rise">
+        {RIBS_X.map((x) => (
+          <Cyl
+            key={x}
+            p={[x, H / 2 + 0.03, -D / 2]}
+            r={0.028}
+            h={H - 0.08}
+            c={C.rib}
+          />
+        ))}
+      </BuildPart>
 
-      <Gable z={D / 2 - T / 2} />
-      <Gable z={-D / 2 + T / 2} />
-      <RoofSide dir={-1} />
-      <RoofSide dir={1} />
-      <Cyl
-        p={[0, H + RISE + 0.085, 0]}
-        r={0.06}
-        h={D + 0.3}
-        c={C.rust}
-        rot={[Math.PI / 2, 0, 0]}
-      />
+      <BuildPart clock={buildClock} at={1.92} motion="drop">
+        <Gable z={D / 2 - T / 2} />
+      </BuildPart>
+      <BuildPart clock={buildClock} at={1.8} motion="drop">
+        <Gable z={-D / 2 + T / 2} />
+      </BuildPart>
+      <BuildPart clock={buildClock} at={2.17} motion="drop">
+        <RoofSide dir={-1} />
+      </BuildPart>
+      <BuildPart clock={buildClock} at={2.42} motion="drop">
+        <RoofSide dir={1} />
+      </BuildPart>
+      <BuildPart clock={buildClock} at={2.73} motion="drop">
+        <Cyl
+          p={[0, H + RISE + 0.085, 0]}
+          r={0.06}
+          h={D + 0.3}
+          c={C.rust}
+          rot={[Math.PI / 2, 0, 0]}
+        />
+      </BuildPart>
 
       {/* 屋根の継ぎはぎ */}
-      <group
-        position={[-0.5, H + RISE / 2 + 0.11, 0.18]}
-        rotation={[0, 0, SLOPE]}
-      >
-        <Block p={[0, 0, 0]} s={[0.34, 0.025, 0.38]} c={C.metal} />
-      </group>
+      <BuildPart clock={buildClock} at={2.91} take={0.31} motion="drop">
+        <group
+          position={[-0.5, H + RISE / 2 + 0.11, 0.18]}
+          rotation={[0, 0, SLOPE]}
+        >
+          <Block p={[0, 0, 0]} s={[0.34, 0.025, 0.38]} c={C.metal} />
+        </group>
+      </BuildPart>
       {/* 煙突パイプ */}
-      <Cyl p={[0.56, H + 0.38, -0.3]} r={0.065} h={0.42} c={C.metalDark} />
-      <Cyl
-        p={[0.56, H + 0.62, -0.3]}
-        r={0.11}
-        rTop={0.03}
-        h={0.09}
-        c={C.dark}
-      />
+      <BuildPart clock={buildClock} at={3.04} take={0.31} motion="drop">
+        <Cyl p={[0.56, H + 0.38, -0.3]} r={0.065} h={0.42} c={C.metalDark} />
+        <Cyl
+          p={[0.56, H + 0.62, -0.3]}
+          r={0.11}
+          rTop={0.03}
+          h={0.09}
+          c={C.dark}
+        />
+      </BuildPart>
 
-      <FrontWall isDoorOpen={isDoorOpen} />
+      <BuildPart clock={buildClock} at={1.49} take={0.5} motion="rise">
+        <FrontWall isDoorOpen={isDoorOpen} />
+      </BuildPart>
 
       {/* 丸窓 */}
-      <group position={[0, H + 0.19, D / 2 + 0.005]}>
-        <mesh>
-          <torusGeometry args={[0.13, 0.028, 10, 24]} />
-          <meshStandardMaterial color={C.cream} />
-        </mesh>
-        <mesh>
-          <circleGeometry args={[0.125, 24]} />
-          <meshStandardMaterial
-            color="#ffe7a3"
-            emissive="#ffd86b"
-            emissiveIntensity={0.4}
-          />
-        </mesh>
-        <Block p={[0, 0, 0.012]} s={[0.25, 0.022, 0.015]} c={C.cream} />
-        <Block p={[0, 0, 0.012]} s={[0.022, 0.25, 0.015]} c={C.cream} />
-      </group>
+      <BuildPart clock={buildClock} at={2.85} motion="pop" pivot={[0, H + 0.19, D / 2]}>
+        <group position={[0, H + 0.19, D / 2 + 0.005]}>
+          <mesh>
+            <torusGeometry args={[0.13, 0.028, 10, 24]} />
+            <meshStandardMaterial color={C.cream} />
+          </mesh>
+          <mesh>
+            <circleGeometry args={[0.125, 24]} />
+            <meshStandardMaterial
+              color="#ffe7a3"
+              emissive="#ffd86b"
+              emissiveIntensity={0.4}
+            />
+          </mesh>
+          <Block p={[0, 0, 0.012]} s={[0.25, 0.022, 0.015]} c={C.cream} />
+          <Block p={[0, 0, 0.012]} s={[0.022, 0.25, 0.015]} c={C.cream} />
+        </group>
+      </BuildPart>
 
-      <Interior />
+      <BuildPart clock={buildClock} at={1.12} motion="drop">
+        <Interior />
+      </BuildPart>
 
       {/* 外の段ボール */}
-      <group position={[1.0, 0, 0.72]}>
-        <Block
-          p={[0, 0.14, 0]}
-          s={[0.32, 0.28, 0.3]}
-          c={C.cardboard}
-          rot={[0, -0.25, 0]}
-        />
-        <Block
-          p={[0, 0.285, 0]}
-          s={[0.08, 0.012, 0.3]}
-          c={C.tape}
-          rot={[0, -0.25, 0]}
-        />
-        <Block
-          p={[-0.01, 0.39, -0.01]}
-          s={[0.21, 0.19, 0.2]}
-          c="#c99a60"
-          rot={[0, 0.2, 0]}
-        />
-      </group>
-      {/* ドラム缶と中古タイヤ */}
-      <group position={[-1.04, 0, 0.62]}>
-        <Cyl p={[0, 0.2, 0]} r={0.14} h={0.4} c="#e2a23c" />
-        <Cyl p={[0, 0.1, 0]} r={0.148} h={0.035} c={C.woodDark} />
-        <Cyl p={[0, 0.3, 0]} r={0.148} h={0.035} c={C.woodDark} />
-      </group>
-      {/* まるい草むら */}
-      {[
-        [-1.14, 0.12, 0.15, 0.17],
-        [-1.12, 0.09, 0.34, 0.12],
-        [1.13, 0.12, -0.2, 0.18],
-        [1.12, 0.08, 0.04, 0.11],
-      ].map(([x, y, z, r], i) => (
-        <mesh key={i} position={[x!, y!, z!]} castShadow>
-          <sphereGeometry args={[r!, 14, 12]} />
-          <meshStandardMaterial
-            color={i % 2 ? "#7fbf55" : "#64a846"}
-            roughness={1}
+      <BuildPart clock={buildClock} at={3.22} take={0.31} motion="drop">
+        <group position={[1.0, 0, 0.72]}>
+          <Block
+            p={[0, 0.14, 0]}
+            s={[0.32, 0.28, 0.3]}
+            c={C.cardboard}
+            rot={[0, -0.25, 0]}
           />
-        </mesh>
-      ))}
+          <Block
+            p={[0, 0.285, 0]}
+            s={[0.08, 0.012, 0.3]}
+            c={C.tape}
+            rot={[0, -0.25, 0]}
+          />
+          <Block
+            p={[-0.01, 0.39, -0.01]}
+            s={[0.21, 0.19, 0.2]}
+            c="#c99a60"
+            rot={[0, 0.2, 0]}
+          />
+        </group>
+      </BuildPart>
+      {/* ドラム缶と中古タイヤ */}
+      <BuildPart clock={buildClock} at={3.1} take={0.31} motion="drop">
+        <group position={[-1.04, 0, 0.62]}>
+          <Cyl p={[0, 0.2, 0]} r={0.14} h={0.4} c="#e2a23c" />
+          <Cyl p={[0, 0.1, 0]} r={0.148} h={0.035} c={C.woodDark} />
+          <Cyl p={[0, 0.3, 0]} r={0.148} h={0.035} c={C.woodDark} />
+        </group>
+      </BuildPart>
+      {/* まるい草むら */}
+      <BuildPart clock={buildClock} at={3.4} take={0.31} motion="pop">
+        {[
+          [-1.14, 0.12, 0.15, 0.17],
+          [-1.12, 0.09, 0.34, 0.12],
+          [1.13, 0.12, -0.2, 0.18],
+          [1.12, 0.08, 0.04, 0.11],
+        ].map(([x, y, z, r], i) => (
+          <mesh key={i} position={[x!, y!, z!]} castShadow>
+            <sphereGeometry args={[r!, 14, 12]} />
+            <meshStandardMaterial
+              color={i % 2 ? "#7fbf55" : "#64a846"}
+              roughness={1}
+            />
+          </mesh>
+        ))}
+      </BuildPart>
     </group>
   );
 }

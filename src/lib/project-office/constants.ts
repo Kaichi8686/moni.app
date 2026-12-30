@@ -155,3 +155,6 @@ export const OFFICE_SHOP_CATALOG: OfficeShopItem[] = [
 
 export const LOCAL_OFFICE_KEY = "moni.projectOffice.v1";
 export const LOCAL_AVATAR_LOOK_KEY = "moni.avatarLook.v1";
+
+/** 倉庫の建築アニメーションの長さ（秒）。最後の部品が置かれるまで */
+export const WAREHOUSE_BUILD_SECONDS = 3.75;

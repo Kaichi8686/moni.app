@@ -233,14 +233,6 @@ function CreateExpandSession({
               >
                 ←
               </motion.button>
-              <motion.p
-                className="text-[11px] font-semibold tracking-wide text-white/90"
-                initial={skipMorph ? false : { opacity: 0 }}
-                animate={{ opacity: phase === "closing" ? 0 : 1 }}
-                transition={{ duration: 0.28, delay: skipMorph ? 0 : 0.16 }}
-              >
-                NEW PROJECT
-              </motion.p>
               <span className="inline-flex min-h-[44px] min-w-[44px]" aria-hidden />
             </header>
 
@@ -252,16 +244,8 @@ function CreateExpandSession({
                 animate={{ opacity: phase === "closing" ? 0 : 1, y: 0 }}
                 transition={{ duration: 0.36, delay: skipMorph ? 0 : 0.14, ease: EASE_OUT }}
               >
-                新規プロジェクト
+                なにを始める？
               </motion.h3>
-              <motion.p
-                className="mt-1.5 shrink-0 text-sm text-zinc-600"
-                initial={skipMorph ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: phase === "closing" ? 0 : 1, y: 0 }}
-                transition={{ duration: 0.34, delay: skipMorph ? 0 : 0.2, ease: EASE_OUT }}
-              >
-                名前と系統を決めて、チームづくりを始めましょう。
-              </motion.p>
 
               <motion.div
                 className="mt-5 min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-3xl bg-white/92 p-4 shadow-[0_12px_40px_rgba(224,72,32,0.12)] ring-1 ring-white/80 backdrop-blur-sm"
