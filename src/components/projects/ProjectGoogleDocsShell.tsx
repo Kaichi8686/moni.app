@@ -1806,7 +1806,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
             }}
           >
             {colorOpen ? (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
+              <div className="moni-rise-in flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
                 {TEXT_COLORS.map((c) => (
                   <button
                     key={c}
@@ -1849,7 +1849,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               </div>
             ) : null}
             {highlightOpen ? (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
+              <div className="moni-rise-in flex flex-wrap items-center gap-1.5 border-b border-[#e8eaed] px-2 py-1.5">
                 <button
                   type="button"
                   aria-label="蛍光ペンなし"
@@ -1908,7 +1908,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               </div>
             ) : null}
             {sizeOpen ? (
-              <div className="border-b border-[#e8eaed] px-2 py-1.5">
+              <div className="moni-rise-in border-b border-[#e8eaed] px-2 py-1.5">
                 <div className="flex items-center gap-2 pb-1.5">
                   <label className="text-[11px] font-semibold text-[#80868b]" htmlFor="doc-font-size">
                     文字サイズ
@@ -1969,7 +1969,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               </div>
             ) : null}
             {alignOpen ? (
-              <div className="flex items-center gap-0.5 border-b border-[#e8eaed] px-1.5 py-1">
+              <div className="moni-rise-in flex items-center gap-0.5 border-b border-[#e8eaed] px-1.5 py-1">
                 <ToolBtn
                   title="左揃え"
                   onClick={() => {
@@ -2003,7 +2003,7 @@ export const ProjectGoogleDocsShell = forwardRef<ProjectGoogleDocsShellHandle, P
               </div>
             ) : null}
             {styleOpen ? (
-              <div className="border-b border-[#e8eaed] px-2 py-1.5">
+              <div className="moni-rise-in border-b border-[#e8eaed] px-2 py-1.5">
                 <p className="pb-1 text-[12px] font-semibold text-[#5f6368]">この行の大きさ</p>
                 <div className="flex flex-wrap gap-1">
                   {(

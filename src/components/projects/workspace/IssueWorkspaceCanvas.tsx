@@ -12,6 +12,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { BoardEmptyStart } from "@/components/projects/workspace/BoardEmptyStart";
 
 function subscribeNever() {
   return () => {};
@@ -963,6 +965,14 @@ export function IssueWorkspaceCanvas({
   const cropDraftRef = useRef<BoardImageCrop | null>(null);
   const [pan, setPan] = useState({ x: 24, y: 24 });
   const [zoom, setZoom] = useState(1);
+  const reduceMotion = useReducedMotion();
+  const viewMotionRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (viewMotionRef.current !== null) cancelAnimationFrame(viewMotionRef.current);
+    },
+    [],
+  );
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const boardRef = useRef(board);
@@ -1282,6 +1292,35 @@ export function IssueWorkspaceCanvas({
     setPan(clampPan(nextPan, z, viewport, bounds));
   }
 
+  function stopViewMotion() {
+    if (viewMotionRef.current === null) return;
+    cancelAnimationFrame(viewMotionRef.current);
+    viewMotionRef.current = null;
+  }
+
+  /** なめらかに寄せる。触られたら、その場で止める */
+  function glideTo(nextZoom: number, nextPan: { x: number; y: number }) {
+    stopViewMotion();
+    const z = clampZoom(nextZoom);
+    const target = clampPan(nextPan, z, viewport, bounds);
+    if (reduceMotion) {
+      setZoom(z);
+      setPan(target);
+      return;
+    }
+    const from = { zoom, x: viewPan.x, y: viewPan.y };
+    let startedAt: number | null = null;
+    const step = (now: number) => {
+      startedAt ??= now;
+      const t = Math.min(1, (now - startedAt) / 420);
+      const eased = 1 - Math.pow(1 - t, 4);
+      setZoom(from.zoom + (z - from.zoom) * eased);
+      setPan({ x: from.x + (target.x - from.x) * eased, y: from.y + (target.y - from.y) * eased });
+      viewMotionRef.current = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    viewMotionRef.current = requestAnimationFrame(step);
+  }
+
   /** 置いたものが全部見える大きさと位置にする */
   function showAll() {
     const boxes = board.items.map(itemBounds).filter((box): box is NonNullable<typeof box> => box !== null);
@@ -1297,7 +1336,7 @@ export function IssueWorkspaceCanvas({
     const roomW = Math.max(1, viewport.w - side * 2);
     const roomH = Math.max(1, viewport.h - top - bottom);
     const z = clampZoom(Math.min(1, roomW / Math.max(1, maxX - minX), roomH / Math.max(1, maxY - minY)));
-    applyView(z, {
+    glideTo(z, {
       x: side + (roomW - (maxX - minX) * z) / 2 - minX * z,
       y: top + (roomH - (maxY - minY) * z) / 2 - minY * z,
     });
@@ -2278,6 +2317,8 @@ export function IssueWorkspaceCanvas({
           userSelect: "none",
         }}
         onContextMenu={(event) => event.preventDefault()}
+        onPointerDownCapture={stopViewMotion}
+        onWheelCapture={stopViewMotion}
         onPointerDown={onCanvasPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -2329,6 +2370,8 @@ export function IssueWorkspaceCanvas({
                     y1={start.y}
                     x2={end.x}
                     y2={end.y}
+                    pathLength={1}
+                    className="moni-line-draw"
                     stroke={arrow.color}
                     strokeWidth={selected ? 3.5 : 2.5}
                     markerEnd="url(#issue-board-arrowhead)"
@@ -2491,11 +2534,11 @@ export function IssueWorkspaceCanvas({
             const zSafe = Math.max(0.05, zoom);
             const selectionStyle = selected
               ? {
-                  boxShadow: `0 0 0 ${3 / zSafe}px ${SELECTION_YELLOW}, 0 0 0 ${6 / zSafe}px ${SELECTION_YELLOW}40, ${2 / zSafe}px ${3 / zSafe}px 0 rgba(0,0,0,0.08)`,
+                  boxShadow: `0 0 0 ${2.5 / zSafe}px ${SELECTION_YELLOW}, 0 0 0 ${7 / zSafe}px ${SELECTION_YELLOW}33, 0 12px 28px rgba(0,0,0,0.12)`,
                 }
               : node.kind === "shape" || node.kind === "text"
                 ? {}
-                : { boxShadow: "2px 3px 0 rgba(0,0,0,0.08)" };
+                : { boxShadow: "0 1px 2px rgba(0,0,0,0.06), 0 6px 18px rgba(0,0,0,0.08)" };
             const handles = renderResizeHandles(node, selected);
 
             if (node.kind === "sheet") {
@@ -2511,7 +2554,7 @@ export function IssueWorkspaceCanvas({
                 <div
                   key={node.id}
                   data-board-node
-                  className={`absolute flex flex-col select-none rounded-sm ${selected ? "overflow-visible" : "overflow-hidden"}`}
+                  className={`moni-pop-in absolute flex flex-col select-none rounded-xl transition-shadow duration-200 ${selected ? "overflow-visible" : "overflow-hidden"}`}
                   style={{
                     left: node.x,
                     top: node.y,
@@ -2534,7 +2577,7 @@ export function IssueWorkspaceCanvas({
                   onPointerDown={(event) => onNodePointerDown(event, node)}
                 >
                   <div
-                    className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm px-2.5 py-2 leading-relaxed whitespace-pre-wrap ${justify}`}
+                    className={`relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl px-2.5 py-2 leading-relaxed whitespace-pre-wrap ${justify}`}
                     style={{
                       fontSize: style.fontSize,
                       color: style.color,
@@ -2757,7 +2800,7 @@ export function IssueWorkspaceCanvas({
                 <div
                   key={node.id}
                   data-board-node
-                  className={`absolute select-none ${selected ? "overflow-visible" : "overflow-hidden"}`}
+                  className={`moni-pop-in absolute select-none ${selected ? "overflow-visible" : "overflow-hidden"}`}
                   style={{
                     left: node.x,
                     top: node.y,
@@ -2800,7 +2843,7 @@ export function IssueWorkspaceCanvas({
               <div
                 key={node.id}
                 data-board-node
-                className={`absolute select-none rounded-sm bg-white ${
+                className={`moni-pop-in absolute select-none rounded-xl bg-white transition-shadow duration-200 ${
                   selected || cropping ? "overflow-visible" : "overflow-hidden"
                 }`}
                 style={{
@@ -2829,7 +2872,7 @@ export function IssueWorkspaceCanvas({
                   onNodePointerDown(event, node);
                 }}
               >
-                <div className={`relative h-full w-full ${cropping ? "overflow-visible" : "overflow-hidden rounded-sm"}`}>
+                <div className={`relative h-full w-full ${cropping ? "overflow-visible" : "overflow-hidden rounded-xl"}`}>
                   {cropping ? (
                     <>
                       {/* いま見えている写真を基準に切り取り。確定後は枠もこの形になる */}
@@ -2938,7 +2981,7 @@ export function IssueWorkspaceCanvas({
               {/* 戻るは画面左上に固定 */}
               {toolbarStart ? (
                 <div
-                  className={`pointer-events-none fixed left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[500] transition-opacity duration-200 ${
+                  className={`moni-fade-in pointer-events-none fixed left-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[500] transition-opacity duration-200 ${
                     toolbarHidden ? "pointer-events-none opacity-0" : "opacity-100"
                   }`}
                 >
@@ -2955,7 +2998,7 @@ export function IssueWorkspaceCanvas({
               {/* ドキュメント同様：右上に Undo / Redo */}
               {canEdit ? (
                 <div
-                  className={`pointer-events-none fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[500] transition-opacity duration-200 ${
+                  className={`moni-fade-in pointer-events-none fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[500] transition-opacity duration-200 ${
                     toolbarHidden ? "pointer-events-none opacity-0" : "opacity-100"
                   }`}
                 >
@@ -3049,39 +3092,37 @@ export function IssueWorkspaceCanvas({
                   )
                 : null}
 
-              {board.items.length === 0 && canEdit && tool === "navigate" && !plusMenuOpen && !toolbarHidden ? (
-                <div className="pointer-events-none fixed inset-0 z-[490] flex items-center justify-center px-6 pb-16">
-                  <div
-                    data-board-ui
-                    className="pointer-events-auto w-full max-w-[320px] rounded-3xl bg-white p-5 text-center shadow-[0_8px_28px_rgba(0,0,0,0.1)]"
-                  >
-                    <p className="text-[17px] font-extrabold text-zinc-900">{tx("ここに自由に広げよう", "Spread out your ideas")}</p>
-                    <p className="mt-1 text-[13px] leading-relaxed text-zinc-600">
-                      {tx("カードや写真を動かしながら考えられます", "Place cards and photos, then move them around as you think")}
-                    </p>
-                    <div className="mt-4 space-y-2">
-                      {(
-                        [
-                          [StickyNote, tx("カードを置く", "Place a card"), () => selectTool("sheet")],
-                          [ImageIcon, uploading ? tx("追加中…", "Adding…") : tx("写真を入れる", "Add a photo"), onRequestPhoto],
-                          [PenLine, tx("手で書く", "Draw by hand"), () => selectTool("pen")],
-                        ] as const
-                      ).map(([Icon, label, run]) => (
-                        <button
-                          key={label}
-                          type="button"
-                          disabled={Boolean(uploading)}
-                          onClick={() => run()}
-                          className="flex min-h-[48px] w-full items-center gap-3 rounded-2xl bg-[#FFF3E0] px-4 text-[15px] font-bold text-[#8A4B00] transition hover:bg-[#FFE8C7] disabled:opacity-50"
-                        >
-                          <Icon className="h-5 w-5" strokeWidth={2.25} aria-hidden />
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : null}
+              <div className="pointer-events-none fixed inset-0 z-[490] flex items-center justify-center pb-10">
+                <AnimatePresence>
+                  {board.items.length === 0 && canEdit && tool === "navigate" && !plusMenuOpen && !toolbarHidden ? (
+                    <BoardEmptyStart
+                      key="start"
+                      onStart={() => {
+                        const center = clientToWorld(window.innerWidth / 2, window.innerHeight / 2 - 20);
+                        placeSheetAt(center.x, center.y);
+                      }}
+                    />
+                  ) : null}
+                  {canEdit && !toolbarHidden && !editingTextId && (tool === "sheet" || tool === "text" || tool === "shape") ? (
+                    // 置く場所を待っている間、置かれるものの影を真ん中で息づかせる
+                    <motion.span
+                      key="ghost"
+                      aria-hidden
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: reduceMotion ? 0 : 0.2 }}
+                    >
+                      <span
+                        className="moni-breathe flex h-24 w-32 items-center justify-center rounded-2xl border-2 border-dashed border-zinc-400 text-zinc-500"
+                        style={{ backgroundColor: tool === "sheet" ? `${SHEET_COLORS[sheetColor].bg}99` : undefined }}
+                      >
+                        <Plus className="h-6 w-6" strokeWidth={2.25} />
+                      </span>
+                    </motion.span>
+                  ) : null}
+                </AnimatePresence>
+              </div>
 
               {/* 下のフローティング操作バー */}
               <div
@@ -3089,19 +3130,15 @@ export function IssueWorkspaceCanvas({
                   toolbarHidden || editingTextId ? "translate-y-[120%]" : "translate-y-0"
                 }`}
               >
-                {toolHint && canEdit ? (
-                  <p
-                    aria-live="polite"
-                    className="pointer-events-none rounded-full bg-zinc-900/85 px-3.5 py-1.5 text-[13px] font-semibold text-white"
-                  >
-                    {toolHint}
-                  </p>
-                ) : null}
+                {/* 画面には出さず、読み上げでだけ次の操作を伝える */}
+                <p className="sr-only" aria-live="polite">
+                  {canEdit ? toolHint : null}
+                </p>
 
                 {tool === "sheet" && canEdit ? (
                   <div
                     data-board-ui
-                    className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-white px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.12)]"
+                    className="moni-rise-in pointer-events-auto flex items-center gap-1.5 rounded-full bg-white/90 ring-1 ring-black/5 backdrop-blur-xl px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.12)]"
                   >
                     {SHEET_COLOR_ORDER.map((color) => (
                       <button
@@ -3122,7 +3159,7 @@ export function IssueWorkspaceCanvas({
                 {tool === "shape" && canEdit && shapePickerOpen ? (
                   <div
                     data-board-ui
-                    className="pointer-events-auto flex flex-col items-center gap-2 rounded-2xl bg-white px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.12)]"
+                    className="moni-rise-in pointer-events-auto flex flex-col items-center gap-2 rounded-2xl bg-white/90 ring-1 ring-black/5 backdrop-blur-xl px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.12)]"
                   >
                     <div className="flex items-center gap-1">
                       {(
@@ -3167,7 +3204,7 @@ export function IssueWorkspaceCanvas({
                 {tool === "pen" && canEdit ? (
                   <div
                     data-board-ui
-                    className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-white px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.12)]"
+                    className="moni-rise-in pointer-events-auto flex items-center gap-1.5 rounded-full bg-white/90 ring-1 ring-black/5 backdrop-blur-xl px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.12)]"
                   >
                     {SHAPE_COLORS.map((color) => (
                       <button
@@ -3198,14 +3235,17 @@ export function IssueWorkspaceCanvas({
                   </div>
                 ) : null}
 
-                <div className="pointer-events-auto flex items-center gap-2">
+                <div className="moni-rise-in pointer-events-auto flex items-center gap-2">
                   {showInsertBar ? (
-                    <div
+                    <motion.div
+                      layout={!reduceMotion}
+                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
                       data-board-ui
-                      className="relative flex items-center gap-0.5 rounded-[22px] bg-white p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.14)]"
+                      style={{ borderRadius: 26 }}
+                      className="relative flex items-center overflow-hidden bg-white/90 p-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.06),0_10px_30px_rgba(0,0,0,0.14)] ring-1 ring-black/5 backdrop-blur-xl"
                     >
                       {insertFanOpen ? (
-                        <div className="flex items-center gap-0.5 origin-right transition-all duration-200 ease-out">
+                        <motion.div key="insert" layout="position" className="flex items-center gap-0.5">
                           <PillIconButton
                             active={false}
                             label={tx("戻る", "Back")}
@@ -3257,9 +3297,9 @@ export function IssueWorkspaceCanvas({
                               selectTool(tool === "arrow" ? "navigate" : "arrow");
                             }}
                           />
-                        </div>
+                        </motion.div>
                       ) : (
-                        <>
+                        <motion.div key="main" layout="position" className="flex items-center gap-0.5">
                           <PillIconButton
                             active={tool === "select"}
                             label={tx("選択", "Select")}
@@ -3297,9 +3337,9 @@ export function IssueWorkspaceCanvas({
                               setPlusMenuOpen(true);
                             }}
                           />
-                        </>
+                        </motion.div>
                       )}
-                    </div>
+                    </motion.div>
                   ) : selectedImage && canEdit ? (
                     <div
                       data-board-ui
@@ -3320,17 +3360,25 @@ export function IssueWorkspaceCanvas({
                     </div>
                   ) : null}
 
-                  {selectedIds.length > 0 && canEdit ? (
-                    <button
-                      type="button"
-                      data-board-ui
-                      onClick={deleteSelected}
-                      className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-white text-rose-600 shadow-[0_8px_28px_rgba(0,0,0,0.14)] active:scale-95"
-                      aria-label={tx("削除", "Delete")}
-                    >
-                      <Trash2 className="h-6 w-6" strokeWidth={2.25} />
-                    </button>
-                  ) : null}
+                  <AnimatePresence>
+                    {selectedIds.length > 0 && canEdit ? (
+                      <motion.button
+                        key="delete"
+                        layout={reduceMotion ? false : "position"}
+                        initial={{ opacity: 0, scale: 0.6 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.6 }}
+                        transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 28 }}
+                        type="button"
+                        data-board-ui
+                        onClick={deleteSelected}
+                        className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-rose-600 shadow-[0_1px_2px_rgba(0,0,0,0.06),0_10px_30px_rgba(0,0,0,0.14)] ring-1 ring-black/5 backdrop-blur-xl"
+                        aria-label={tx("削除", "Delete")}
+                      >
+                        <Trash2 className="h-6 w-6" strokeWidth={2.25} />
+                      </motion.button>
+                    ) : null}
+                  </AnimatePresence>
                 </div>
               </div>
             </>,
@@ -4542,7 +4590,7 @@ function SheetFullscreenEditor({
       />
       <div
         data-board-ui
-        className="fixed left-0 right-0 top-0 z-[600] flex flex-col bg-zinc-200"
+        className="moni-fade-in fixed left-0 right-0 top-0 z-[600] flex flex-col bg-zinc-200"
         style={workspaceCoverStyle}
         role="dialog"
         aria-modal="true"
@@ -4991,17 +5039,14 @@ function SheetFullscreenEditor({
                         setSelectedOverlayIds([]);
                         setOverlayHandlesVisible(false);
                       }}
-                      className={`inline-flex h-11 w-[50px] flex-col items-center justify-center gap-0.5 rounded-2xl disabled:opacity-40 ${
-                        editTool === id ? "bg-[#FFF3E0] text-[#9A5200]" : "text-zinc-800"
+                      className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition duration-200 active:scale-90 disabled:opacity-40 ${
+                        editTool === id ? "bg-zinc-900 text-white" : "text-zinc-800"
                       }`}
                     >
                       {id === "text" ? <Type className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
                       {id === "shape" ? <Shapes className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
                       {id === "photo" ? <ImageIcon className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
                       {id === "pen" ? <PenLine className="h-[18px] w-[18px]" strokeWidth={2.25} /> : null}
-                      <span className="text-[11px] font-bold leading-none" aria-hidden>
-                        {label}
-                      </span>
                     </button>
                   ))}
                 </div>
@@ -5089,7 +5134,7 @@ function SheetFullscreenEditor({
           ) : null}
 
           {canEdit && (editTool === "text" || !editTool) && showSheetChrome ? (
-            <p className="px-3 pb-1 pt-1 text-center text-[13px] font-semibold text-zinc-700">
+            <p className="sr-only" aria-live="polite">
               {editTool === "text"
                 ? tx("カードをタップして文字を置く", "Tap the card to place text")
                 : tx("「文字」を選んで、書きたい場所をタップ", "Choose Text, then tap where you want to write")}
@@ -5574,15 +5619,21 @@ function PillIconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex h-[52px] w-14 flex-col items-center justify-center gap-0.5 rounded-2xl transition active:scale-95 disabled:opacity-40 ${
-        active ? "bg-[#FFF3E0] text-[#9A5200]" : "text-zinc-800 hover:bg-zinc-50"
+      className={`relative inline-flex h-12 w-[52px] items-center justify-center rounded-[20px] transition duration-200 active:scale-90 disabled:opacity-40 ${
+        active ? "text-white" : "text-zinc-800 hover:bg-zinc-900/5"
       }`}
       aria-label={label}
     >
-      <Icon className="h-[22px] w-[22px]" aria-hidden strokeWidth={2.25} />
-      <span className="text-[11px] font-bold leading-none" aria-hidden>
-        {label}
-      </span>
+      {active ? (
+        // 選んだ道具へ、黒い面がすべって移る
+        <motion.span
+          layoutId="board-active-tool"
+          transition={{ type: "spring", stiffness: 480, damping: 36 }}
+          className="absolute inset-0 rounded-[20px] bg-zinc-900"
+          aria-hidden
+        />
+      ) : null}
+      <Icon className="relative h-[22px] w-[22px]" aria-hidden strokeWidth={2} />
     </button>
   );
 }

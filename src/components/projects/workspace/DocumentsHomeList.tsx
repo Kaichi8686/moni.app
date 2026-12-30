@@ -157,10 +157,14 @@ export function DocumentsHomeList({
         </p>
       ) : (
         <ul className="mt-4 space-y-2.5 pb-28">
-          {filtered.map((row) => {
+          {filtered.map((row, index) => {
             const by = row.updated_by ? memberNames?.[row.updated_by] : undefined;
             return (
-              <li key={row.id} className="flex items-stretch overflow-hidden rounded-2xl border border-[#e4e7ea] bg-white">
+              <li
+                key={row.id}
+                style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
+                className="moni-rise-in flex items-stretch overflow-hidden rounded-2xl bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05),0_4px_16px_rgba(0,0,0,0.05)] ring-1 ring-black/5 transition-transform duration-200 has-[button:active]:scale-[0.985]"
+              >
                 <button
                   type="button"
                   onClick={() => onOpen(row.id)}
@@ -201,7 +205,7 @@ export function DocumentsHomeList({
           disabled={docCreating}
           onClick={onCreate}
           aria-label={createLabel}
-          className="fixed bottom-[calc(var(--bottom-nav-clearance)+0.75rem)] right-4 z-30 inline-flex h-14 items-center gap-1.5 rounded-2xl bg-[#FF9600] pl-4 pr-5 text-[15px] font-bold text-white shadow-[0_4px_14px_rgba(0,0,0,0.2)] transition hover:bg-[#F08900] disabled:opacity-50 md:bottom-8"
+          className="moni-rise-in fixed bottom-[calc(var(--bottom-nav-clearance)+0.75rem)] right-4 z-30 inline-flex h-14 items-center gap-1.5 rounded-2xl bg-[#FF9600] pl-4 pr-5 text-[15px] font-bold text-white shadow-[0_4px_14px_rgba(0,0,0,0.2)] transition hover:bg-[#F08900] active:scale-95 disabled:opacity-50 md:bottom-8"
         >
           <Plus className="h-5 w-5" strokeWidth={2.6} aria-hidden />
           {docCreating ? tx("作成中…", "Creating…") : tx("新しく書く", "New")}

@@ -3098,3 +3098,76 @@ html.moni-goal-stuck .project-workspace-header {
     display: none;
   }
 }
+
+/* 作業スペースとドキュメント一覧の動き。scale / translate を個別に使い、位置決めの transform とぶつけない */
+@keyframes moni-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.84;
+  }
+  60% {
+    opacity: 1;
+    scale: 1.025;
+  }
+}
+
+@keyframes moni-rise-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+@keyframes moni-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes moni-line-draw {
+  from {
+    opacity: 0;
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes moni-breathe {
+  50% {
+    scale: 1.07;
+  }
+}
+
+.moni-pop-in {
+  animation: moni-pop-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.moni-rise-in {
+  animation: moni-rise-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.moni-fade-in {
+  animation: moni-fade-in 0.22s ease-out backwards;
+}
+
+.moni-line-draw {
+  animation: moni-line-draw 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.moni-breathe {
+  animation: moni-breathe 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moni-pop-in,
+  .moni-rise-in,
+  .moni-fade-in,
+  .moni-line-draw,
+  .moni-breathe {
+    animation: none;
+  }
+}
