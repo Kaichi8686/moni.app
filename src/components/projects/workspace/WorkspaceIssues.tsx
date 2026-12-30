@@ -9,6 +9,7 @@ import { MissionCelebration } from "@/components/projects/workspace/missions/Mis
 import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
 import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { MissionQuickAddSheet } from "@/components/projects/workspace/missions/MissionQuickAddSheet";
+import { MissionSubmitConfirmDialog } from "@/components/projects/workspace/missions/MissionSubmitConfirmDialog";
 import { MissionCard, MissionRow } from "@/components/projects/workspace/missions/MissionRows";
 import {
   OthersMissionsEntry,
@@ -1266,37 +1267,14 @@ export default function WorkspaceIssues() {
       ) : null}
 
       {confirmMission ? (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-zinc-900/40 p-5">
-          <div
-            role="alertdialog"
-            aria-modal
-            aria-labelledby="mission-confirm-title"
-            className="w-full max-w-sm rounded-[24px] bg-white px-5 pb-5 pt-7 text-center shadow-[0_20px_40px_-12px_rgba(0,0,0,0.3)]"
-          >
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#FF9600] text-white ring-8 ring-[#FFF3E0]">
-              <Check className="h-7 w-7" strokeWidth={3} aria-hidden />
-            </span>
-            <h2 id="mission-confirm-title" className="mt-5 text-[18px] font-black text-[#202124]">
-              {tx("このミッションをクリアにする？", "Mark this mission clear?")}
-            </h2>
-            <p className="mt-1 line-clamp-2 text-[14px] font-medium text-[#202124]">「{confirmMission.title}」</p>
-            <p className="mt-2 text-[12px] text-[#5f6368]">
-              {tx("クリアにすると提出済みになり、あとから戻せません。", "It will be submitted and can’t be undone.")}
-            </p>
-            <div className="mt-5 flex flex-col gap-2">
-              <DuoButton fullWidth onClick={() => void confirmCompleteMission()}>
-                {tx("クリアにする", "Mark clear")}
-              </DuoButton>
-              <button
-                type="button"
-                onClick={() => setConfirmMission(null)}
-                className="mt-1 min-h-11 w-full text-[14px] font-semibold text-[#5f6368] active:opacity-60"
-              >
-                {tx("やめる", "Cancel")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <MissionSubmitConfirmDialog
+          missionTitle={confirmMission.title}
+          heading={tx("このミッションをクリアにする？", "Mark this mission clear?")}
+          note={tx("クリアにすると提出済みになり、あとから戻せません。", "It will be submitted and can’t be undone.")}
+          confirmLabel={tx("クリアにする", "Mark clear")}
+          onCancel={() => setConfirmMission(null)}
+          onConfirm={() => void confirmCompleteMission()}
+        />
       ) : null}
 
       {celebration ? (

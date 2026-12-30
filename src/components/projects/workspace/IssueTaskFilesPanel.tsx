@@ -30,6 +30,7 @@ import {
 import { IssuePhotoViewer } from "@/components/projects/workspace/IssuePhotoViewer";
 import { appendImageToBoard, IssueWorkspaceCanvas } from "@/components/projects/workspace/IssueWorkspaceCanvas";
 import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
+import { MissionSubmitConfirmDialog } from "@/components/projects/workspace/missions/MissionSubmitConfirmDialog";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { wordCountFromDocContent } from "@/lib/projects/documents";
 import { uploadProjectImage } from "@/lib/projects/uploadProjectImage";
@@ -250,6 +251,8 @@ export function IssueTaskFilesPanel({
   const [dueEditOpen, setDueEditOpen] = useState(false);
   const [confirmDeleteIssue, setConfirmDeleteIssue] = useState(false);
   const [deletingIssue, setDeletingIssue] = useState(false);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [openFileId, setOpenFileId] = useState<string | null>(() => {
     const remembered = readIssueWorkOpen(issue.projectId, issue.id);
     if (!remembered) return null;
@@ -285,7 +288,21 @@ export function IssueTaskFilesPanel({
   const editorShellRef = useRef<ProjectGoogleDocsShellHandle>(null);
   const submitted = isMemo ? false : isIssueSubmitted(issue);
   const openFile = files.find((file) => file.id === openFileId) ?? null;
-  const canSubmit = !isMemo && canEdit && !submitted && requiredFilesReady(files);
+  const canSubmit = !isMemo && canEdit && !submitted && !submitting && requiredFilesReady(files);
+
+  async function submitWork() {
+    setConfirmSubmit(false);
+    if (!canSubmit) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      await onSaveWork({ submittedAt: new Date().toISOString(), workFiles: files });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : tx("提出できませんでした", "Couldn’t submit"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   const names = useMemo(() => {
     const map: Record<string, string> = {};
@@ -329,6 +346,7 @@ export function IssueTaskFilesPanel({
     setDocContent("");
     setError("");
     setDueEditOpen(false);
+    setConfirmSubmit(false);
     const remembered = readIssueWorkOpen(issue.projectId, issue.id);
     if (!remembered) {
       setOpenFileId(null);
@@ -1784,6 +1802,17 @@ export function IssueTaskFilesPanel({
       {portalReady
         ? createPortal(
             <>
+              {confirmSubmit && !isMemo ? (
+                <MissionSubmitConfirmDialog
+                  missionTitle={issue.title}
+                  heading={tx("このミッションを提出する？", "Submit this mission?")}
+                  note={tx("提出すると、あとから戻せません。", "This can’t be undone.")}
+                  confirmLabel={tx("提出する", "Submit")}
+                  onCancel={() => setConfirmSubmit(false)}
+                  onConfirm={() => void submitWork()}
+                />
+              ) : null}
+
               {!isMemo ? (
                 <div className="fixed inset-x-0 bottom-0 z-[220] border-t border-zinc-100 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
                   <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
@@ -1796,17 +1825,18 @@ export function IssueTaskFilesPanel({
                     <button
                       type="button"
                       disabled={!canSubmit}
-                      onClick={() => {
-                        if (!requiredFilesReady(files)) return;
-                        void onSaveWork({ submittedAt: new Date().toISOString(), workFiles: files });
-                      }}
+                      onClick={() => setConfirmSubmit(true)}
                       className={`inline-flex min-h-[50px] w-full select-none items-center justify-center rounded-full px-6 text-[17px] font-semibold tracking-[-0.022em] transition-[opacity,transform] duration-100 ease-out active:scale-[0.99] active:opacity-70 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 disabled:active:opacity-40 ${
                         submitted
                           ? "bg-[#F2F2F7] text-[#3C3C43]/60"
                           : "bg-[#FF9600] text-white"
                       }`}
                     >
-                      {submitted ? tx("提出済み", "Submitted") : tx("提出する", "Submit")}
+                      {submitted
+                        ? tx("提出済み", "Submitted")
+                        : submitting
+                          ? tx("提出中…", "Submitting…")
+                          : tx("提出する", "Submit")}
                     </button>
                   </div>
                 </div>
