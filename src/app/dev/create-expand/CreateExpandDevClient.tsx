@@ -2,6 +2,12 @@
 
 import { useRef, useState } from "react";
 import { CreateProjectExpandOverlay } from "@/components/projects/CreateProjectExpandOverlay";
+import {
+  CreateProjectForm,
+  EMPTY_CREATE_PROJECT_FORM,
+  type CreateProjectFormValue,
+} from "@/components/projects/CreateProjectForm";
+import { ProjectBuildOverlay } from "@/components/projects/ProjectBuildOverlay";
 import { CubeCenterExpandBurst } from "@/components/projects/CubeCenterExpandBurst";
 import { CREATE_CUBE_COLOR, CUBE_PRESS_REBOUND_MS } from "@/lib/projects/cubeExpand";
 
@@ -14,7 +20,8 @@ export function CreateExpandDevClient() {
   const [createOpen, setCreateOpen] = useState(false);
   const [projectBurst, setProjectBurst] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const [name, setName] = useState("");
+  const [form, setForm] = useState<CreateProjectFormValue>(EMPTY_CREATE_PROJECT_FORM);
+  const [building, setBuilding] = useState(false);
   const lockRef = useRef(false);
 
   function playPressThen(run: () => void) {
@@ -72,26 +79,19 @@ export function CreateExpandDevClient() {
       />
 
       <CreateProjectExpandOverlay open={createOpen} onClose={() => setCreateOpen(false)}>
-        <div className="space-y-2">
-          <input
-            className="w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-sm"
-            placeholder="名前 *"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <p className="text-[11px] leading-relaxed text-zinc-500">
-            プレビュー用フォームです。保存処理は走りません。
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={!name.trim()}
-          className="mt-4 w-full min-h-[44px] rounded-xl bg-zinc-900 text-sm font-semibold text-white disabled:opacity-50"
-          onClick={() => setCreateOpen(false)}
-        >
-          作成して開く（プレビュー）
-        </button>
+        <CreateProjectForm value={form} onChange={setForm} onSubmit={() => setBuilding(true)} />
       </CreateProjectExpandOverlay>
+
+      {building ? (
+        <ProjectBuildOverlay
+          projectName={form.name}
+          isFirst
+          neighbors={[{ id: "create", level: null }]}
+          ready
+          onCovered={() => setCreateOpen(false)}
+          onEnter={() => setBuilding(false)}
+        />
+      ) : null}
     </div>
   );
 }
