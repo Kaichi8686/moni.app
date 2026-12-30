@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search, SquarePen, X } from "lucide-react";
+import { Search, SquarePen, Users, X } from "lucide-react";
 import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
 import { FollowingChatPicker } from "@/app/messages/_components/FollowingChatPicker";
 import { GroupCreatePicker } from "@/app/messages/_components/GroupCreatePicker";
@@ -48,22 +48,42 @@ function lastMessagePreview(conv: InboxConversation, locale: "ja" | "en"): strin
 
 const PROJECT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function InboxHeader({ onCompose }: { onCompose?: () => void }) {
+export function InboxHeader({
+  onCompose,
+  onCreateGroup,
+}: {
+  onCompose?: () => void;
+  onCreateGroup?: () => void;
+}) {
   const { tx } = useI18n();
   return (
     <header className="sticky top-0 z-10 bg-[#ffffff] pt-[env(safe-area-inset-top,0px)]">
       <div className="flex h-[52px] items-center justify-between pl-4 pr-2">
         <h1 className="text-[22px] font-bold text-zinc-900">{tx("メッセージ", "Messages")}</h1>
-        {onCompose ? (
-          <button
-            type="button"
-            onClick={onCompose}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-zinc-900 active:bg-zinc-100"
-            aria-label={tx("新しいメッセージ", "New message")}
-          >
-            <SquarePen className="h-6 w-6" strokeWidth={1.75} />
-          </button>
-        ) : null}
+        <div className="flex items-center gap-1">
+          {onCreateGroup ? (
+            <button
+              type="button"
+              onClick={onCreateGroup}
+              className="flex h-11 items-center"
+            >
+              <span className="flex h-9 items-center gap-1.5 rounded-full bg-zinc-100 px-3 text-[13px] font-semibold text-zinc-900 active:bg-zinc-200">
+                <Users className="h-4 w-4" aria-hidden />
+                {tx("グループ作成", "New group")}
+              </span>
+            </button>
+          ) : null}
+          {onCompose ? (
+            <button
+              type="button"
+              onClick={onCompose}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-zinc-900 active:bg-zinc-100"
+              aria-label={tx("新しいメッセージ", "New message")}
+            >
+              <SquarePen className="h-6 w-6" strokeWidth={1.75} />
+            </button>
+          ) : null}
+        </div>
       </div>
     </header>
   );
@@ -348,6 +368,7 @@ export function InboxList() {
       <div className="min-h-[100dvh] w-full pb-bottom-nav">
         <InboxHeader
           onCompose={userId && !scopedProjectId ? () => setShowFollowingPicker(true) : undefined}
+          onCreateGroup={userId && !scopedProjectId ? () => setShowGroupCreate(true) : undefined}
         />
         <div className="px-4 pb-2">
           <div className="flex h-10 items-center gap-2 rounded-[10px] bg-zinc-100 px-3">
