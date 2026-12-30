@@ -6,6 +6,8 @@ export type AvatarOption = {
   labelEn: string;
   /** CSS color or pattern key used by the renderer */
   swatch?: string;
+  /** がんばりで解放される服の条件。無ければだれでも選べる */
+  unlock?: { type: "streak"; days: number } | { type: "award" };
 };
 
 /** 参考チャート：男性16種 + 女性16種 */
@@ -116,6 +118,12 @@ export const CLOTHES_STYLES: AvatarOption[] = [
   { id: "shirt_navy", labelJa: "ネイビーシャツ", labelEn: "Navy shirt", swatch: "#1e3a5f" },
   { id: "hoodie_olive", labelJa: "オリーブパーカー", labelEn: "Olive hoodie", swatch: "#556b2f" },
   { id: "sweater_cream", labelJa: "クリームセーター", labelEn: "Cream sweater", swatch: "#f5e6c8" },
+  // —— ごほうび（形は id の hoodie / sweater / shirt で決まる） ——
+  { id: "hoodie_flame", labelJa: "炎のパーカー", labelEn: "Flame hoodie", swatch: "#dc2626", unlock: { type: "streak", days: 3 } },
+  { id: "sweater_sakura", labelJa: "桜セーター", labelEn: "Sakura sweater", swatch: "#f472b6", unlock: { type: "streak", days: 7 } },
+  { id: "hoodie_galaxy", labelJa: "銀河パーカー", labelEn: "Galaxy hoodie", swatch: "#6d28d9", unlock: { type: "streak", days: 14 } },
+  { id: "sweater_midnight", labelJa: "漆黒セーター", labelEn: "Midnight sweater", swatch: "#18181b", unlock: { type: "streak", days: 30 } },
+  { id: "shirt_award", labelJa: "金のシャツ", labelEn: "Golden shirt", swatch: "#eab308", unlock: { type: "award" } },
 ];
 
 export const PANTS_STYLES: AvatarOption[] = [

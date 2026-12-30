@@ -26,10 +26,7 @@ import { buildSituationWorkspacePhaseRows } from "@/lib/projects/situationWorksp
 import { saveCoachingContextPatch } from "@/lib/projects/saveCoachingContextPatch";
 import type { UserSituation } from "@/lib/projects/userSituation";
 import { isValidProjectUuid, normalizeProjectIdParam } from "@/lib/projects/validateProjectId";
-import { logProjectActivity } from "@/lib/projects/projectActivity";
-import { recordUserActivity } from "@/lib/gamification/recordUserActivity";
-import { OFFICE_POINTS_ISSUE_DONE } from "@/lib/project-office/constants";
-import { awardOfficePoints } from "@/lib/project-office/store";
+import { recordIssueDone } from "@/lib/projects/recordIssueDone";
 import { HOME_PROJECTS_HREF } from "@/lib/navigation/homeProjects";
 import { leaveProject as leaveProjectApi } from "@/lib/projects/leaveProject";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -548,14 +545,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       if (err) throw new Error(err.message);
       setIssues((prev) => prev.map((i) => (i.id === issueId ? { ...i, status, updatedAt } : i)));
       if (status === "done" && uid && issue) {
-        void logProjectActivity(supabase, {
-          projectId,
-          userId: uid,
-          kind: "issue_done",
-          body: `ミッションを完了: ${issue.title}`,
-        });
-        void recordUserActivity(supabase, uid).catch(() => undefined);
-        void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
+        void recordIssueDone(supabase, { projectId, userId: uid, title: issue.title }).catch(() => undefined);
       }
     },
     [canEdit, issues, projectId, uid],
@@ -874,14 +864,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
       }
       if (err) throw new Error(err.message);
       if (uid) {
-        void logProjectActivity(supabase, {
-          projectId,
-          userId: uid,
-          kind: "issue_done",
-          body: `ミッションを完了: ${issue.title}`,
-        });
-        void recordUserActivity(supabase, uid).catch(() => undefined);
-        void awardOfficePoints(supabase, projectId, OFFICE_POINTS_ISSUE_DONE).catch(() => undefined);
+        void recordIssueDone(supabase, { projectId, userId: uid, title: issue.title }).catch(() => undefined);
       }
       await reload();
     },
@@ -1055,6 +1038,9 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
           body: `ミッション「${issue.title}」が提出されました。`,
           excludeUserId: uid,
         });
+        if (issue.status !== "done") {
+          void recordIssueDone(supabase, { projectId, userId: uid, title: issue.title }).catch(() => undefined);
+        }
       }
       setIssues((prev) =>
         prev.map((item) =>

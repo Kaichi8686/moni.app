@@ -34,6 +34,7 @@ import {
 import { useRoadmapProject } from "@/lib/roadmap/useRoadmapProject";
 import { WAYPOINT_PROMPT_EVERY } from "@/lib/roadmap/stepPrompts";
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
+import { ProjectMomentumCard } from "@/components/projects/workspace/ProjectMomentumCard";
 import { ProjectOfficePreview } from "@/components/project-office/ProjectOfficePreview";
 
 export default function WorkspaceOverview() {
@@ -332,6 +333,7 @@ export default function WorkspaceOverview() {
 
       <div className="mx-auto max-w-3xl space-y-7 pt-7">
         <ProjectDeletionVoteBanner />
+        <ProjectMomentumCard key={projectId} projectId={projectId} userId={uid} members={project.members} />
         <section>
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-zinc-950 sm:text-lg">{tx("ロードマップ", "Roadmap")}</h2>

@@ -2,6 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type ProjectActivityKind = "task_done" | "issue_done" | "comment" | "phase" | "member";
 
+/** 記録が増えたことを画面に伝えるイベント名 */
+export const PROJECT_ACTIVITY_EVENT = "moni:project-activity";
+
 export async function logProjectActivity(
   client: SupabaseClient,
   input: { projectId: string; userId: string; kind: ProjectActivityKind; body: string },
@@ -15,6 +18,7 @@ export async function logProjectActivity(
   if (error && error.code !== "42P01") {
     console.warn("project_activity_events:", error.message);
   }
+  if (!error && typeof window !== "undefined") window.dispatchEvent(new Event(PROJECT_ACTIVITY_EVENT));
 }
 
 export async function resolveActivityDisplayName(

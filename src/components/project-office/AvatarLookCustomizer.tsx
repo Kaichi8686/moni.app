@@ -9,7 +9,7 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { Check, Dices, RotateCcw } from "lucide-react";
+import { Check, Dices, Lock, RotateCcw } from "lucide-react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
@@ -27,6 +27,9 @@ import {
   SKIN_TONES,
   type AvatarOption,
 } from "@/lib/project-office/avatarLooks";
+import { loadPersonalRecord } from "@/lib/gamification/loadMomentum";
+import type { PersonalRecord } from "@/lib/gamification/momentum";
+import { isSkinUnlocked } from "@/lib/project-office/skins";
 import { loadAvatarLook, saveAvatarLook } from "@/lib/project-office/store";
 import type { AvatarLook } from "@/lib/project-office/types";
 import { supabase } from "@/lib/supabase";
@@ -67,6 +70,7 @@ export function AvatarLookCustomizer({ userId }: Props) {
   const [error, setError] = useState("");
   const [tab, setTab] = useState<TabId>("hair");
   const [hairGroup, setHairGroup] = useState<"m" | "f">("m");
+  const [record, setRecord] = useState<PersonalRecord>({ best: 0, awards: 0 });
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +84,23 @@ export function AvatarLookCustomizer({ userId }: Props) {
       cancelled = true;
     };
   }, [userId]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let cancelled = false;
+    loadPersonalRecord(supabase, userId)
+      .then((r) => {
+        if (!cancelled) setRecord(r);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // 一度着た服は、記録が読めなくても着たままにできる
+  const canWear = (id: string) => id === savedLook.clothes || isSkinUnlocked(id, record);
+  const locked = !canWear(look.clothes);
 
   const dirty = !sameLook(look, savedLook);
   const focus = TABS.find((t) => t.id === tab)?.focus ?? "body";
@@ -101,13 +122,13 @@ export function AvatarLookCustomizer({ userId }: Props) {
       eyes: pick(EYE_STYLES).id,
       nose: pick(NOSE_STYLES).id,
       mouth: pick(MOUTH_STYLES).id,
-      clothes: pick(CLOTHES_STYLES).id,
+      clothes: pick(CLOTHES_STYLES.filter((o) => canWear(o.id))).id,
       pants: pick(PANTS_STYLES).id,
     });
   }
 
   async function onSave() {
-    if (!dirty || saving) return;
+    if (!dirty || locked || saving) return;
     setSaving(true);
     setError("");
     try {
@@ -249,7 +270,21 @@ export function AvatarLookCustomizer({ userId }: Props) {
           <ColorRow options={SKIN_TONES} value={look.skin} onChange={(id) => patch({ skin: id })} tx={tx} />
         ) : null}
         {tab === "tops" ? (
-          <ColorRow options={CLOTHES_STYLES} value={look.clothes} onChange={(id) => patch({ clothes: id })} tx={tx} />
+          <>
+            <ColorRow
+              options={CLOTHES_STYLES}
+              value={look.clothes}
+              onChange={(id) => patch({ clothes: id })}
+              isLocked={(id) => !canWear(id)}
+              tx={tx}
+            />
+            <p className="mt-3 px-1 text-[12px] text-zinc-500">
+              {tx(
+                `鍵つきの服は、プロジェクトを続けると着られます（あなたの最長 ${record.best}日連続）`,
+                `Keep your projects moving to unlock the rest (your best: ${record.best} days)`,
+              )}
+            </p>
+          </>
         ) : null}
         {tab === "bottoms" ? (
           <ColorRow options={PANTS_STYLES} value={look.pants} onChange={(id) => patch({ pants: id })} tx={tx} />
@@ -260,10 +295,10 @@ export function AvatarLookCustomizer({ userId }: Props) {
       <div className="mt-3">
         <button
           type="button"
-          disabled={!dirty || saving}
+          disabled={!dirty || locked || saving}
           onClick={() => void onSave()}
           className={`flex h-12 w-full items-center justify-center gap-1.5 rounded-full text-[15px] font-bold ${PRESS} ${
-            dirty
+            dirty && !locked
               ? "bg-[#C24A22] text-white shadow-[0_6px_16px_rgba(194,74,34,0.25)]"
               : "bg-zinc-100 text-zinc-400"
           }`}
@@ -275,6 +310,8 @@ export function AvatarLookCustomizer({ userId }: Props) {
               <Check className="h-4 w-4" aria-hidden />
               {tx("保存しました", "Saved")}
             </>
+          ) : locked ? (
+            tx("まだ着られない服です", "This outfit is still locked")
           ) : dirty ? (
             tx("このアバターで保存", "Save this avatar")
           ) : (
@@ -371,15 +408,24 @@ function ImageGrid({
   );
 }
 
+function unlockLabel(unlock: NonNullable<AvatarOption["unlock"]>, tx: (ja: string, en: string) => string) {
+  return unlock.type === "streak"
+    ? tx(`${unlock.days}日連続で解放`, `${unlock.days}-day streak`)
+    : tx("月間最優秀社員", "Employee of the month");
+}
+
 function ColorRow({
   options,
   value,
   onChange,
+  isLocked,
   tx,
 }: {
   options: AvatarOption[];
   value: string;
   onChange: (id: string) => void;
+  /** 鍵つきでも試着はできる（保存はできない） */
+  isLocked?: (id: string) => boolean;
   tx: (ja: string, en: string) => string;
 }) {
   return (
@@ -400,13 +446,18 @@ function ColorRow({
               }`}
               style={{ background: opt.swatch ?? "#e5e7eb" }}
             >
-              {active ? (
+              {isLocked?.(opt.id) ? (
+                <Lock className="h-4 w-4 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.5)]" strokeWidth={2.5} aria-hidden />
+              ) : active ? (
                 <Check className="h-5 w-5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.4)]" strokeWidth={3} aria-hidden />
               ) : null}
             </span>
             <span className={`text-[11px] font-medium ${active ? "text-[#C24A22]" : "text-zinc-500"}`}>
               {tx(opt.labelJa, opt.labelEn)}
             </span>
+            {opt.unlock && isLocked?.(opt.id) ? (
+              <span className="-mt-1 text-[11px] text-zinc-500">{unlockLabel(opt.unlock, tx)}</span>
+            ) : null}
           </button>
         );
       })}

@@ -15,6 +15,7 @@ import { phaseOrderChanges } from "@/lib/roadmap/reorderRoad";
 import { logRoadmapPhaseAchievedActivity } from "@/lib/projects/projectActivity";
 import { notifyProjectMembers } from "@/lib/projects/workspaceNotifications";
 import { OFFICE_POINTS_ROADMAP_ACHIEVED } from "@/lib/project-office/constants";
+import { recordUserActivity } from "@/lib/gamification/recordUserActivity";
 import { awardOfficePoints } from "@/lib/project-office/store";
 
 function isMissingTable(err: { message?: string } | null): boolean {
@@ -179,6 +180,7 @@ export function useRoadmapProject(projectId: string) {
             userId: uid,
             phaseTitle: title,
           });
+          void recordUserActivity(supabase, uid).catch(() => undefined);
         }
         void notifyProjectMembers(supabase, {
           projectId,

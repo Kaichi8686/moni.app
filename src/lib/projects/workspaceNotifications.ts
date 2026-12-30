@@ -8,6 +8,7 @@ export const WORKSPACE_NOTIFICATION_TYPES = [
   "recruitment_applied",
   "issue_submitted",
   "roadmap_achieved",
+  "member_nudge",
 ] as const;
 
 export type WorkspaceNotificationType = (typeof WORKSPACE_NOTIFICATION_TYPES)[number];
@@ -173,6 +174,8 @@ export function formatWorkspaceNotificationBody(type: string, body: string): str
       return "ミッションが提出されました。";
     case "roadmap_achieved":
       return "ロードマップが達成されました。";
+    case "member_nudge":
+      return "仲間が声をかけています。";
     default:
       return "新しいお知らせがあります。";
   }

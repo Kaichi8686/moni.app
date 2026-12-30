@@ -1,3 +1,4 @@
+import { recordIssueDone } from "@/lib/projects/recordIssueDone";
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAuthedUserId } from "@/lib/auth/getAuthedUserId";
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest) {
         ? metadata.task_id
         : null;
     const { data: issue } = linkedId
-      ? await admin.from("project_issues").select("id, project_id, status, labels").eq("id", linkedId).maybeSingle()
+      ? await admin.from("project_issues").select("id, project_id, title, status, labels").eq("id", linkedId).maybeSingle()
       : { data: null };
     if (issue) {
       // metadata は送信者が書いた値。登録先の課題を触ってよいかは本人の所属で確かめる
@@ -202,6 +203,13 @@ export async function POST(req: NextRequest) {
           ({ error: issueError } = await updateIssue({ status: patch.status }));
         }
         if (issueError) return reply("ミッションタブを更新できませんでした", 500);
+        if (action.type === "task_toggle" && result.metadata.status === "done" && issue.status !== "done") {
+          await recordIssueDone(admin, {
+            projectId: issue.project_id as string,
+            userId: auth.userId,
+            title: issue.title as string,
+          }).catch(() => undefined);
+        }
       }
       return NextResponse.json({ metadata: result.metadata });
     }
