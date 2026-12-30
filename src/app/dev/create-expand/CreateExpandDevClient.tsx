@@ -74,6 +74,7 @@ export function CreateExpandDevClient() {
         open={projectBurst}
         color="#0ea5e9"
         onCovered={() => {
+          setBuilding(false);
           window.setTimeout(() => setProjectBurst(false), 350);
         }}
       />
@@ -89,7 +90,7 @@ export function CreateExpandDevClient() {
           neighbors={[{ id: "create", level: null }]}
           ready
           onCovered={() => setCreateOpen(false)}
-          onEnter={() => setBuilding(false)}
+          onEnter={() => setProjectBurst(true)}
         />
       ) : null}
     </div>

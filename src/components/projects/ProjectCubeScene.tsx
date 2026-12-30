@@ -20,10 +20,9 @@ import {
 } from "@/components/project-office/StreetTown";
 import { projectLineShortLabel } from "@/lib/projects/roadmapTemplates";
 import type { ProjectRow } from "@/lib/projects/types";
-import { projectHashIndex } from "@/lib/projects/projectCardVisual";
 import {
   CUBE_PRESS_REBOUND_MS,
-  PROJECT_CUBE_FACE_HEX,
+  hexForProject,
 } from "@/lib/projects/cubeExpand";
 import { stageForPoints } from "@/lib/project-office/expansion";
 import { EXPANSION_STAGES } from "@/lib/project-office/constants";
@@ -55,10 +54,6 @@ type CubeItem = { kind: "project"; project: ProjectRow } | { kind: "create"; id:
 const NAV_BTN =
   "absolute top-1/2 z-30 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-800 shadow-md transition hover:bg-zinc-50 active:scale-95 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-100 sm:h-14 sm:w-14";
 
-function hexForProject(id: string) {
-  return PROJECT_CUBE_FACE_HEX[projectHashIndex(id, PROJECT_CUBE_FACE_HEX.length)] ?? "#52525b";
-}
-
 /**
  * 画面の形からカメラの距離と区画の間隔を決める。
  * 選んだ建物が大きく中央に映り、となりは端に少しだけ見えるよう、横長の画面では区画の間を広げる。
@@ -71,6 +66,11 @@ export function streetLayout(width: number, height: number) {
   const halfW = dist * tanH;
   const spacing = Math.max(MIN_LOT_SPACING, halfW + BUILDING_HALF - NEIGHBOR_PEEK);
   return { dist, spacing };
+}
+
+/** 押した建物が縮んで戻るときの、次のコマの大きさ */
+export function nextTapScale(current: number, pressed: boolean) {
+  return current + ((pressed ? 0.94 : 1) - current) * 0.28;
 }
 
 /** 通りに建つ1軒。真ん中の建物だけ、押すと中に入れる */
@@ -99,8 +99,7 @@ function StreetBuilding({
   useFrame(() => {
     const g = group.current;
     if (!g) return;
-    const target = pressed.current ? 0.94 : 1;
-    tapScale.current += (target - tapScale.current) * 0.28;
+    tapScale.current = nextTapScale(tapScale.current, pressed.current);
     g.scale.setScalar(tapScale.current);
   });
 

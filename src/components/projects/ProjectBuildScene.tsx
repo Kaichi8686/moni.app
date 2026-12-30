@@ -9,7 +9,7 @@ import { OfficeBuilding3D } from "@/components/project-office/OfficeBuilding3D";
 import { CAM_FOV, GROUND_Y, RENDER_RANGE } from "@/components/project-office/StreetTown";
 import { Warehouse3D } from "@/components/project-office/Warehouse3D";
 import { WAREHOUSE_BUILD_SECONDS } from "@/lib/project-office/constants";
-import { StreetScenery, streetLayout, wrapIndex } from "@/components/projects/ProjectCubeScene";
+import { StreetScenery, nextTapScale, streetLayout, wrapIndex } from "@/components/projects/ProjectCubeScene";
 
 /** 空き地が片づくまでの秒数 */
 const CLEAR_SECONDS = 0.3;
@@ -23,6 +23,8 @@ type Props = {
   clock: BuildClock;
   /** 新しい建物の右どなりから、通りを一周する順番 */
   neighbors: BuildNeighbor[];
+  /** 「中に入る」で建物が押されているか */
+  isPressed: () => boolean;
   /** 最初の絵が描けたとき */
   onReady: () => void;
 };
@@ -44,20 +46,30 @@ function ClearingLot({ clock }: { clock: BuildClock }) {
   );
 }
 
-/** 組み上がったら、ひと弾みする */
-function FinishBounce({ clock, children }: { clock: BuildClock; children: ReactNode }) {
+/** 組み上がったら、ひと弾みする。押されたら通りの建物と同じように縮んで戻る */
+function NewBuilding({
+  clock,
+  isPressed,
+  children,
+}: {
+  clock: BuildClock;
+  isPressed: () => boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<Group>(null);
+  const tapScale = useRef(1);
   useFrame(() => {
     const g = ref.current;
     if (!g) return;
     const t = (clock() - WAREHOUSE_BUILD_SECONDS) / BOUNCE_SECONDS;
     const squash = t > 0 && t < 1 ? Math.sin(t * Math.PI * 2) * (1 - t) * 0.09 : 0;
-    g.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6);
+    tapScale.current = nextTapScale(tapScale.current, isPressed());
+    g.scale.set(1 + squash * 0.6, 1 - squash, 1 + squash * 0.6).multiplyScalar(tapScale.current);
   });
   return <group ref={ref}>{children}</group>;
 }
 
-function BuildStreet({ clock, neighbors, onReady }: Props) {
+function BuildStreet({ clock, neighbors, isPressed, onReady }: Props) {
   const size = useThree((st) => st.size);
   const { dist, spacing } = streetLayout(size.width, size.height);
   const frames = useRef(0);
@@ -82,9 +94,9 @@ function BuildStreet({ clock, neighbors, onReady }: Props) {
     <StreetScenery centerIndex={0} spacing={spacing} dist={dist} height={NYC_BUILDING_HEIGHT[0]}>
       <group position={[0, GROUND_Y, 0]}>
         <ClearingLot clock={clock} />
-        <FinishBounce clock={clock}>
+        <NewBuilding clock={clock} isPressed={isPressed}>
           <Warehouse3D buildClock={clock} />
-        </FinishBounce>
+        </NewBuilding>
       </group>
       {around.map(({ item, index }) => (
         <group key={index} position={[index * spacing, GROUND_Y, 0]}>
