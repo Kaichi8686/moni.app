@@ -230,7 +230,7 @@ export function IssueModal({
               <IssueStatusBadge status={activeIssue.status} />
             </div>
             <h3 className="text-lg font-semibold text-[#1A1A1A]">{activeIssue.title}</h3>
-            {activeIssue.description ? <p className="whitespace-pre-wrap text-sm text-[#6B7280]">{activeIssue.description}</p> : null}
+            {stripWorkMarker(activeIssue.description) ? <p className="whitespace-pre-wrap text-sm text-[#6B7280]">{stripWorkMarker(activeIssue.description)}</p> : null}
             <dl className="grid gap-1 text-[12px] text-[#6B7280]">
               <div className="flex gap-2">
                 <dt className="shrink-0 font-medium text-[#9CA3AF]">{tx("担当", "Assignees")}</dt>
