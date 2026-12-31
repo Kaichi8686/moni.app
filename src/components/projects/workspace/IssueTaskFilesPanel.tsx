@@ -1385,7 +1385,13 @@ export function IssueTaskFilesPanel({
             </p>
           ) : null}
           {people.some((person) => person.id === uid) ? (
-            <MissionTeamButton issueId={issue.id} projectId={issue.projectId} peopleCount={people.length} />
+            <MissionTeamButton
+              issueId={issue.id}
+              projectId={issue.projectId}
+              title={issue.title}
+              people={people}
+              uid={uid}
+            />
           ) : null}
         </div>
       ) : (

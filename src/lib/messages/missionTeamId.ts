@@ -12,18 +12,10 @@ export function missionTeamConversationId(issueId: string): string {
 }
 
 /**
- * チャットに足す人。まだ入っていない「やる人」を入れる。
- * 自分で抜けた人は勝手に戻さない（本人がボタンを押したときだけ戻る）。
+ * 作るときに入れる人。選べるのはミッションの「やる人」だけで、作る本人は必ず入る。
+ * 選んだ人が送られてこなければ、やる人全員にする。
  */
-export function missionTeamToAdd(input: {
-  callerId: string;
-  peopleIds: string[];
-  currentIds: string[];
-  leftIds: string[];
-}): string[] {
-  const current = new Set(input.currentIds);
-  const left = new Set(input.leftIds);
-  return [...new Set([input.callerId, ...input.peopleIds])].filter(
-    (id) => !current.has(id) && (id === input.callerId || !left.has(id)),
-  );
+export function missionTeamMembers(callerId: string, peopleIds: string[], chosen: unknown): string[] {
+  const picked = Array.isArray(chosen) ? peopleIds.filter((id) => chosen.includes(id)) : peopleIds;
+  return [...new Set([callerId, ...picked])];
 }
