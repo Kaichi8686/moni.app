@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search, SquarePen, Users, X } from "lucide-react";
+import { Search, Users, X } from "lucide-react";
 import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
-import { FollowingChatPicker } from "@/app/messages/_components/FollowingChatPicker";
 import { GroupCreatePicker } from "@/app/messages/_components/GroupCreatePicker";
 import { InboxVoteCards } from "@/app/messages/_components/InboxVoteCards";
 import { InboxListSkeleton } from "@/components/ui/Skeleton";
@@ -48,42 +47,20 @@ function lastMessagePreview(conv: InboxConversation, locale: "ja" | "en"): strin
 
 const PROJECT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function InboxHeader({
-  onCompose,
-  onCreateGroup,
-}: {
-  onCompose?: () => void;
-  onCreateGroup?: () => void;
-}) {
+export function InboxHeader({ onCreateGroup }: { onCreateGroup?: () => void }) {
   const { tx } = useI18n();
   return (
     <header className="sticky top-0 z-10 bg-[#ffffff] pt-[env(safe-area-inset-top,0px)]">
-      <div className="flex h-[52px] items-center justify-between pl-4 pr-2">
+      <div className="flex h-[52px] items-center justify-between px-4">
         <h1 className="text-[22px] font-bold text-zinc-900">{tx("メッセージ", "Messages")}</h1>
-        <div className="flex items-center gap-1">
-          {onCreateGroup ? (
-            <button
-              type="button"
-              onClick={onCreateGroup}
-              className="flex h-11 items-center"
-            >
-              <span className="flex h-9 items-center gap-1.5 rounded-full bg-zinc-100 px-3 text-[13px] font-semibold text-zinc-900 active:bg-zinc-200">
-                <Users className="h-4 w-4" aria-hidden />
-                {tx("グループ作成", "New group")}
-              </span>
-            </button>
-          ) : null}
-          {onCompose ? (
-            <button
-              type="button"
-              onClick={onCompose}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-zinc-900 active:bg-zinc-100"
-              aria-label={tx("新しいメッセージ", "New message")}
-            >
-              <SquarePen className="h-6 w-6" strokeWidth={1.75} />
-            </button>
-          ) : null}
-        </div>
+        {onCreateGroup ? (
+          <button type="button" onClick={onCreateGroup} className="flex h-11 items-center">
+            <span className="flex h-9 items-center gap-1.5 rounded-full bg-zinc-100 px-3 text-[13px] font-semibold text-zinc-900 active:bg-zinc-200">
+              <Users className="h-4 w-4" aria-hidden />
+              {tx("グループ作成", "New group")}
+            </span>
+          </button>
+        ) : null}
       </div>
     </header>
   );
@@ -98,7 +75,6 @@ export function InboxList() {
   const [searchQuery, setSearchQuery] = useState("");
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showFollowingPicker, setShowFollowingPicker] = useState(false);
   const [showGroupCreate, setShowGroupCreate] = useState(false);
   const [followingIds, setFollowingIds] = useState<Set<string>>(() => new Set());
   const [projectPeerIds, setProjectPeerIds] = useState<Set<string>>(new Set());
@@ -354,8 +330,8 @@ export function InboxList() {
     }
     if (searchQuery.trim()) return tx("一致するトークがありません", "No matching chats");
     return tx(
-      "まだトークがありません。右上のボタンから始められます。",
-      "No chats yet. Tap the button at the top right to start one.",
+      "まだトークがありません。相手のプロフィールか、右上の「グループ作成」から始められます。",
+      "No chats yet. Start one from someone’s profile, or tap “New group” at the top right.",
     );
   })();
 
@@ -367,7 +343,6 @@ export function InboxList() {
       */}
       <div className="min-h-[100dvh] w-full pb-bottom-nav">
         <InboxHeader
-          onCompose={userId && !scopedProjectId ? () => setShowFollowingPicker(true) : undefined}
           onCreateGroup={userId && (!scopedProjectId || scopedMemberOk) ? () => setShowGroupCreate(true) : undefined}
         />
         <div className="px-4 pb-2">
@@ -437,21 +412,6 @@ export function InboxList() {
           )}
         </div>
       </div>
-
-      {showFollowingPicker && userId ? (
-        <FollowingChatPicker
-          currentUserId={userId}
-          onClose={() => setShowFollowingPicker(false)}
-          onCreateGroup={() => {
-            setShowFollowingPicker(false);
-            setShowGroupCreate(true);
-          }}
-          onOpened={() => {
-            setShowFollowingPicker(false);
-            void load({ syncPeers: false });
-          }}
-        />
-      ) : null}
 
       {showGroupCreate && userId ? (
         <GroupCreatePicker
