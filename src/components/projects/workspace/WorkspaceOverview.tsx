@@ -333,6 +333,7 @@ export default function WorkspaceOverview() {
 
       <div className="mx-auto max-w-3xl space-y-7 pt-7">
         <ProjectDeletionVoteBanner />
+        <OutlookEntry />
         <section>
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-zinc-950 sm:text-lg">{tx("ロードマップ", "Roadmap")}</h2>
@@ -562,8 +563,6 @@ export default function WorkspaceOverview() {
                 </button>
             </div>
           )}
-
-          <OutlookEntry className="mt-6" />
 
           <div className="mt-6">
             <OverviewDueSoonTasks

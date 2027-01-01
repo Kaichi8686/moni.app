@@ -1252,7 +1252,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
     (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/(?:overview|roadmap|outlook))?\/?$/)));
   /** 活動（オーバーフローメニュー）はヘッダー・タブなし（戻るは画面側） */
   const isActivityPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/activity\/?$/));
-  /** 見通し（いまやること・あとで向き合う課題） */
+  /** 見通し（いまやる・これから・課題のリスト） */
   const isOutlookPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/outlook\/?$/));
   const isMembersPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/members\/?$/));
   const isSchedulePage = Boolean(pathname?.match(/^\/projects\/[^/]+\/schedule\/?$/));
