@@ -15,7 +15,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Home, ListTodo, Mail, Search, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Home, ListTodo, Mail, Search, Sparkles, Telescope } from "lucide-react";
 import { useVirtualKeyboardOpen } from "@/hooks/useVirtualKeyboardOpen";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { HOME_PROJECTS_HREF, resolveHomeProjectsHref } from "@/lib/navigation/homeProjects";
@@ -78,6 +78,10 @@ function isProjectIssuesPath(pathname: string): boolean {
   return /^\/projects\/[0-9a-f-]{36}\/issues(?:\/|$)/i.test(pathname);
 }
 
+function isProjectOutlookPath(pathname: string): boolean {
+  return /^\/projects\/[0-9a-f-]{36}\/outlook(?:\/|$)/i.test(pathname);
+}
+
 function isProjectRecruitPath(pathname: string): boolean {
   return /^\/projects\/[0-9a-f-]{36}\/recruit(?:\/|$)/i.test(pathname);
 }
@@ -93,7 +97,7 @@ function isProjectIdeasPath(pathname: string): boolean {
 
 function resolveProjectScopedHref(
   pathname: string,
-  suffix: "issues" | "recruit" | "coach",
+  suffix: "issues" | "recruit" | "coach" | "outlook",
   lastProjectId?: string | null,
 ): string {
   const fromPath = pathname.match(/^\/projects\/([0-9a-f-]{36})(?:\/|$)/i);
@@ -109,6 +113,10 @@ function resolveProjectIssuesHref(pathname: string, lastProjectId?: string | nul
 
 function resolveProjectCoachHref(pathname: string, lastProjectId?: string | null): string {
   return resolveProjectScopedHref(pathname, "coach", lastProjectId);
+}
+
+function resolveProjectOutlookHref(pathname: string, lastProjectId?: string | null): string {
+  return resolveProjectScopedHref(pathname, "outlook", lastProjectId);
 }
 
 function subscribeLastProject(onStoreChange: () => void) {
@@ -144,7 +152,8 @@ const PROJECT_ITEM: NavItem = {
     const m = p.match(/^\/projects\/([0-9a-f-]{36})(?:\/(.*))?$/i);
     if (!m) return false;
     const rest = m[2] ?? "";
-    // 課題・AI（旧募集）は開いたクラスタ側の専用タブ
+    // 見通し・課題・AI（旧募集）は開いたクラスタ側の専用タブ
+    if (rest === "outlook" || rest.startsWith("outlook/")) return false;
     if (rest === "issues" || rest.startsWith("issues/")) return false;
     if (rest === "coach" || rest.startsWith("coach/")) return false;
     if (rest === "recruit" || rest.startsWith("recruit/")) return false;
@@ -193,7 +202,7 @@ const CLOSED_TABS: NavItem[] = [
   },
 ];
 
-/** Open (project cluster): Messages / Issues / AI */
+/** Open (project cluster): Messages / Outlook / Issues / AI */
 const OPEN_TABS: NavItem[] = [
   {
     id: PROJECT_MAIL_ID,
@@ -202,6 +211,14 @@ const OPEN_TABS: NavItem[] = [
     icon: <Mail className="app-bottom-nav-svg" strokeWidth={1.75} aria-hidden />,
     match: (p) => p === "/messages" || p.startsWith("/messages/") || isProjectIdeasPath(p),
     badgeKey: "mail",
+  },
+  {
+    id: "outlook",
+    // href is resolved at render time via last/current project
+    href: HOME_PROJECTS_HREF,
+    labelKey: "navOutlook",
+    icon: <Telescope className="app-bottom-nav-svg" strokeWidth={1.75} aria-hidden />,
+    match: (p) => isProjectOutlookPath(p),
   },
   {
     id: "issues",
@@ -417,10 +434,10 @@ function AppBottomNavInner({ className }: { className?: string }) {
   const insideProject = isInsideProjectWorkspace(pathname);
   const onProjectsList = pathname === "/projects" || pathname === "/projects/";
   const profileActive = PROFILE_ITEM.match(pathname, tab, segment);
-  // 課題・AIは開いたクラスタ専用（閉じた側の AI / 探すとは別）
+  // 見通し・課題・AIは開いたクラスタ専用（閉じた側の AI / 探すとは別）
   const openOnlyActive = OPEN_TABS.some(
     (item) =>
-      (item.id === "coach" || item.id === "issues") && item.match(pathname, tab, segment),
+      (item.id === "coach" || item.id === "issues" || item.id === "outlook") && item.match(pathname, tab, segment),
   );
   const closedSideActive = CLOSED_TABS.some(
     (item) => !isMailTabId(item.id) && item.match(pathname, tab, segment),
@@ -430,6 +447,7 @@ function AppBottomNavInner({ className }: { className?: string }) {
     !listMode && (clusterUnlockedStored || insideProject || openOnlyActive);
 
   const issuesHref = resolveProjectIssuesHref(pathname, lastProjectId);
+  const outlookHref = resolveProjectOutlookHref(pathname, lastProjectId);
   const coachHref = resolveProjectCoachHref(pathname, lastProjectId);
   /** プロジェクトブロックのメールは、そのプロジェクトのメンバー／グループに絞る */
   const projectMailHref = mailInboxHref(lastProjectId);
@@ -692,9 +710,9 @@ function AppBottomNavInner({ className }: { className?: string }) {
   const projectLabel = t(PROJECT_ITEM.labelKey);
   const profileLabel = t(PROFILE_ITEM.labelKey);
   const expandLabel =
-    locale === "ja" ? "メッセージ・ミッション・AIを表示" : "Show messages, missions, and AI";
+    locale === "ja" ? "メッセージ・見通し・ミッション・AIを表示" : "Show messages, outlook, missions, and AI";
   const collapseLabel =
-    locale === "ja" ? "メッセージ・ミッション・AIを隠す" : "Hide messages, missions, and AI";
+    locale === "ja" ? "メッセージ・見通し・ミッション・AIを隠す" : "Hide messages, outlook, missions, and AI";
 
   const keyboardOpen = useVirtualKeyboardOpen();
   const [aiChatImmersive, setAiChatImmersive] = useState(false);
@@ -722,6 +740,8 @@ function AppBottomNavInner({ className }: { className?: string }) {
     const href =
       item.id === "issues"
         ? issuesHref
+        : item.id === "outlook"
+          ? outlookHref
         : item.id === "coach"
           ? coachHref
           : isMail

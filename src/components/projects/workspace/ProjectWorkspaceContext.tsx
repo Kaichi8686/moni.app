@@ -2,7 +2,7 @@
 
 import { missionSizeFromLabels, withMissionSizeLabel, type MissionSize } from "@/lib/workspace/missionSize";
 import { insertMission } from "@/lib/workspace/insertMission";
-import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Telescope, Trash2, UserPlus, Users, Radio } from "lucide-react";
+import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Trash2, UserPlus, Users, Radio } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -1382,18 +1382,6 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
                       className="flex w-full items-center gap-3 px-4 py-3 text-left text-[14px] font-medium text-[#1A1A1A] transition hover:bg-[#F7F8F8]"
                       onClick={() => {
                         setActionMenuOpen(false);
-                        router.push(`/projects/${projectId}/outlook`);
-                      }}
-                    >
-                      <Telescope className="h-4 w-4 text-[#6B7280]" aria-hidden />
-                      {tx("見通し", "Outlook")}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-[14px] font-medium text-[#1A1A1A] transition hover:bg-[#F7F8F8]"
-                      onClick={() => {
-                        setActionMenuOpen(false);
                         router.push(`/projects/${projectId}/members`);
                       }}
                     >
@@ -1510,7 +1498,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         >
           <main
             className={`project-workspace-main min-w-0 ${
-              isIssuesPage
+              isIssuesPage || isOutlookPage
                 ? "bg-[#FAFAFA]"
                 : "bg-white"
             } ${

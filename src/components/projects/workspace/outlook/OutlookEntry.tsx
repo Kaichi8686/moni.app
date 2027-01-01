@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, ListChecks } from "lucide-react";
+import { ChevronRight, Telescope } from "lucide-react";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { groupFocusList } from "@/lib/projects/focusList";
 
 /** 「見通し」の入口。いまやることの先頭と、残りの数を出す */
-export function OutlookEntry({ from, className = "" }: { from?: "issues"; className?: string }) {
+export function OutlookEntry() {
   const { tx } = useI18n();
   const { projectId, coachingContext } = useProjectWorkspace();
   const { now, next, issue } = groupFocusList(coachingContext.focusList);
@@ -15,10 +15,10 @@ export function OutlookEntry({ from, className = "" }: { from?: "issues"; classN
 
   return (
     <Link
-      href={`/projects/${projectId}/outlook${from ? `?from=${from}` : ""}`}
-      className={`flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-[#e8eaed] bg-white px-3.5 py-2.5 text-left active:opacity-70 ${className}`}
+      href={`/projects/${projectId}/outlook`}
+      className="flex min-h-[56px] w-full items-center gap-3 rounded-2xl border border-[#e8eaed] bg-white px-3.5 py-2.5 text-left active:opacity-70"
     >
-      <ListChecks className="h-5 w-5 shrink-0 text-[#C76F00]" strokeWidth={2.2} aria-hidden />
+      <Telescope className="h-5 w-5 shrink-0 text-[#C76F00]" strokeWidth={2.2} aria-hidden />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-1 text-[14px] font-bold leading-snug text-[#202124]">
           {now[0]?.text ?? tx("見通し", "Outlook")}
