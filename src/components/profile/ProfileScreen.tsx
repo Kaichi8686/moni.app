@@ -18,6 +18,8 @@ import {
   loadFollowList,
   loadProfileView,
 } from "@/lib/profile/profileData";
+import { AXIS_SYNC_EVENT, hydrateAxisState } from "@/lib/axis-onboarding/sync";
+import { WHY_SYNC_EVENT, hydrateWhyState } from "@/lib/why/sync";
 import { loadOwnProfileWhy, type ProfileWhy } from "@/lib/profile/loadProfileWhy";
 import type { ProfileView } from "@/lib/profile/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -43,6 +45,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
   const profileUserId = propUserId ?? viewerId;
   const isOwnProfile = Boolean(viewerId && profileUserId && viewerId === profileUserId);
   const authReadyRef = useRef(false);
+  const viewerIdRef = useRef<string | null>(null);
 
   const loadProfileData = useCallback(
     async (targetId: string, uid: string | null) => {
@@ -65,7 +68,12 @@ export function ProfileScreen({ userId: propUserId }: Props) {
           setError(tx("プロフィールが見つかりません", "Profile not found"));
           return;
         }
-        setWhy(uid === targetId ? loadOwnProfileWhy(targetId) : { text: "", confirmedAt: null });
+        if (uid === targetId) {
+          await Promise.all([hydrateAxisState(targetId), hydrateWhyState(targetId)]);
+          setWhy(loadOwnProfileWhy(targetId));
+        } else {
+          setWhy({ text: "", confirmedAt: null });
+        }
         setProfile(view);
         const gam = await loadProfileGamification(supabase, targetId);
         if (uid === targetId && gam.gamificationReady) {
@@ -108,6 +116,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
     const finishAuth = (uid: string | null) => {
       if (cancelled) return;
       authReadyRef.current = true;
+      viewerIdRef.current = uid;
       setViewerId(uid);
       const targetId = propUserId ?? uid;
       if (!targetId) {
@@ -135,9 +144,20 @@ export function ProfileScreen({ userId: propUserId }: Props) {
       setError(tx("読み込みがタイムアウトしました。ページを再読み込みしてください。", "Loading timed out. Please reload the page."));
     }, 15000);
 
+    const onAxisSync = () => {
+      const uid = viewerIdRef.current;
+      if (cancelled || !uid) return;
+      const targetId = propUserId ?? uid;
+      if (targetId === uid) setWhy(loadOwnProfileWhy(uid));
+    };
+    window.addEventListener(AXIS_SYNC_EVENT, onAxisSync);
+    window.addEventListener(WHY_SYNC_EVENT, onAxisSync);
+
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
+      window.removeEventListener(AXIS_SYNC_EVENT, onAxisSync);
+      window.removeEventListener(WHY_SYNC_EVENT, onAxisSync);
       sub.subscription.unsubscribe();
     };
   }, [propUserId, loadProfileData, tx]);

@@ -20,6 +20,7 @@ import { parseIdeaHubTab, type IdeaHubTab } from "@/lib/idea-hub/types";
 import type { IdeaPersonalAiMode } from "@/lib/idea-interview/personalAi";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { loadBestWhyState } from "@/lib/why/storage";
+import { hydrateWhyState } from "@/lib/why/sync";
 import type { WhyPersistedState } from "@/lib/why/types";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
@@ -80,9 +81,10 @@ function IdeaHubInner() {
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (cancelled) return;
+    void supabase.auth.getSession().then(async ({ data }) => {
       const uid = data.session?.user?.id ?? null;
+      if (uid) await hydrateWhyState(uid);
+      if (cancelled) return;
       setWhyOwnerId(uid);
       if (sparkMode === "shape" || urlSpark === "shape") {
         setWhySnapshot(loadBestWhyState(uid));

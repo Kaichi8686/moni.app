@@ -1,6 +1,7 @@
 "use client";
 
 import { PreventZoom } from "@/components/PreventZoom";
+import { AxisAccountSync } from "@/components/axis-onboarding/AxisAccountSync";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
 import { StaleAssetReload } from "@/components/StaleAssetReload";
@@ -12,6 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <I18nProvider>
       <StaleAssetReload />
       <PreventZoom />
+      <AxisAccountSync />
       <LoginGate>
         <OnboardingGate>{children}</OnboardingGate>
       </LoginGate>

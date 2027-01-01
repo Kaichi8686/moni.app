@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "framer-motion";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RootCanvasFlow } from "@/components/axis-onboarding/RootCanvasFlow";
 import { WhyPrimaryButton, WhyQuestionTitle, WhyShell } from "@/components/why/WhyShell";
 import {
@@ -9,6 +9,7 @@ import {
   loadBestAxisState,
   saveAxisState,
 } from "@/lib/axis-onboarding/storage";
+import { AXIS_SYNC_EVENT, hydrateAxisState } from "@/lib/axis-onboarding/sync";
 import type { AxisOnboardingState } from "@/lib/axis-onboarding/types";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
@@ -21,26 +22,41 @@ export function AxisOnboardingApp({ onExit }: Props) {
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [state, setState] = useState<AxisOnboardingState>(() => emptyAxisState());
+  const ownerIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    queueMicrotask(() => {
-      setState(loadBestAxisState(null));
-      setHydrated(true);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
-    void supabase.auth.getSession().then(({ data }) => {
+
+    const applyLocal = (uid: string | null) => {
       if (cancelled) return;
-      const uid = data.session?.user?.id ?? null;
+      ownerIdRef.current = uid;
       setOwnerId(uid);
-      if (!uid) return;
       setState(loadBestAxisState(uid));
+      setHydrated(true);
+    };
+
+    if (!supabaseEnabled || !supabase) {
+      queueMicrotask(() => applyLocal(null));
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void supabase.auth.getSession().then(async ({ data }) => {
+      const uid = data.session?.user?.id ?? null;
+      if (uid) await hydrateAxisState(uid);
+      applyLocal(uid);
     });
+
+    const onSync = () => {
+      if (cancelled || !ownerIdRef.current) return;
+      setState(loadBestAxisState(ownerIdRef.current));
+    };
+    window.addEventListener(AXIS_SYNC_EVENT, onSync);
+
     return () => {
       cancelled = true;
+      window.removeEventListener(AXIS_SYNC_EVENT, onSync);
     };
   }, []);
 

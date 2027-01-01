@@ -303,6 +303,24 @@ export function finishRoot(state: AxisOnboardingState, markLabel: string): AxisO
   });
 }
 
+export function parseAxisState(raw: unknown): AxisOnboardingState | null {
+  if (raw == null) return null;
+  if (typeof raw === "string") return parseState(raw);
+  try {
+    return parseState(JSON.stringify(raw));
+  } catch {
+    return null;
+  }
+}
+
+type AxisSaveListener = (state: AxisOnboardingState, ownerId: string) => void;
+
+let axisSaveListener: AxisSaveListener | null = null;
+
+export function onAxisStateSaved(listener: AxisSaveListener | null): void {
+  axisSaveListener = listener;
+}
+
 export function loadAxisState(ownerId?: string | null): AxisOnboardingState {
   if (typeof window === "undefined") return emptyAxisState();
   return parseState(window.localStorage.getItem(axisStorageKey(ownerId))) ?? emptyAxisState();
@@ -327,11 +345,16 @@ export function loadBestAxisState(ownerId?: string | null): AxisOnboardingState 
   return progressed ?? candidates[0] ?? emptyAxisState();
 }
 
-export function saveAxisState(state: AxisOnboardingState, ownerId?: string | null): void {
+export function saveAxisState(
+  state: AxisOnboardingState,
+  ownerId?: string | null,
+  options?: { remote?: boolean },
+): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(axisStorageKey(ownerId), JSON.stringify(state));
   if (ownerId) {
     window.localStorage.setItem(axisStorageKey(null), JSON.stringify(state));
+    if (options?.remote !== false) axisSaveListener?.(state, ownerId);
   }
 }
 
