@@ -10,6 +10,7 @@ import { ProjectOverviewBar } from "@/components/projects/workspace/ProjectOverv
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
+import { OutlookEntry } from "@/components/projects/workspace/outlook/OutlookEntry";
 import { OverviewDueSoonTasks } from "@/components/projects/workspace/OverviewDueSoonTasks";
 import { RoadmapTwoLevelTrack } from "@/components/projects/workspace/roadmap/RoadmapTwoLevelTrack";
 import { RoadmapSummaryCard } from "@/components/projects/workspace/roadmap/RoadmapSummaryCard";
@@ -561,6 +562,8 @@ export default function WorkspaceOverview() {
                 </button>
             </div>
           )}
+
+          <OutlookEntry className="mt-6" />
 
           <div className="mt-6">
             <OverviewDueSoonTasks

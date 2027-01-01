@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { addDays } from "date-fns";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
@@ -49,6 +49,8 @@ type Plan = {
   context: MissionIdeaContext;
   justDecided: boolean;
   splitTitle?: string;
+  /** ミッションを作り終えたとき（作ったミッションの id） */
+  onPlanned?: (missionIds: string[]) => void;
 };
 
 type NextStep = { id: string; title: string } | null;
@@ -96,6 +98,8 @@ export function useStepFlow({
 
   const summary = useRoadmapSummary();
   const [plan, setPlan] = useState<Plan | null>(null);
+  /** 開いているシートで作ったミッション。途中で失敗して押し直しても、作れた分を忘れない */
+  const plannedIds = useRef<string[]>([]);
   const [gateId, setGateId] = useState<string | null>(null);
   const [gateBusy, setGateBusy] = useState(false);
   const [gateError, setGateError] = useState("");
@@ -149,14 +153,21 @@ export function useStepFlow({
 
   function openPlan(
     phaseId: string | null,
-    options: { justDecided?: boolean; splitTitle?: string; known?: { title: string; goal?: string } } = {},
+    options: {
+      justDecided?: boolean;
+      splitTitle?: string;
+      known?: { title: string; goal?: string };
+      onPlanned?: (missionIds: string[]) => void;
+    } = {},
   ) {
     if (!canEdit) return;
+    plannedIds.current = [];
     setPlan({
       phaseId,
       context: ideaContext(phaseId, options.known),
       justDecided: Boolean(options.justDecided),
       splitTitle: options.splitTitle,
+      onPlanned: options.onPlanned,
     });
   }
 
@@ -168,7 +179,7 @@ export function useStepFlow({
   async function createMissions(
     phaseId: string | null,
     missions: MissionIdea[],
-    onCreated: (index: number) => void,
+    onCreated: (index: number, id: string) => void,
   ) {
     const genres = listStepTaskGenres(phaseId, coachingContext.customTaskGenres ?? [], issues);
     try {
@@ -184,7 +195,7 @@ export function useStepFlow({
           skipReload: true,
         });
         if (!id) throw new Error(tx("ミッションを追加できませんでした", "Couldn’t add the mission"));
-        onCreated(index);
+        onCreated(index, id);
       }
     } finally {
       // 途中で失敗しても、できた分は画面に出す
@@ -587,8 +598,12 @@ export function useStepFlow({
           splitTitle={plan.splitTitle}
           onClose={() => setPlan(null)}
           onSubmit={async (missions, onCreated) => {
-            await createMissions(plan.phaseId, missions, onCreated);
+            await createMissions(plan.phaseId, missions, (index, id) => {
+              plannedIds.current.push(id);
+              onCreated(index);
+            });
             setPlan(null);
+            plan.onPlanned?.(plannedIds.current);
           }}
         />
       ) : null}

@@ -19,6 +19,7 @@ import {
 import { MissionStepPath } from "@/components/projects/workspace/missions/MissionStepPath";
 import { StepSwitcher } from "@/components/projects/workspace/missions/StepSwitcher";
 import { useStepFlow } from "@/components/projects/workspace/missions/useStepFlow";
+import { OutlookEntry } from "@/components/projects/workspace/outlook/OutlookEntry";
 import { RoadmapSummaryCard } from "@/components/projects/workspace/roadmap/RoadmapSummaryCard";
 import { useRoadmapSummary } from "@/components/projects/workspace/roadmap/useRoadmapSummary";
 import { MISSION_BTN_WHITE, MISSION_CHIP, MISSION_CHIP_OFF } from "@/components/projects/workspace/missions/missionStyles";
@@ -1073,6 +1074,7 @@ export default function WorkspaceIssues() {
             </div>
 
             <div className="-mt-1.5 flex flex-col">
+              <OutlookEntry from="issues" className="mb-2" />
               {hasTeammates || stepOthers.length > 0 ? (
                 <OthersMissionsEntry missions={stepOthers} onOpen={openOthers} />
               ) : null}

@@ -31,6 +31,7 @@ export function ProjectsShell({ children }: { children: React.ReactNode }) {
       pathname?.match(/^\/projects\/[^/]+\/roadmap\/?$/) ||
       pathname?.match(/^\/projects\/[^/]+\/ideas(?:\/|$)/) ||
       pathname?.match(/^\/projects\/[^/]+\/activity\/?$/) ||
+      pathname?.match(/^\/projects\/[^/]+\/outlook\/?$/) ||
       pathname?.match(/^\/projects\/[^/]+\/members\/?$/) ||
       pathname?.match(/^\/projects\/[^/]+\/schedule\/?$/) ||
       pathname?.match(/^\/projects\/[^/]+\/settings\/?$/) ||

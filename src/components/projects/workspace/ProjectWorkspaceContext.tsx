@@ -2,7 +2,7 @@
 
 import { missionSizeFromLabels, withMissionSizeLabel, type MissionSize } from "@/lib/workspace/missionSize";
 import { insertMission } from "@/lib/workspace/insertMission";
-import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Trash2, UserPlus, Users, Radio } from "lucide-react";
+import { Calendar, LogOut, Megaphone, MoreHorizontal, Settings, Telescope, Trash2, UserPlus, Users, Radio } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -1244,20 +1244,22 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   /** 課題タブはヘッダーなし */
   const isIssuesPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/issues(?:\/|$)/));
   /**
-   * 概要とミッションは、保存後の再読み込み中も画面を残す。
+   * 概要・ミッション・見通しは、保存後の再読み込み中も画面を残す。
    * 消して作り直すと、達成のお祝いや「次のステップを決める」などのシートが出る前に消えてしまう。
    */
   const keepWhileReloading =
     project?.id === projectId &&
-    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/(?:overview|roadmap))?\/?$/)));
+    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/(?:overview|roadmap|outlook))?\/?$/)));
   /** 活動（オーバーフローメニュー）はヘッダー・タブなし（戻るは画面側） */
   const isActivityPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/activity\/?$/));
+  /** 見通し（いまやること・あとで向き合う課題） */
+  const isOutlookPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/outlook\/?$/));
   const isMembersPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/members\/?$/));
   const isSchedulePage = Boolean(pathname?.match(/^\/projects\/[^/]+\/schedule\/?$/));
   const isSettingsPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/settings\/?$/));
   const isInvitePage = Boolean(pathname?.match(/^\/projects\/[^/]+\/invite\/?$/));
   const isOverflowPanelPage =
-    isActivityPage || isMembersPage || isSchedulePage || isSettingsPage || isInvitePage;
+    isActivityPage || isOutlookPage || isMembersPage || isSchedulePage || isSettingsPage || isInvitePage;
   const isImmersivePage =
     isCoachChat ||
     isRecruitPage ||
@@ -1373,6 +1375,18 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
                     }}>
                       <Calendar className="h-4 w-4 text-[#6B7280]" aria-hidden />
                       {tx("カレンダー", "Calendar")}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-[14px] font-medium text-[#1A1A1A] transition hover:bg-[#F7F8F8]"
+                      onClick={() => {
+                        setActionMenuOpen(false);
+                        router.push(`/projects/${projectId}/outlook`);
+                      }}
+                    >
+                      <Telescope className="h-4 w-4 text-[#6B7280]" aria-hidden />
+                      {tx("見通し", "Outlook")}
                     </button>
                     <button
                       type="button"
