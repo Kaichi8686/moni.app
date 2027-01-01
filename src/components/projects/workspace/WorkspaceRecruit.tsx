@@ -17,6 +17,13 @@ import {
   reviewRecruitmentApplication,
   type RecruitmentApplication,
 } from "@/lib/projects/projectRecruitmentApplications";
+import { Chips } from "@/app/messages/_components/FormSheet";
+import {
+  fetchRecruitmentVibes,
+  RECRUIT_VIBES,
+  saveRecruitmentVibes,
+  toggleItem,
+} from "@/lib/projects/recruitmentTeamInfo";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { supabase } from "@/lib/supabase";
 
@@ -106,6 +113,11 @@ export default function WorkspaceRecruit() {
   const [compensation, setCompensation] = useState("");
   const [weeklyHours, setWeeklyHours] = useState("");
   const [postToBoard, setPostToBoard] = useState(true);
+  const [vibes, setVibes] = useState<string[]>([]);
+  /** 詳細で開いている募集のひとこと。null = 未取得（編集欄を出さない） */
+  const [detailVibes, setDetailVibes] = useState<string[] | null>(null);
+  const [vibesSaving, setVibesSaving] = useState(false);
+  const [vibesError, setVibesError] = useState(false);
 
   const showNotice = useCallback((text: string) => {
     setNotice(text);
@@ -119,6 +131,7 @@ export default function WorkspaceRecruit() {
     setCompensation("");
     setWeeklyHours("");
     setPostToBoard(true);
+    setVibes([]);
   }, []);
 
   const clearExitTimer = useCallback(() => {
@@ -146,6 +159,7 @@ export default function WorkspaceRecruit() {
       role.trim() ||
       compensation.trim() ||
       weeklyHours.trim() ||
+      vibes.length > 0 ||
       !postToBoard,
   );
 
@@ -239,6 +253,20 @@ export default function WorkspaceRecruit() {
     void loadApplicants(panel.row.id);
   }, [panel, loadApplicants]);
 
+  const detailId = panel?.kind === "detail" ? panel.row.id : null;
+  useEffect(() => {
+    setDetailVibes(null);
+    setVibesError(false);
+    if (!supabase || !detailId) return;
+    let cancelled = false;
+    void fetchRecruitmentVibes(supabase, detailId).then((list) => {
+      if (!cancelled) setDetailVibes(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [detailId]);
+
   useEffect(() => {
     return () => clearExitTimer();
   }, [clearExitTimer]);
@@ -271,7 +299,7 @@ export default function WorkspaceRecruit() {
     try {
       const roleText = role.trim();
       const hoursText = formatWeeklyHours(weeklyHours);
-      await createProjectRecruitment(supabase, {
+      const created = await createProjectRecruitment(supabase, {
         projectId,
         userId: uid,
         projectName: project.name,
@@ -283,15 +311,45 @@ export default function WorkspaceRecruit() {
         postToSkillBoard: postToBoard,
         makeProjectPublic: projectMeta?.visibility !== "public",
       });
+      let vibesSaved = true;
+      if (vibes.length > 0) {
+        try {
+          await saveRecruitmentVibes(supabase, created.id, vibes);
+        } catch {
+          vibesSaved = false;
+        }
+      }
       closePanel();
       window.setTimeout(() => resetForm(), SLIDE_OUT_MS + 40);
       await loadList();
-      await reload();
-      showNotice(tx("募集を公開しました", "Recruitment published"));
+      // reload すると画面ごと作り直されて通知が消えるので、失敗を伝えるときは一覧の更新だけにする
+      if (vibesSaved) await reload();
+      showNotice(
+        vibesSaved
+          ? tx("募集を公開しました", "Recruitment published")
+          : tx("募集を公開しました。ひとことは保存できませんでした", "Published, but your team notes weren’t saved"),
+      );
     } catch (e) {
       showNotice(e instanceof Error ? e.message : tx("公開に失敗しました", "Failed to publish"));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function onToggleDetailVibe(recruitmentId: string, key: string) {
+    if (!supabase || !canEdit || !detailVibes || vibesSaving) return;
+    const before = detailVibes;
+    const next = toggleItem(before, key);
+    setDetailVibes(next);
+    setVibesSaving(true);
+    setVibesError(false);
+    try {
+      await saveRecruitmentVibes(supabase, recruitmentId, next);
+    } catch {
+      setDetailVibes(before);
+      setVibesError(true);
+    } finally {
+      setVibesSaving(false);
     }
   }
 
@@ -584,6 +642,20 @@ export default function WorkspaceRecruit() {
                 </label>
               </div>
 
+              <div>
+                <p className="mb-1 text-[11px] font-semibold text-zinc-500">
+                  {tx("ひとこと（選ぶだけ・任意）", "About your team (pick any, optional)")}
+                </p>
+                <Chips
+                  options={RECRUIT_VIBES.map((v) => ({ value: v.key, label: tx(v.ja, v.en) }))}
+                  selected={vibes}
+                  onToggle={(v) => setVibes((prev) => toggleItem(prev, v))}
+                />
+                <p className="mt-1.5 text-[11px] text-zinc-500">
+                  {tx("募集を見た人に表示されます。名前や顔は出ません。", "Shown on the recruitment page, without your name or photo.")}
+                </p>
+              </div>
+
               <label className="flex items-start gap-2 rounded-2xl border border-zinc-100 bg-zinc-50 px-3 py-2.5 text-[13px] text-zinc-700">
                 <input
                   type="checkbox"
@@ -691,6 +763,27 @@ export default function WorkspaceRecruit() {
                   <dd className="mt-0.5 text-zinc-900">{detailRow.compensation || "—"}</dd>
                 </div>
               </dl>
+
+              {canEdit && detailRow.status === "open" && detailVibes ? (
+                <section>
+                  <h2 className="mb-2 text-[13px] font-bold text-zinc-900">
+                    {tx("ひとこと（選ぶだけ・任意）", "About your team (pick any, optional)")}
+                  </h2>
+                  <Chips
+                    options={RECRUIT_VIBES.map((v) => ({ value: v.key, label: tx(v.ja, v.en) }))}
+                    selected={detailVibes}
+                    onToggle={(v) => void onToggleDetailVibe(detailRow.id, v)}
+                  />
+                  <p className="mt-1.5 text-[11px] text-zinc-500">
+                    {tx("募集を見た人に表示されます。名前や顔は出ません。", "Shown on the recruitment page, without your name or photo.")}
+                  </p>
+                  {vibesError ? (
+                    <p role="alert" className="mt-1.5 text-[12px] font-bold text-red-600">
+                      {tx("ひとことを保存できませんでした", "Couldn’t save your team notes")}
+                    </p>
+                  ) : null}
+                </section>
+              ) : null}
 
               <section className="space-y-2.5">
                 <h2 className="text-[13px] font-bold text-zinc-900">

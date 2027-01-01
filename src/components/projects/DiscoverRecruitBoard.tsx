@@ -8,6 +8,9 @@ import {
   searchOpenRecruitmentsForDiscover,
   type ProjectRecruitment,
 } from "@/lib/projects/projectRecruitments";
+import { Chips } from "@/app/messages/_components/FormSheet";
+import { RecruitTeamInfo } from "@/components/projects/RecruitTeamInfo";
+import { JOIN_REASONS, toggleItem } from "@/lib/projects/recruitmentTeamInfo";
 import { applyToRecruitment } from "@/lib/projects/projectRecruitmentApplications";
 import { DiscoverProjectLists, type DiscoverProjectItem } from "@/components/explore/DiscoverProjectLists";
 import {
@@ -45,6 +48,7 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
   const query = externalQuery ?? ownQuery;
   const [detail, setDetail] = useState<ProjectRecruitment | null>(null);
   const [joinMsgDraft, setJoinMsgDraft] = useState("");
+  const [joinReasons, setJoinReasons] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState("");
   const [portalReady, setPortalReady] = useState(false);
@@ -177,11 +181,18 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
         recruitmentId: row.id,
         projectId: row.projectId,
         applicantId: uid,
-        message: joinMsgDraft.trim() || tx("参加したいです", "I'd like to join"),
+        message:
+          [
+            ...JOIN_REASONS.filter((r) => joinReasons.includes(r.key)).map((r) => tx(r.ja, r.en)),
+            joinMsgDraft.trim(),
+          ]
+            .filter(Boolean)
+            .join("\n") || tx("参加したいです", "I'd like to join"),
       });
       setPendingIds((prev) => new Set(prev).add(row.projectId));
       setDetail(null);
       setJoinMsgDraft("");
+      setJoinReasons([]);
       setToast(tx("参加申請を送信しました。", "Join request sent."));
       window.setTimeout(() => setToast(""), 2800);
     } catch (e) {
@@ -208,6 +219,7 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
       onOpen: () => {
         setDetail(r);
         setJoinMsgDraft("");
+        setJoinReasons([]);
       },
     };
   });
@@ -278,6 +290,7 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
                 <p className="mt-3 text-[12px] text-[#5F6368]">
                   {[detail.skillName, detail.duration, detail.compensation].filter(Boolean).join(" · ")}
                 </p>
+                <RecruitTeamInfo key={detail.id} recruitmentId={detail.id} projectId={detail.projectId} />
 
                 <div className="mt-6 flex flex-col gap-2">
                   {memberIds.has(detail.projectId) ? (
@@ -311,10 +324,18 @@ export function DiscoverRecruitBoard({ query: externalQuery }: Props = {}) {
                           </p>
                         ) : (
                           <>
+                            <p className="mt-2 text-[13px] font-extrabold text-[#202124]">
+                              {tx("伝えたいことを選ぶ（いくつでも）", "Pick what you want to say (any number)")}
+                            </p>
+                            <Chips
+                              options={JOIN_REASONS.map((r) => ({ value: r.key, label: tx(r.ja, r.en) }))}
+                              selected={joinReasons}
+                              onToggle={(v) => setJoinReasons((prev) => toggleItem(prev, v))}
+                            />
                             <textarea
                               className={DISCOVER_TEXTAREA}
                               rows={2}
-                              placeholder={tx("参加申請のメッセージ（任意）", "Message with your request (optional)")}
+                              placeholder={tx("ほかに伝えたいこと（任意）", "Anything else? (optional)")}
                               value={joinMsgDraft}
                               onChange={(e) => setJoinMsgDraft(e.target.value)}
                             />
