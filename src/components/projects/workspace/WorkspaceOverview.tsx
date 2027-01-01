@@ -10,7 +10,7 @@ import { ProjectOverviewBar } from "@/components/projects/workspace/ProjectOverv
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
 import { ProjectGoalDetailSheet } from "@/components/projects/workspace/ProjectGoalDetailSheet";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
-import { OutlookEntry } from "@/components/projects/workspace/outlook/OutlookEntry";
+import { OutlookCards } from "@/components/projects/workspace/outlook/OutlookCards";
 import { OverviewDueSoonTasks } from "@/components/projects/workspace/OverviewDueSoonTasks";
 import { RoadmapTwoLevelTrack } from "@/components/projects/workspace/roadmap/RoadmapTwoLevelTrack";
 import { RoadmapSummaryCard } from "@/components/projects/workspace/roadmap/RoadmapSummaryCard";
@@ -288,6 +288,9 @@ export default function WorkspaceOverview() {
     <>
     <div className="pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))]">
       <ProjectOverviewBar hideUntilRoot={!problemMotivation} />
+      <div className="mx-auto mb-8 max-w-3xl pt-1">
+        <OutlookCards />
+      </div>
       <section className="-mx-4 -mt-4 border-b border-zinc-200 bg-white md:-mx-6 md:-mt-5">
         <ProjectOfficePreview
           projectId={projectId}
@@ -333,7 +336,6 @@ export default function WorkspaceOverview() {
 
       <div className="mx-auto max-w-3xl space-y-7 pt-7">
         <ProjectDeletionVoteBanner />
-        <OutlookEntry />
         <section>
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-zinc-950 sm:text-lg">{tx("ロードマップ", "Roadmap")}</h2>
