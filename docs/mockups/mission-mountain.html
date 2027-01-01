@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>次の山と、そこまでの準備 モック</title><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;800;900&family=Geist:wght@400;500;600;700;800&display=swap" rel="stylesheet"><style>
+:root{--ink:#202124;--sub:#5f6368;--o:#FF9600;--lip:#D97706;--ot:#C76F00;--bg:#fafafa}
+*{box-sizing:border-box;margin:0;padding:0}body{font-family:"Geist","Noto Sans JP",system-ui,sans-serif;background:#ececee;color:var(--ink);padding:40px;letter-spacing:-.011em;width:860px}
+svg.i{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block;flex-shrink:0}
+/* ===== phone ===== */
+  .phone { width: 360px; height: 740px; border-radius: 40px; background: #111; padding: 10px; box-shadow: 0 20px 40px -12px rgba(0,0,0,.25); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 31px; overflow: hidden; background: var(--bg); }
+  .status { height: 34px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 12px; font-weight: 600; background: #fff; }
+  .scroll { position: absolute; top: 34px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+
+  /* ===== 実物のボトムナビ（すりガラスのピル2つ・アイコンのみ） ===== */
+  .bnav { position: absolute; left: 10px; right: 10px; bottom: 12px; display: flex; gap: 8.8px; align-items: center; z-index: 20; }
+  .pill { display: flex; align-items: center; min-height: 58px; padding: 4.5px 5px; border-radius: 999px;
+    background: rgba(255,255,255,.92); backdrop-filter: blur(18px);
+    box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 8px 28px rgba(15,23,42,.12), inset 0 0 0 1px rgba(255,255,255,.7); }
+  .pill.project { flex: 1; }
+  .pill.profile { width: 57px; justify-content: center; }
+  .nitem { flex: 1; height: 46px; border-radius: 999px; display: grid; place-items: center; color: #71717a; font-size: 21.6px; }
+  .nitem.home { flex: 0 0 50px; }
+  .nitem.on { background: rgba(24,24,27,.08); color: #18181b; }
+  .nitem svg.i { stroke-width: 1.75; }
+  .ntoggle { width: 25px; color: #71717a; font-size: 16px; display: grid; place-items: center; }
+  .orb { width: 44px; height: 44px; border-radius: 999px; background: linear-gradient(135deg,#fcd9b6,#e9a37a); }
+
+  
+
+.phone{height:auto;flex-shrink:0}.screen{height:826px}
+.pt{font-size:26px;font-weight:900}.ps{color:#52525b;font-size:14px;line-height:1.7;margin:6px 0 26px}
+.cols{display:flex;gap:44px}.notes{position:relative;flex:1}.notes div{position:absolute;left:0;right:0}.notes b{font-size:15px}.notes p{font-size:13px;line-height:1.75;color:#3f3f46;margin-top:3px}
+.head{background:#fff;height:78px;padding:6px 16px 0}.proj{display:flex;justify-content:space-between;font-size:12px;color:var(--sub)}.proj b{font-weight:600}
+.path{display:flex;align-items:center;gap:8px;margin-top:10px}.rn{width:28px;height:28px;border-radius:99px;display:grid;place-items:center;background:#f1f3f4;color:#80868b;font-size:13px;font-weight:700}.rn.done{background:#FFE0A8;color:#9A5B1F}.rn.now{background:#fff;color:var(--ot);box-shadow:inset 0 0 0 2.5px var(--o)}.path u{flex:0 0 14px;border-top:3px dotted #dadce0}.path strong{font-size:14px;font-weight:700}
+.scene{position:relative;height:444px;background:#DFEAF4;overflow:hidden}.scene>svg{position:absolute;inset:0}
+.peak{position:absolute;left:16px;right:16px;top:16px}.peak small{font-size:13px;font-weight:700;color:#8A4B00}.peak h1{font-size:22px;font-weight:900;line-height:1.36;margin-top:2px}
+.voice{position:absolute;left:16px;top:118px;width:170px;font-size:12px;line-height:1.6;color:#3c4a5c}.voice b{display:block;font-size:13px;color:#202124}
+.card{padding:13px 16px 0;background:var(--bg)}.card h2{font-size:17px;font-weight:800;line-height:1.4}.card p{font-size:12.5px;color:var(--sub);margin-top:1px}.card p em{font-style:normal;color:#d93025;font-weight:700}
+.acts{display:flex;gap:10px;margin-top:11px}.go{flex:1;height:46px;border-radius:16px;background:var(--o);box-shadow:0 4px 0 var(--lip);color:#fff;font-size:16px;font-weight:800;display:grid;place-items:center}.ok{width:54px;height:46px;border-radius:16px;background:#fff;border:1.5px solid #e3e5e8;box-shadow:0 4px 0 #e3e5e8;color:var(--ot);display:grid;place-items:center;font-size:21px}.ok svg{stroke-width:3}
+text{font-family:"Geist","Noto Sans JP",sans-serif}
+</style></head><body>
+<div class="pt">次の山と、そこまでの準備</div><div class="ps">ミッションを「挑戦」と「準備」に分けて、挑戦を山頂に置く。例は、不登校の子の居場所を作るチーム。</div>
+<div class="cols"><div class="phone"><div class="screen"><div class="status"><span>9:41</span><span>●●●</span></div><div class="scroll">
+<div class="head"><div class="proj"><b>昼の居場所プロジェクト</b><span>メンバー3人</span></div><div class="path"><span class="rn done"><svg class="i" viewBox="0 0 24 24" style="stroke-width:3"><path d="M20 6 9 17l-5-5"/></svg></span><u></u><span class="rn now">2</span><strong>昼に使える場所がある</strong><u></u><span class="rn">3</span></div></div>
+<div class="scene"><svg viewBox="0 0 340 444" width="340" height="444">
+<path d="M-20 300 40 232 84 270 150 196 210 270H360V444H-20Z" fill="#C3D3E3"/><path d="M262 260 330 186 380 240V300Z" fill="#C3D3E3"/>
+<path d="M248 162-70 444H440L330 246 306 226Z" fill="#3D5273"/><path d="M248 162 306 226 330 246 440 444H300L268 340 284 276 252 226Z" fill="#2F4160"/>
+<path d="M248 162 208 197 226 204 238 196 252 212 264 198 282 200Z" fill="#fff"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"><path d="M20 444 70 394" stroke="#FF9600"/><path d="M70 394C150 392 200 352 284 328" stroke="#FF9600"/><path d="M284 328C262 290 222 290 184 262C204 232 236 226 248 168" stroke="#fff" stroke-opacity=".75" stroke-dasharray=".1 9"/></g>
+<path d="M248 164V128" stroke="#202124" stroke-width="3" stroke-linecap="round"/><path d="M249 128h30l-8 9 8 9h-30Z" fill="#FF9600"/>
+<g transform="translate(70 394)"><circle r="14" fill="#FFE0A8"/><path d="M-5 0l3.5 3.5L5.5-4" fill="none" stroke="#9A5B1F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><text x="92" y="417" font-size="12.5" font-weight="500" fill="#D5DEEA">店の空いている時間を調べる</text>
+<g transform="translate(284 328)"><circle r="23" fill="#FF9600" fill-opacity=".3"/><circle r="17" fill="#FF9600" stroke="#fff" stroke-width="3"/><circle cy="-4" r="4" fill="#fff"/><path d="M-7 8c0-9 14-9 14 0Z" fill="#fff"/></g><text x="238" y="322" text-anchor="end" font-size="13.5" font-weight="800" fill="#fff">1分で話せるようにする</text>
+<circle cx="184" cy="262" r="13" fill="#3D5273" stroke="#fff" stroke-width="2.5"/><text x="205" y="267" font-size="12.5" font-weight="600" fill="#fff">ゆいと練習する</text>
+</svg><div class="peak"><small>金曜の放課後に挑戦</small><h1>喫茶店の店長に、場所を<br>貸してほしいと頼みに行く</h1></div>
+<div class="voice"><b>「昼間、行けるとこがない」</b>先週、話を聞いた中2の子</div></div>
+<div class="card"><h2>お願いを1分で話せるようにする</h2><p>店長に会うための準備、<em>明日まで</em></p><div class="acts"><div class="go">はじめる</div><div class="ok"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div></div></div>
+</div><div class="bnav"><div class="pill project"><span class="nitem home"><svg class="i" style="" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="nitem"><svg class="i" style="" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></svg></span><span class="nitem on"><svg class="i" style="" viewBox="0 0 24 24"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/></svg></span><span class="nitem"><svg class="i" style="" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></svg></span><span class="ntoggle"><svg class="i" style="" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></span></div><div class="pill profile"><span class="orb"></span></div></div></div></div>
+<div class="notes"><div style="top:128px"><b>山頂は、いつも1つの挑戦</b><p>チームの外の人に会う、頼む、世の中に出す。断られるかもしれないことだけを置く。</p></div>
+<div style="top:246px"><b>本当に聞いた言葉だけを出す</b><p>誰のために登るのかを、説明文ではなく一人の声で見せる。聞いた言葉がまだ無いときは出さない。</p></div>
+<div style="top:390px"><b>準備は、山頂への道になる</b><p>終わると道がオレンジになり、自分が登る。残りが何個で山頂かが、数えなくても分かる。</p></div>
+<div style="top:576px"><b>押すのは、今日の1つだけ</b><p>何のための準備かを必ず書く。机の上の作業も、金曜の挑戦につながって見える。</p></div></div></div></body></html>
