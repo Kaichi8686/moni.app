@@ -4,11 +4,11 @@ import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { FocusBucketList, FocusCheckbox } from "@/components/projects/workspace/outlook/FocusBucketList";
-import { useFocusBuckets, useFocusList } from "@/components/projects/workspace/outlook/useFocusList";
+import { FOCUS_TONE, useFocusBuckets, useFocusList } from "@/components/projects/workspace/outlook/useFocusList";
 import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
-const CARD = "mt-3 rounded-[20px] border border-[#e8eaed] bg-white px-4 pb-1 pt-3.5";
+const CARD = "mt-3 rounded-[20px] border px-4 pb-1 pt-3.5";
 
 /** 見通し。いまやる・これから・課題を、ロードマップやミッションとは別に、サッと書いて消すリスト */
 export default function WorkspaceOutlook() {
@@ -38,19 +38,19 @@ export default function WorkspaceOutlook() {
         ) : null}
 
         {buckets.map(({ id, label }) => (
-          <section key={id} className={CARD} aria-label={label}>
-            <h2 className="mb-1 text-[16px] font-extrabold text-[#202124]">
+          <section key={id} className={`${CARD} ${FOCUS_TONE[id].card}`} aria-label={label}>
+            <h2 className={`mb-1 text-[16px] font-extrabold ${FOCUS_TONE[id].title}`}>
               {label}
               {groups[id].length > 0 ? (
                 <span className="ml-2 text-[13px] font-semibold tabular-nums text-[#5f6368]">{groups[id].length}</span>
               ) : null}
             </h2>
-            <FocusBucketList bucket={id} focus={focus} />
+            <FocusBucketList bucket={id} focus={focus} lineClass={FOCUS_TONE[id].line} />
           </section>
         ))}
 
         {groups.done.length > 0 ? (
-          <section className={CARD}>
+          <section className={`${CARD} border-[#e8eaed] bg-white`}>
             <button
               type="button"
               onClick={() => setDoneOpen((open) => !open)}

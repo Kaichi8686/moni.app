@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MissionSheet } from "@/components/projects/workspace/missions/MissionSheet";
 import { FocusBucketList } from "@/components/projects/workspace/outlook/FocusBucketList";
-import { useFocusBuckets, useFocusList } from "@/components/projects/workspace/outlook/useFocusList";
+import { FOCUS_TONE, useFocusBuckets, useFocusList } from "@/components/projects/workspace/outlook/useFocusList";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { FocusBucket } from "@/lib/projects/focusList";
 
@@ -31,12 +31,10 @@ export function OutlookCards() {
               type="button"
               aria-haspopup="dialog"
               onClick={() => setOpenId(id)}
-              className={`flex min-h-[188px] min-w-0 flex-col rounded-[18px] border px-2.5 pb-2.5 pt-3 text-left transition active:scale-[0.98] ${
-                id === "now" ? "border-[#FFC266] bg-[#FFF8EC]" : "border-[#e8eaed] bg-white"
-              }`}
+              className={`flex min-h-[188px] min-w-0 flex-col rounded-[18px] border px-2.5 pb-2.5 pt-3 text-left transition active:scale-[0.98] ${FOCUS_TONE[id].card}`}
             >
               <span className="flex w-full items-baseline justify-between gap-1">
-                <span className="truncate text-[14px] font-extrabold text-[#202124]">{label}</span>
+                <span className={`truncate text-[14px] font-extrabold ${FOCUS_TONE[id].title}`}>{label}</span>
                 {items.length > 0 ? (
                   <span className="text-[12px] font-semibold tabular-nums text-[#5f6368]">{items.length}</span>
                 ) : null}
@@ -44,7 +42,7 @@ export function OutlookCards() {
               {items.length > 0 ? (
                 <span className="mt-1 flex w-full flex-1 flex-col">
                   {items.slice(0, PREVIEW).map((item) => (
-                    <span key={item.id} className="border-b border-[#eceef0] py-1.5 last:border-b-0">
+                    <span key={item.id} className={`border-b py-1.5 last:border-b-0 ${FOCUS_TONE[id].line}`}>
                       <span className="line-clamp-2 break-words text-[12.5px] font-medium leading-[1.4] text-[#202124]">
                         {item.text}
                       </span>
@@ -57,7 +55,7 @@ export function OutlookCards() {
                 </span>
               )}
               {rest > 0 ? (
-                <span className="text-[12px] font-semibold text-[#C76F00]">{tx(`ほか${rest}つ`, `+${rest} more`)}</span>
+                <span className={`text-[12px] font-semibold ${FOCUS_TONE[id].title}`}>{tx(`ほか${rest}つ`, `+${rest} more`)}</span>
               ) : null}
             </button>
           );
@@ -66,7 +64,7 @@ export function OutlookCards() {
 
       {open ? (
         <MissionSheet labelledBy="outlook-detail-title" onClose={() => setOpenId(null)} locked={editing}>
-          <h2 id="outlook-detail-title" className="mb-1 mt-4 text-[19px] font-black text-[#202124]">
+          <h2 id="outlook-detail-title" className={`mb-1 mt-4 text-[19px] font-black ${FOCUS_TONE[open.id].title}`}>
             {open.label}
             {focus.groups[open.id].length > 0 ? (
               <span className="ml-2 text-[14px] font-semibold tabular-nums text-[#5f6368]">

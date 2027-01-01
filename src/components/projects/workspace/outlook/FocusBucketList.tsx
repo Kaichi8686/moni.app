@@ -39,11 +39,14 @@ export function FocusBucketList({
   bucket,
   focus,
   onEditing,
+  lineClass = "border-[#eceef0]",
 }: {
   bucket: FocusBucket;
   focus: FocusListState;
   /** 書き直すシートを開いている間は true */
   onEditing?: (open: boolean) => void;
+  /** 区切り線の色 */
+  lineClass?: string;
 }) {
   const { tx } = useI18n();
   const { canEdit } = useProjectWorkspace();
@@ -82,7 +85,7 @@ export function FocusBucketList({
     <>
       <ul>
         {items.map((item) => (
-          <li key={item.id} className="flex items-center border-b border-[#eceef0]">
+          <li key={item.id} className={`flex items-center border-b ${lineClass}`}>
             <FocusCheckbox item={item} focus={focus} />
             <button
               type="button"
@@ -125,7 +128,7 @@ export function FocusBucketList({
             enterKeyHint="done"
             placeholder={placeholder}
             aria-label={placeholder}
-            className="min-h-12 min-w-0 flex-1 bg-transparent text-[16px] text-[#202124] caret-[#FF9600] outline-none placeholder:text-[#80868b]"
+            className="min-h-12 min-w-0 flex-1 bg-transparent text-[16px] text-[#202124] caret-[#FF9600] outline-none placeholder:text-[#5f6368]"
           />
           {draft.trim() ? (
             <button
