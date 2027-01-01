@@ -164,9 +164,8 @@ export function MissionCard({
       <div className="mb-3.5 mt-2.5 flex items-center gap-3">
         <MissionGenreTile meta={genre} size="lg" />
         <div className="min-w-0 flex-1">
-          <button type="button" onClick={onOpen} className={`block w-full ${MISSION_COVER}`}>
-            <span className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[#202124]">{issue.title}</span>
-          </button>
+          {/* カードを押しても開かない。中を開くのは「つづける」だけ */}
+          <p className="line-clamp-2 text-[17px] font-extrabold leading-snug text-[#202124]">{issue.title}</p>
           <p className="mt-1 flex min-h-7 items-center gap-2 text-[12.5px] text-[#5f6368]">
             {tx("やる人", "Who")}
             {people.length > 0 ? (

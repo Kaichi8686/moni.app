@@ -38,6 +38,7 @@ import { MissionDueSheet } from "@/components/projects/workspace/missions/Missio
 import { MissionFaces } from "@/components/projects/workspace/missions/MissionFaces";
 import { MissionGenreTile } from "@/components/projects/workspace/missions/MissionGenreTile";
 import { MissionSubmitConfirmDialog } from "@/components/projects/workspace/missions/MissionSubmitConfirmDialog";
+import { MissionTeamButton } from "@/components/projects/workspace/missions/MissionTeamButton";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { wordCountFromDocContent } from "@/lib/projects/documents";
 import { uploadProjectImage } from "@/lib/projects/uploadProjectImage";
@@ -1382,6 +1383,15 @@ export function IssueTaskFilesPanel({
             <p className="mt-3 whitespace-pre-wrap break-words text-[14px] leading-relaxed text-[#3c4043]">
               {description}
             </p>
+          ) : null}
+          {people.some((person) => person.id === uid) ? (
+            <MissionTeamButton
+              issueId={issue.id}
+              projectId={issue.projectId}
+              title={issue.title}
+              people={people}
+              uid={uid}
+            />
           ) : null}
         </div>
       ) : (
