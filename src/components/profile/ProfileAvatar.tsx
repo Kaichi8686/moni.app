@@ -3,7 +3,7 @@
 type Props = {
   displayName: string;
   avatarUrl?: string | null;
-  size?: "header" | "md" | "lg" | "xl";
+  size?: "md" | "lg" | "xl";
   /** Edge-to-edge photo with no inner border/frame (profile header). */
   flush?: boolean;
   /** Override corner radius (e.g. match header clip). */
@@ -13,7 +13,6 @@ type Props = {
 };
 
 const SIZES = {
-  header: { box: "h-12 w-12 text-base", radius: "rounded-full" },
   md: { box: "h-10 w-10 text-sm", radius: "rounded-lg" },
   lg: { box: "h-20 w-20 text-2xl", radius: "rounded-xl" },
   xl: { box: "h-[68px] w-[68px] text-xl", radius: "rounded-xl" },

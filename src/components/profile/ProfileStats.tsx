@@ -12,7 +12,6 @@ type Props = {
   loadFollowList: (type: "followers" | "following") => Promise<FollowListUser[]>;
   onToggleFollow: (targetId: string) => Promise<void>;
   viewerId: string | null;
-  compact?: boolean;
 };
 
 function formatStat(n: number) {
@@ -27,16 +26,9 @@ export function ProfileStats({
   loadFollowList,
   onToggleFollow,
   viewerId,
-  compact = false,
 }: Props) {
   const [modal, setModal] = useState<"followers" | "following" | null>(null);
   const { tx } = useI18n();
-  const valueClass = compact
-    ? "text-[13px] font-semibold tabular-nums tracking-tight text-[#1a2430]"
-    : "text-[15px] font-semibold tabular-nums tracking-tight text-zinc-900";
-  const labelClass = compact
-    ? "text-[12px] font-medium text-[#6b7785]"
-    : "text-[12px] font-medium text-zinc-500";
 
   const items = [
     { value: followerCount, label: tx("フォロワー", "Followers"), onClick: () => setModal("followers") },
@@ -49,8 +41,8 @@ export function ProfileStats({
         {items.map(({ value, label, onClick }) => {
           const inner = (
             <span className="inline-flex items-baseline gap-1">
-              <span className={valueClass}>{formatStat(value)}</span>
-              <span className={labelClass}>{label}</span>
+              <span className="text-[15px] font-semibold tabular-nums tracking-tight text-zinc-900">{formatStat(value)}</span>
+              <span className="text-[12px] font-medium text-zinc-500">{label}</span>
             </span>
           );
           if (onClick) {
@@ -59,14 +51,14 @@ export function ProfileStats({
                 key={label}
                 type="button"
                 onClick={onClick}
-                className="min-h-[44px] touch-manipulation text-left transition hover:opacity-70"
+                className="min-h-[36px] touch-manipulation text-left transition hover:opacity-70"
               >
                 {inner}
               </button>
             );
           }
           return (
-            <div key={label} className="flex min-h-[44px] items-center">
+            <div key={label} className="min-h-[36px] flex items-center">
               {inner}
             </div>
           );

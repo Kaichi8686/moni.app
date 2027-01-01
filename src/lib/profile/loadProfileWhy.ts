@@ -27,30 +27,3 @@ export function loadOwnProfileWhy(userId: string): ProfileWhy {
 
   return EMPTY;
 }
-
-function tokyoParts(iso: string): { year: string; month: string; day: string } | null {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-  }).formatToParts(date);
-  const year = parts.find((p) => p.type === "year")?.value;
-  const month = parts.find((p) => p.type === "month")?.value;
-  const day = parts.find((p) => p.type === "day")?.value;
-  if (!year || !month || !day) return null;
-  return { year, month, day };
-}
-
-function pad2(value: string): string {
-  return value.padStart(2, "0");
-}
-
-/** プロフィールの根っこカード用。例: 2026.12.23 */
-export function formatWhyWrittenDate(iso: string): string {
-  const parts = tokyoParts(iso);
-  if (!parts) return "";
-  return `${parts.year}.${pad2(parts.month)}.${pad2(parts.day)}`;
-}
