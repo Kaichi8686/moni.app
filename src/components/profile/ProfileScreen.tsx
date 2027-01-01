@@ -6,10 +6,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Settings } from "lucide-react";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
+import { computeMoniTier } from "@/lib/gamification/moniTier";
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
 import { ProfileSkeleton } from "@/components/ui/Skeleton";
+import { loadLeagueProfile } from "@/lib/idea-league/api";
+import type { LeagueTier } from "@/lib/idea-league/types";
 import { loadProfileGamification } from "@/lib/gamification/profileGamification";
 import { syncUserBadges } from "@/lib/gamification/syncBadges";
+import type { ProfileGamification } from "@/lib/gamification/profileGamification";
 import { toggleFollowRelation } from "@/lib/profile/followActions";
 import {
   ensureProfileRow,
@@ -18,7 +22,6 @@ import {
   loadFollowList,
   loadProfileView,
 } from "@/lib/profile/profileData";
-import { loadOwnProfileWhy, type ProfileWhy } from "@/lib/profile/loadProfileWhy";
 import type { ProfileView } from "@/lib/profile/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
@@ -32,7 +35,8 @@ export function ProfileScreen({ userId: propUserId }: Props) {
   const { tx } = useI18n();
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [profile, setProfile] = useState<ProfileView | null>(null);
-  const [why, setWhy] = useState<ProfileWhy>({ text: "", confirmedAt: null });
+  const [gamification, setGamification] = useState<ProfileGamification | null>(null);
+  const [leagueTier, setLeagueTier] = useState<LeagueTier | null>(null);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [loading, setLoading] = useState(Boolean(supabase));
@@ -65,15 +69,23 @@ export function ProfileScreen({ userId: propUserId }: Props) {
           setError(tx("プロフィールが見つかりません", "Profile not found"));
           return;
         }
-        setWhy(uid === targetId ? loadOwnProfileWhy(targetId) : { text: "", confirmedAt: null });
-        setProfile(view);
         const gam = await loadProfileGamification(supabase, targetId);
+        setProfile(view);
+        try {
+          const league = await loadLeagueProfile(supabaseEnabled ? supabase : null, targetId);
+          setLeagueTier(league.tutorialCompleted ? league.tier : null);
+        } catch {
+          setLeagueTier(null);
+        }
         if (uid === targetId && gam.gamificationReady) {
           try {
-            await syncUserBadges(supabase, targetId, gam.activityStreak, gam.badges);
+            const synced = await syncUserBadges(supabase, targetId, gam.activityStreak, gam.badges);
+            setGamification({ ...gam, badges: synced });
           } catch {
-            /* バッジ同期の失敗はプロフィール表示を止めない */
+            setGamification(gam);
           }
+        } else {
+          setGamification(gam);
         }
 
         if (uid && uid !== targetId) {
@@ -142,6 +154,16 @@ export function ProfileScreen({ userId: propUserId }: Props) {
     };
   }, [propUserId, loadProfileData, tx]);
 
+  const reload = useCallback(async () => {
+    if (!supabase) return;
+    const targetId = propUserId ?? viewerId;
+    if (!targetId) return;
+    setLoading(true);
+    setError("");
+    await loadProfileData(targetId, viewerId);
+    setLoading(false);
+  }, [propUserId, viewerId, loadProfileData]);
+
   /** Soft refresh after follow — avoid full-page loading flash that looks like no reaction. */
   const refreshFollowState = useCallback(async () => {
     if (!supabase || !viewerId || !profileUserId || viewerId === profileUserId) return;
@@ -182,7 +204,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
 
   if (!supabaseEnabled) {
     return (
-      <div className="min-h-[100dvh] bg-[#F3F5F7] pb-bottom-nav text-zinc-900 antialiased">
+      <div className="min-h-[100dvh] bg-white pb-bottom-nav text-zinc-900 antialiased">
         <AppBrandHeader className="border-zinc-200" />
         <p className="mx-auto max-w-lg px-4 py-12 text-center text-sm text-zinc-600">
           {tx("Supabase 未接続です", "Supabase is not connected")}
@@ -193,15 +215,15 @@ export function ProfileScreen({ userId: propUserId }: Props) {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#F3F5F7] pb-bottom-nav text-zinc-900 antialiased">
+    <div className="min-h-[100dvh] bg-white pb-bottom-nav text-zinc-900 antialiased">
       <AppBrandHeader
-        className="border-[#e1e6ec] bg-[#F3F5F7]"
+        className="border-zinc-200"
         left={
           !isOwnProfile && propUserId ? (
             <button
               type="button"
               onClick={() => router.back()}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-lg transition hover:bg-zinc-100"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-lg transition hover:bg-zinc-100"
               aria-label={tx("戻る", "Back")}
             >
               ←
@@ -211,7 +233,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
         right={
           <Link
             href="/settings"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900"
             aria-label={tx("設定", "Settings")}
           >
             <Settings className="h-5 w-5" />
@@ -243,9 +265,21 @@ export function ProfileScreen({ userId: propUserId }: Props) {
             loadFollowList={loadFollowListCb}
             onToggleFollow={onToggleFollow}
             onFollowChange={() => void refreshFollowState()}
+            onAvatarUpdated={() => void reload()}
+            onBackgroundUpdated={() => void reload()}
             viewerId={viewerId}
             profileUserId={profile.id}
-            why={why}
+            moniTier={
+              gamification?.gamificationReady
+                ? computeMoniTier({
+                    projectCount: 0,
+                    milestoneCount: 0,
+                    streak: gamification.activityStreak,
+                    badges: gamification.badges,
+                  })
+                : null
+            }
+            leagueTier={leagueTier}
           />
         </div>
       ) : null}
