@@ -1,5 +1,6 @@
 "use client";
 
+import { pullCloudState } from "@/lib/cloudState";
 import { useEffect, useState } from "react";
 import {
   archiveAndResetWhy,
@@ -36,7 +37,13 @@ export function WhyRebuildPanel() {
     };
     load(null);
     if (!supabaseEnabled || !supabase) return;
-    void supabase.auth.getSession().then(({ data }) => load(data.session?.user?.id ?? null));
+    void supabase.auth
+      .getSession()
+      .then(async (res) => {
+        await pullCloudState(res.data.session?.user?.id ?? null);
+        return res;
+      })
+      .then(({ data }) => load(data.session?.user?.id ?? null));
   }, []);
 
   if (!ready) return null;
