@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { ProfileActionButtons } from "@/components/profile/ProfileActionButtons";
 import { ProfileCard } from "@/components/profile/ProfileCard";
 import { ProfileProjects } from "@/components/profile/ProfileProjects";
@@ -189,8 +189,8 @@ export function ProfileHeader({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[960px] px-4 pt-3.5 pb-6 sm:px-6">
-      <div className="mx-auto flex w-full max-w-[480px] flex-col gap-3">
+    <div className="mx-auto w-full max-w-[960px] px-4 pt-3 pb-6 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2.5">
         <ProfileCard
           displayName={profile.displayName}
           username={profile.username}
@@ -208,7 +208,7 @@ export function ProfileHeader({
             <button
               type="button"
               onClick={() => void shareProfile()}
-              className={`${headerBtn} flex-1 rounded-full bg-[#E8B64C] font-bold text-[#1B2430] hover:bg-[#f0c56a]`}
+              className={`${headerBtn} min-h-[44px] flex-1 rounded-full bg-[#E8B64C] font-bold text-[#1B2430] hover:bg-[#f0c56a]`}
             >
               {shareLabel || tx("名刺をシェア", "Share card")}
             </button>
@@ -234,12 +234,16 @@ export function ProfileHeader({
             onFollowChange={onFollowChange}
           />
         )}
-
-        <ProfileProjects userId={profile.id} isOwnProfile={isOwnProfile} />
       </div>
 
-      <div className="mx-auto mt-4 grid max-w-[480px] grid-cols-1 gap-4">
-        <section className="rounded-xl border border-[#e1e6ec] bg-white p-5">
+      <details className="group mx-auto mt-3 max-w-[480px] rounded-2xl border border-[#e1e6ec] bg-white">
+        <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 text-[14px] font-bold text-[#1B2430] [&::-webkit-details-marker]:hidden">
+          {isOwnProfile ? tx("わたしのこと・プロジェクト", "About me & projects") : tx("この人のこと・プロジェクト", "About & projects")}
+          <ChevronDown className="h-4 w-4 text-[#6b7785] transition group-open:rotate-180" aria-hidden />
+        </summary>
+      <div className="grid grid-cols-1 gap-3 px-3 pb-3">
+        <ProfileProjects userId={profile.id} isOwnProfile={isOwnProfile} />
+        <section className="rounded-xl border border-[#e1e6ec] bg-white p-4">
           <h2 className="text-[15px] font-bold text-[#1a2430]">
             {isOwnProfile ? tx("わたしのこと", "About me") : tx("この人のこと", "About them")}
           </h2>
@@ -298,7 +302,7 @@ export function ProfileHeader({
         </section>
 
         {visibleDetails.length ? (
-          <section className="rounded-xl border border-[#e1e6ec] bg-white p-5">
+          <section className="rounded-xl border border-[#e1e6ec] bg-white p-4">
             <h2 className="text-[15px] font-bold text-[#1a2430]">
               {isOwnProfile ? tx("まだ書いていないこと", "Still unwritten") : tx("プロフィール", "Profile")}
             </h2>
@@ -316,6 +320,7 @@ export function ProfileHeader({
           </section>
         ) : null}
       </div>
+      </details>
     </div>
   );
 }
