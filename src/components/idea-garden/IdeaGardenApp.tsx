@@ -7,6 +7,7 @@ import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { IdeaStreakBadge } from "@/components/idea-garden/IdeaStreakBadge";
 import { IdeaStreakCalendar } from "@/components/idea-garden/IdeaStreakCalendar";
 import { InterruptControl } from "@/components/idea-garden/InterruptMenu";
+import { QuickIdeaMemo } from "@/components/idea-garden/QuickIdeaMemo";
 import { QuestionPanel } from "@/components/idea-garden/QuestionPanel";
 import { SeedBagCarousel } from "@/components/idea-garden/SeedBagCarousel";
 import { ShelfView } from "@/components/idea-garden/ShelfView";
@@ -754,6 +755,7 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
             </div>
           }
         />
+        <QuickIdeaMemo />
         <IdeaStreakCalendar
           open={streakCalendarOpen}
           onClose={() => setStreakCalendarOpen(false)}
