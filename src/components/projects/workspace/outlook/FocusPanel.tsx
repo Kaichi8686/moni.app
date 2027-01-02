@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
-import { MISSION_BTN_WHITE, MISSION_CHIP, MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
+import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
 import { FocusItemSheet } from "@/components/projects/workspace/outlook/FocusItemSheet";
 import { FOCUS_TONE, useFocusBuckets, useFocusList } from "@/components/projects/workspace/outlook/useFocusList";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -16,7 +16,7 @@ const BTN_SMALL = `${MISSION_BTN_WHITE} relative min-h-9 shrink-0 rounded-xl px-
 
 /**
  * ミッションタブの「見通し」。思いついたことをすぐ書けて、忘れないための場所。
- * どこに入れるかは、いま開いている項目が最初から選ばれている。ステップには結びつけない。
+ * いま開いている項目に、そのまま入る。ステップには結びつけない。
  */
 export function FocusPanel({
   onPromote,
@@ -30,7 +30,6 @@ export function FocusPanel({
   const buckets = useFocusBuckets();
   const [bucket, setBucket] = useState<FocusBucket>("idea");
   const [draft, setDraft] = useState("");
-  const [focused, setFocused] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
   const [now] = useState(() => Date.now());
@@ -41,10 +40,8 @@ export function FocusPanel({
   const items = groups[bucket];
   const shown = showAll ? items : items.slice(0, PREVIEW);
   const reminder = canEdit ? pickReminder(list, now) : null;
-  const placeholder = tx("思いついたことを書く", "Jot down a thought");
-
-  /** 書いている間は、項目の切り替えが「どこに入れる？」になる */
-  const writing = focused || Boolean(draft.trim());
+  const placeholder =
+    bucket === "issue" ? tx("大きな課題を書く", "Add a big problem") : tx("思いつきを書く", "Jot down an idea");
 
   async function add() {
     const text = draft.trim();
@@ -56,8 +53,6 @@ export function FocusPanel({
     const at = new Date().toISOString();
     const id = crypto.randomUUID();
     setDraft("");
-    // 足したものが「ほか◯つ」に隠れないように
-    if (items.length >= PREVIEW) setShowAll(true);
     const ok = await commit({ [id]: { id, text, bucket, createdAt: at, placedAt: at } });
     // 保存できなかったら、書いたものを入力欄に戻す
     if (!ok) setDraft((prev) => prev || text);
@@ -83,56 +78,11 @@ export function FocusPanel({
 
   return (
     <section aria-label={tx("見通し", "Outlook")} className="overflow-hidden rounded-[20px] border border-[#e8eaed] bg-white">
-      {canEdit ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void add();
-          }}
-          className="px-4"
-        >
-          {/* ＋を押しても書き始められるように label にする */}
-          <label className="flex cursor-text items-center gap-3">
-            <Plus className="h-6 w-6 shrink-0 p-0.5 text-[#C76F00]" strokeWidth={3} aria-hidden />
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              onKeyDown={(event) => {
-                // 日本語の変換を決める Enter では足さない
-                if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
-              }}
-              maxLength={FOCUS_TEXT_MAX}
-              enterKeyHint="done"
-              placeholder={placeholder}
-              aria-label={placeholder}
-              className="min-h-[58px] min-w-0 flex-1 bg-transparent text-[16px] font-semibold text-[#202124] caret-[#FF9600] outline-none placeholder:font-medium placeholder:text-[#5f6368]"
-            />
-            {draft.trim() ? (
-              <button
-                type="submit"
-                onPointerDown={(event) => event.preventDefault()}
-                onMouseDown={(event) => event.preventDefault()}
-                className="min-h-11 shrink-0 px-1 text-[15px] font-extrabold text-[#C76F00] active:opacity-60"
-              >
-                {tx("追加", "Add")}
-              </button>
-            ) : null}
-          </label>
-        </form>
-      ) : null}
-      {error ? (
-        <p className="px-4 pb-3 text-[13px] font-bold text-[#d93025]" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       {reminder ? (
         <div
           role="group"
           aria-label={tx("忘れていない？", "Still on your mind?")}
-          className="border-t border-[#eceef0] bg-[#FFF8EC] px-4 pb-3.5 pt-3"
+          className="border-b border-[#eceef0] bg-[#FFF8EC] px-4 pb-3.5 pt-3"
         >
           <p className="text-[12px] font-bold text-[#9A5200]">
             {tx(
@@ -165,14 +115,7 @@ export function FocusPanel({
         </div>
       ) : null}
 
-      <div
-        role="group"
-        aria-label={writing ? tx("どこに入れる？", "Where does it go?") : tx("見るものを選ぶ", "Choose a list")}
-        className={`flex h-[52px] border-b border-[#eceef0] ${canEdit ? "border-t" : ""} ${writing ? "items-center gap-2 px-4" : "px-1.5"}`}
-      >
-        {writing ? (
-          <span className="shrink-0 text-[12px] text-[#5f6368] max-[359px]:hidden">{tx("入れる場所", "Add to")}</span>
-        ) : null}
+      <div role="group" aria-label={tx("見るものを選ぶ", "Choose a list")} className="flex h-[52px] border-b border-[#eceef0] px-1.5">
         {buckets.map(({ id, label }) => {
           const on = bucket === id;
           return (
@@ -180,27 +123,20 @@ export function FocusPanel({
               key={id}
               type="button"
               aria-pressed={on}
-              // 書いている途中で選んでも、キーボードを閉じない
-              onPointerDown={(event) => writing && event.preventDefault()}
-              onMouseDown={(event) => writing && event.preventDefault()}
               onClick={() => {
                 setBucket(id);
                 setShowAll(false);
               }}
-              className={
-                writing
-                  ? `${MISSION_CHIP} ${on ? MISSION_CHIP_ON : MISSION_CHIP_OFF} min-h-10 flex-1 justify-center whitespace-nowrap`
-                  : `relative flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-[14px] active:opacity-60 ${
-                      on ? "font-extrabold text-[#202124]" : "font-semibold text-[#5f6368]"
-                    }`
-              }
+              className={`relative flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-[14px] active:opacity-60 ${
+                on ? "font-extrabold text-[#202124]" : "font-semibold text-[#5f6368]"
+              }`}
             >
               <span className={`h-2 w-2 shrink-0 rounded-full ${FOCUS_TONE[id]}`} aria-hidden />
               {label}
-              {!writing && groups[id].length > 0 ? (
+              {groups[id].length > 0 ? (
                 <span className="text-[12px] font-semibold tabular-nums text-[#5f6368]">{groups[id].length}</span>
               ) : null}
-              {!writing && on ? (
+              {on ? (
                 <span className={`absolute inset-x-2 bottom-0 h-[3px] rounded-t-full ${FOCUS_TONE[id]}`} aria-hidden />
               ) : null}
             </button>
@@ -209,6 +145,49 @@ export function FocusPanel({
       </div>
 
       <div className="px-4">
+        {canEdit ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void add();
+            }}
+            className={items.length > 0 ? "border-b border-[#eceef0]" : ""}
+          >
+            {/* ＋を押しても書き始められるように label にする */}
+            <label className="flex cursor-text items-center gap-2.5">
+              <Plus className="-ml-0.5 h-6 w-6 shrink-0 p-0.5 text-[#80868b]" strokeWidth={2.6} aria-hidden />
+              <input
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  // 日本語の変換を決める Enter では足さない
+                  if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+                }}
+                maxLength={FOCUS_TEXT_MAX}
+                enterKeyHint="done"
+                placeholder={placeholder}
+                aria-label={placeholder}
+                className="min-h-[52px] min-w-0 flex-1 bg-transparent text-[16px] font-semibold text-[#202124] caret-[#FF9600] outline-none placeholder:font-medium placeholder:text-[#5f6368]"
+              />
+              {draft.trim() ? (
+                <button
+                  type="submit"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseDown={(event) => event.preventDefault()}
+                  className="min-h-11 shrink-0 px-1 text-[15px] font-extrabold text-[#C76F00] active:opacity-60"
+                >
+                  {tx("追加", "Add")}
+                </button>
+              ) : null}
+            </label>
+          </form>
+        ) : null}
+        {error ? (
+          <p className="py-3 text-[13px] font-bold text-[#d93025]" role="alert">
+            {error}
+          </p>
+        ) : null}
+
         <ul>
           {shown.map((item) => (
             <li key={item.id} className="flex items-center border-b border-[#eceef0] last:border-b-0">
@@ -234,10 +213,8 @@ export function FocusPanel({
           </button>
         ) : null}
 
-        {items.length === 0 ? (
-          <p className="py-4 text-[13px] text-[#5f6368]">{bucket === "issue"
-              ? tx("すぐには終わらない、大きなことを書いておこう", "Keep the big things that will take a while")
-              : tx("小さなやることや、ひらめきを書いておこう", "Keep small to-dos and sparks here")}</p>
+        {items.length === 0 && !canEdit ? (
+          <p className="py-4 text-[13px] text-[#5f6368]">{tx("まだありません", "Nothing yet")}</p>
         ) : null}
 
         {groups.done.length > 0 ? (

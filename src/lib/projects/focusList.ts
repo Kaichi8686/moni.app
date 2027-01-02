@@ -6,7 +6,7 @@ export type FocusItem = {
   text: string;
   bucket: FocusBucket;
   createdAt: string;
-  /** その場所に入れた日時。古い順に並べるので、移したものは一番下に入る */
+  /** その場所に入れた日時。新しい順に並べるので、書いたもの・移したものは一番上に出る */
   placedAt: string;
   doneAt?: string;
   /** ミッションに上げたので、メモとしては終わり */
@@ -53,7 +53,7 @@ export type FocusGroups = Record<FocusBucket, FocusItem[]> & { done: FocusItem[]
 
 export function groupFocusList(map: FocusMap | undefined): FocusGroups {
   const all = Object.values(map ?? {}).filter((item): item is FocusItem => item !== null);
-  const open = all.filter((item) => !item.doneAt).sort((a, b) => a.placedAt.localeCompare(b.placedAt));
+  const open = all.filter((item) => !item.doneAt).sort((a, b) => b.placedAt.localeCompare(a.placedAt));
   return {
     idea: open.filter((item) => item.bucket === "idea"),
     issue: open.filter((item) => item.bucket === "issue"),

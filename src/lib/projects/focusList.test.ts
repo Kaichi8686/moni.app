@@ -12,7 +12,7 @@ const item = (id: string, bucket: FocusItem["bucket"], placedAt: string, doneAt?
   ...(doneAt ? { doneAt } : {}),
 });
 
-test("2つに分け、移したものは一番下、終わったものは新しい順", () => {
+test("2つに分け、書いたもの・移したものは一番上、終わったものは新しい順", () => {
   const list = [
     item("moved", "idea", "2027-01-05"),
     item("first", "idea", "2027-01-02"),
@@ -22,7 +22,7 @@ test("2つに分け、移したものは一番下、終わったものは新し�
   ];
   const groups = groupFocusList(Object.fromEntries(list.map((one) => [one.id, one])));
   const ids = (items: FocusItem[]) => items.map((one) => one.id);
-  assert.deepEqual(ids(groups.idea), ["first", "moved"]);
+  assert.deepEqual(ids(groups.idea), ["moved", "first"]);
   assert.deepEqual(ids(groups.issue), ["problem"]);
   assert.deepEqual(ids(groups.done), ["d2", "d1"]);
 });
