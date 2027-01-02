@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, PenLine } from "lucide-react";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { MyBookPageEditor } from "@/components/mybook/MyBookPageEditor";
+import { MyBookView } from "@/components/mybook/MyBookView";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   deleteMyBookEntry,
@@ -13,6 +14,7 @@ import {
   loadMyBookEntries,
   todayKeyJapan,
 } from "@/lib/mybook/myBookData";
+import { addMyBookPlan, deleteMyBookPlan, loadMyBookPlans, type MyBookPlan } from "@/lib/mybook/myBookPlans";
 import { MYBOOK_MOOD_OPTIONS, type MyBookEntry } from "@/lib/mybook/types";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
@@ -33,6 +35,7 @@ export function MyBookScreen() {
   const { tx, locale } = useI18n();
   const [userId, setUserId] = useState<string | null>(null);
   const [entries, setEntries] = useState<MyBookEntry[]>([]);
+  const [plans, setPlans] = useState<MyBookPlan[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -46,8 +49,9 @@ export function MyBookScreen() {
     setLoading(true);
     setErr("");
     try {
-      const list = await loadMyBookEntries(supabase, uid);
+      const [list, planList] = await Promise.all([loadMyBookEntries(supabase, uid), loadMyBookPlans(supabase, uid)]);
       setEntries(list);
+      setPlans(planList);
       setSelectedId((prev) => {
         if (prev && list.some((e) => e.id === prev)) return prev;
         return list.at(-1)?.id ?? null;
@@ -152,8 +156,8 @@ export function MyBookScreen() {
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
         <div className="min-w-0 flex-1 text-center">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-amber-900/45">Private Journal</p>
           <h1 className="mybook-title">{tx("マイブック", "My Book")}</h1>
+          <p className="mb2-ornament" aria-hidden>── ◆ ──</p>
         </div>
         <button
           type="button"
@@ -166,121 +170,37 @@ export function MyBookScreen() {
       </header>
 
       <div className="mybook-inset">
-        <p className="mybook-tagline">
-          {tx("1日1ページ。試行錯誤や気づきを、自分だけの本に。", "One page a day. Capture experiments and insights in your own book.")}
-        </p>
-
         {err ? <p className="mb-3 text-center text-sm text-rose-600">{err}</p> : null}
 
         {loading ? (
-          <p className="py-16 text-center text-sm text-amber-900/60">{tx("本を開いています…", "Opening your book…")}</p>
+          <p className="py-16 text-center text-sm text-amber-900/70">{tx("本を開いています…", "Opening your book…")}</p>
         ) : (
-          <div className="mybook-cover-wrap">
-            <div className="mybook-open">
-              <div className="mybook-spine" aria-hidden />
-              <aside className="mybook-index">
-                <p className="mybook-cover-emboss">MY BOOK</p>
-                <p className="mybook-index-label">{tx("目次", "Contents")}</p>
-                <ul className="mybook-index-list">
-                  {entries.length === 0 ? (
-                    <li className="mybook-index-empty">{tx("白いページが、あなたを待っています", "Blank pages are waiting for you")}</li>
-                  ) : (
-                    entries.map((e) => (
-                      <li key={e.id}>
-                        <button
-                          type="button"
-                          className={`mybook-index-item ${selectedId === e.id ? "is-active" : ""}`}
-                          onClick={() => setSelectedId(e.id)}
-                        >
-                          <span aria-hidden>{moodIcon(e.mood)}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className="mybook-index-date">{e.entryDate}</span>
-                            <span className="mybook-index-title">{e.title.trim() || untitled}</span>
-                          </span>
-                        </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
-                <button type="button" className="mybook-new-page" onClick={() => openEditor(null)}>
-                  {tx("＋ 今日のページ", "+ Today’s page")}
-                </button>
-              </aside>
-
-              <div className="mybook-page-wrap">
-                <article className="mybook-page">
-                  {selected ? (
-                    <>
-                      <div className="mybook-page-meta">
-                        <span>{formatBookDate(selected.entryDate)}</span>
-                        {selected.mood ? (
-                          <span className="mybook-mood-stamp">
-                            <span aria-hidden>{moodIcon(selected.mood)}</span>
-                            {moodLabel(selected.mood, locale)}
-                          </span>
-                        ) : null}
-                      </div>
-                      <h2 className="mybook-page-title">{selected.title.trim() || untitled}</h2>
-                      <div className="mybook-page-body">
-                        {selected.body.trim() ? (
-                          <p className="whitespace-pre-wrap">{selected.body}</p>
-                        ) : (
-                          <p className="text-amber-900/35">{tx("本文はまだ空です。", "This page is still empty.")}</p>
-                        )}
-                      </div>
-                      <footer className="mybook-page-footer">
-                        <span className="mybook-page-num">
-                          {String(selectedIndex + 1).padStart(2, "0")} / {String(entries.length).padStart(2, "0")}
-                        </span>
-                        <div className="mybook-page-nav">
-                          <button
-                            type="button"
-                            className="mybook-page-nav-btn"
-                            onClick={() => selectByOffset(-1)}
-                            disabled={selectedIndex <= 0}
-                            aria-label={tx("前のページ", "Previous page")}
-                          >
-                            <ChevronLeft className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            className="mybook-page-nav-btn"
-                            onClick={() => selectByOffset(1)}
-                            disabled={selectedIndex >= entries.length - 1}
-                            aria-label={tx("次のページ", "Next page")}
-                          >
-                            <ChevronRight className="h-4 w-4" />
-                          </button>
-                        </div>
-                        <div className="mybook-page-actions">
-                          <button type="button" className="mybook-btn-secondary" onClick={() => openEditor(selected)}>
-                            {tx("編集", "Edit")}
-                          </button>
-                          <button type="button" className="mybook-btn-danger" onClick={() => void handleDelete(selected)}>
-                            {tx("削除", "Delete")}
-                          </button>
-                        </div>
-                      </footer>
-                    </>
-                  ) : (
-                    <div className="mybook-page-empty">
-                      <div className="mybook-empty-book" aria-hidden>
-                        <div className="mybook-empty-book-cover" />
-                        <div className="mybook-empty-book-pages" />
-                      </div>
-                      <p className="text-sm font-semibold text-amber-950">{tx("最初の1ページを書こう", "Write your first page")}</p>
-                      <p className="mt-1 max-w-[16rem] text-xs leading-relaxed text-amber-900/55">
-                        {tx("今日やったこと、考えたこと、明日やりたいことを自由に。", "What you did, what you thought, what you want to do tomorrow.")}
-                      </p>
-                      <button type="button" className="mybook-btn-primary mt-5" onClick={() => openEditor(null)}>
-                        {tx("今日のページを書く", "Write today’s page")}
-                      </button>
-                    </div>
-                  )}
-                </article>
-              </div>
-            </div>
-          </div>
+          <MyBookView
+            entries={entries}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onWrite={(entry) => openEditor(entry)}
+            onDelete={(entry) => void handleDelete(entry)}
+            plans={plans}
+            onAddPlan={async (plan) => {
+              if (!supabase || !userId) return;
+              try {
+                await addMyBookPlan(supabase, userId, plan);
+                setPlans(await loadMyBookPlans(supabase, userId));
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : tx("予定の保存に失敗しました", "Failed to save plan"));
+              }
+            }}
+            onDeletePlan={async (id) => {
+              if (!supabase || !userId) return;
+              try {
+                await deleteMyBookPlan(supabase, userId, id);
+                setPlans((prev) => prev.filter((p) => p.id !== id));
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : tx("予定の削除に失敗しました", "Failed to delete plan"));
+              }
+            }}
+          />
         )}
       </div>
 
