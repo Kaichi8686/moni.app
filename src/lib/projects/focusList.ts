@@ -1,5 +1,5 @@
-/** now: すぐやる / next: そのうち / issue: 長期の課題 */
-export type FocusBucket = "now" | "next" | "issue";
+/** idea: 思いつき（そのまま1つのミッションにできる） / issue: 大きな課題（いくつかのミッションに分ける） */
+export type FocusBucket = "idea" | "issue";
 
 export type FocusItem = {
   id: string;
@@ -11,7 +11,7 @@ export type FocusItem = {
   doneAt?: string;
   /** ミッションに上げたので、メモとしては終わり */
   promoted?: true;
-  /** 「思い出す」に出て、やる・まだ先 を選んだ日時 */
+  /** 「思い出す」に出て、「まだ先」を選んだか、ミッションに上げた日時 */
   seenAt?: string;
 };
 
@@ -34,7 +34,7 @@ export function parseFocusList(raw: unknown): FocusMap | undefined {
     out[id] = {
       id,
       text,
-      bucket: o.bucket === "now" || o.bucket === "issue" ? o.bucket : "next",
+      bucket: o.bucket === "issue" ? "issue" : "idea",
       createdAt,
       placedAt: typeof o.placedAt === "string" ? o.placedAt : createdAt,
       ...(typeof o.doneAt === "string" && o.doneAt ? { doneAt: o.doneAt } : {}),
@@ -55,8 +55,7 @@ export function groupFocusList(map: FocusMap | undefined): FocusGroups {
   const all = Object.values(map ?? {}).filter((item): item is FocusItem => item !== null);
   const open = all.filter((item) => !item.doneAt).sort((a, b) => a.placedAt.localeCompare(b.placedAt));
   return {
-    now: open.filter((item) => item.bucket === "now"),
-    next: open.filter((item) => item.bucket === "next"),
+    idea: open.filter((item) => item.bucket === "idea"),
     issue: open.filter((item) => item.bucket === "issue"),
     done: all.filter((item) => item.doneAt).sort((a, b) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "")),
   };
@@ -72,7 +71,7 @@ export function daysSince(iso: string, now: number): number {
 }
 
 /**
- * 忘れていそうなもの。「そのうち」「長期の課題」で1週間触っていないものを、いちばん長く見ていない順に1つだけ。
+ * 忘れていそうなもの。1週間触っていないものを、いちばん長く見ていない順に1つだけ。
  * うるさくならないよう、答えたら次の日まで出さない。
  */
 export function pickReminder(map: FocusMap | undefined, now: number): FocusItem | null {
@@ -81,7 +80,7 @@ export function pickReminder(map: FocusMap | undefined, now: number): FocusItem 
   const touched = (item: FocusItem) => (item.seenAt && item.seenAt > item.placedAt ? item.seenAt : item.placedAt);
   return (
     all
-      .filter((item) => !item.doneAt && item.bucket !== "now" && daysSince(touched(item), now) >= REMIND_AFTER_DAYS)
+      .filter((item) => !item.doneAt && daysSince(touched(item), now) >= REMIND_AFTER_DAYS)
       .sort((a, b) => touched(a).localeCompare(touched(b)))[0] ?? null
   );
 }

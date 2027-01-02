@@ -50,17 +50,15 @@ export function useFocusList() {
 
 /** 項目を見分ける色（印と下線だけに使う） */
 export const FOCUS_TONE: Record<FocusBucket, string> = {
-  now: "bg-[#FF9600]",
-  next: "bg-[#1A8CFF]",
+  idea: "bg-[#FF9600]",
   issue: "bg-[#EA4335]",
 };
 
-/** 3つの項目の名前 */
+/** 2つの項目の名前 */
 export function useFocusBuckets(): { id: FocusBucket; label: string }[] {
   const { tx } = useI18n();
   return [
-    { id: "now", label: tx("すぐやる", "Soon") },
-    { id: "next", label: tx("そのうち", "Someday") },
-    { id: "issue", label: tx("長期の課題", "Long-term") },
+    { id: "idea", label: tx("思いつき", "Ideas") },
+    { id: "issue", label: tx("大きな課題", "Big problems") },
   ];
 }

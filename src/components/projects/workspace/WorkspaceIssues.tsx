@@ -1001,7 +1001,13 @@ export default function WorkspaceIssues() {
                 </section>
               ) : null}
 
-              <FocusPanel onPromote={(text, onAdded) => setPromoting({ text, onAdded })} />
+              <FocusPanel
+                onPromote={(text, bucket, onAdded) => {
+                  // 大きな課題は、はじめから分ける画面へ
+                  if (bucket === "issue") flow.openPlan(promotePhaseId, { splitTitle: text, onAdded });
+                  else setPromoting({ text, onAdded });
+                }}
+              />
 
               {stepMissions.length === 0 && !stepAchieved ? (
                 <div className="rounded-[20px] border border-[#e8eaed] bg-white px-4 pb-5 pt-5 text-center">

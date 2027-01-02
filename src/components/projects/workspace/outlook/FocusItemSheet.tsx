@@ -13,7 +13,7 @@ type Props = {
   buckets: { id: FocusBucket; label: string }[];
   onClose: () => void;
   onSave: (text: string, bucket: FocusBucket) => void;
-  onPromote: (text: string) => void;
+  onPromote: (text: string, bucket: FocusBucket) => void;
   onDone: () => void;
   onDelete: () => void;
 };
@@ -56,11 +56,13 @@ export function FocusItemSheet({ item, buckets, onClose, onSave, onPromote, onDo
       <button
         type="button"
         disabled={!text.trim()}
-        onClick={() => onPromote(text.trim())}
+        onClick={() => onPromote(text.trim(), bucket)}
         className={`${MISSION_BTN_WHITE} mt-3 min-h-[46px] w-full rounded-2xl text-[15px] shadow-[0_4px_0_#e3e5e8] enabled:active:translate-y-1`}
       >
         <ArrowUp className="h-4 w-4" strokeWidth={3} aria-hidden />
-        {tx("ミッションにする", "Make it a mission")}
+        {bucket === "issue"
+          ? tx("いくつかのミッションに分ける", "Break it into missions")
+          : tx("ミッションにする", "Make it a mission")}
       </button>
       <div className="mt-3 flex">
         <button
