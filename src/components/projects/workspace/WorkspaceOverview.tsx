@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Flag, PenLine, Plus, Sparkles } from "lucide-react";
 import { ProjectBriefSection } from "@/components/projects/workspace/ProjectBriefSection";
+import { AppNoteCard } from "@/components/projects/workspace/appNote/AppNoteCard";
 import { StarterRoad } from "@/components/projects/workspace/StarterRoad";
 import { ProjectOverviewBar } from "@/components/projects/workspace/ProjectOverviewBar";
 import { ProjectDeletionVoteBanner } from "@/components/projects/workspace/ProjectDeletionVoteBanner";
@@ -354,6 +355,7 @@ export default function WorkspaceOverview() {
               }}
             />
           </div>
+          <AppNoteCard />
           {problemMotivation ? (
             <button
               type="button"

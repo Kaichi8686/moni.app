@@ -86,6 +86,8 @@ export type CoachingContext = {
   starterLog?: StarterLog;
   /** ロードマップの集大成として書いたドキュメント */
   roadmapSummaryDocumentId?: string;
+  /** アプリについて自分でまとめるドキュメント */
+  appNoteDocumentId?: string;
   /** 思いつき・大きな課題のメモ（「見通し」）。保存するときは変えたものだけ渡す。null は削除 */
   focusList?: FocusMap;
 };
@@ -215,6 +217,8 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     typeof o.roadmapSummaryDocumentId === "string" && o.roadmapSummaryDocumentId.trim()
       ? o.roadmapSummaryDocumentId.trim()
       : undefined;
+  const appNoteDocumentId =
+    typeof o.appNoteDocumentId === "string" && o.appNoteDocumentId.trim() ? o.appNoteDocumentId.trim() : undefined;
   const starterSkipped = Array.isArray(o.starterSkipped)
     ? o.starterSkipped.filter((item): item is string => typeof item === "string")
     : undefined;
@@ -246,6 +250,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     starterSkipped,
     starterLog: parseStarterLog(o.starterLog),
     roadmapSummaryDocumentId,
+    appNoteDocumentId,
     focusList: parseFocusList(o.focusList),
   };
 }
@@ -336,6 +341,11 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const id = patch.roadmapSummaryDocumentId.trim();
     if (id) next.roadmapSummaryDocumentId = id;
     else delete next.roadmapSummaryDocumentId;
+  }
+  if (patch.appNoteDocumentId !== undefined) {
+    const id = patch.appNoteDocumentId.trim();
+    if (id) next.appNoteDocumentId = id;
+    else delete next.appNoteDocumentId;
   }
   return next;
 }
