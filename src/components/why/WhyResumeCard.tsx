@@ -1,5 +1,6 @@
 "use client";
 
+import { pullCloudState } from "@/lib/cloudState";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { hasIncompleteWhy } from "@/lib/why/steps";
@@ -31,7 +32,13 @@ export function WhyResumeCard({
     };
     check(null);
     if (!supabaseEnabled || !supabase) return;
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth
+      .getSession()
+      .then(async (res) => {
+        await pullCloudState(res.data.session?.user?.id ?? null);
+        return res;
+      })
+      .then(({ data }) => {
       check(data.session?.user?.id ?? null);
     });
     return () => {

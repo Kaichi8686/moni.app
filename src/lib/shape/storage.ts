@@ -1,3 +1,4 @@
+import { markLocalStateChanged } from "@/lib/cloudState";
 import { selectExamples } from "@/lib/shape/selectExamples";
 import type {
   HowStatement,
@@ -122,6 +123,7 @@ export function saveShapeState(state: ShapePersistedState, ownerId?: string | nu
     strengthNote: state.how.note,
   };
   window.localStorage.setItem(shapeStorageKey(ownerId), JSON.stringify(synced));
+  markLocalStateChanged(shapeStorageKey(ownerId));
 }
 
 export function domainIdsFromWhy(why: WhyPersistedState): string[] {

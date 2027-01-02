@@ -68,8 +68,11 @@ export function upsertPlant(plants: PlantedIdea[], plant: PlantedIdea): PlantedI
   return next;
 }
 
+export const QUICK_MEMO_PROMPT_ID = "quick-memo";
+
 export function plantForDate(plants: PlantedIdea[], dateKey: string): PlantedIdea | undefined {
-  return plants.find((p) => p.dateKey === dateKey);
+  // ひらめきメモ由来の花は「今日の1輪」には数えない
+  return plants.find((p) => p.dateKey === dateKey && p.promptId !== QUICK_MEMO_PROMPT_ID);
 }
 
 export function plantsForWeek(plants: PlantedIdea[], weekKey: string): PlantedIdea[] {

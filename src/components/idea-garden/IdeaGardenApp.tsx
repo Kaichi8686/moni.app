@@ -7,6 +7,7 @@ import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { IdeaStreakBadge } from "@/components/idea-garden/IdeaStreakBadge";
 import { IdeaStreakCalendar } from "@/components/idea-garden/IdeaStreakCalendar";
 import { InterruptControl } from "@/components/idea-garden/InterruptMenu";
+import { QuickIdeaMemo } from "@/components/idea-garden/QuickIdeaMemo";
 import { QuestionPanel } from "@/components/idea-garden/QuestionPanel";
 import { SeedBagCarousel } from "@/components/idea-garden/SeedBagCarousel";
 import { ShelfView } from "@/components/idea-garden/ShelfView";
@@ -31,6 +32,7 @@ import {
   ideaStreakDays,
   loadGarden,
   plantForDate,
+  QUICK_MEMO_PROMPT_ID,
   plantsForWeek,
   saveGarden,
   upsertPlant,
@@ -696,6 +698,33 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
     );
   }
 
+  /** ひらめきメモ → 花壇に花として並べる */
+  const addQuickMemoPlant = (texts: string[]) => {
+    const kinds = SEED_BAGS.map((b) => b.id);
+    let next = plants;
+    for (const text of texts) {
+      const [first, ...rest] = text.split("\n");
+      const plant: PlantedIdea = {
+        id: crypto.randomUUID(),
+        weekKey: currentWeekKey,
+        dateKey: gardenBusinessDateKey(),
+        weekday: gardenBusinessWeekday(),
+        flowerKind: kinds[(next.length + text.length) % kinds.length] ?? "daisy",
+        title: (first ?? text).trim().slice(0, 40),
+        answer: text.trim(),
+        promptId: QUICK_MEMO_PROMPT_ID,
+        gold: false,
+        createdAt: new Date().toISOString(),
+      };
+      next = upsertPlant(next, plant);
+      void createMyIdea({ title: plant.title, memo: rest.join("\n"), source: "manual" }).catch(
+        () => {},
+      );
+    }
+    persist(next, null);
+    setWeekIndex(0);
+  };
+
   /* ——— SHELF (個人専用) ——— */
   if (screen.kind === "shelf") {
     const canStartGrow = isGrowDay() && !plantForDate(plants, gardenBusinessDateKey());
@@ -754,6 +783,7 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
             </div>
           }
         />
+        <QuickIdeaMemo onSave={addQuickMemoPlant} />
         <IdeaStreakCalendar
           open={streakCalendarOpen}
           onClose={() => setStreakCalendarOpen(false)}
