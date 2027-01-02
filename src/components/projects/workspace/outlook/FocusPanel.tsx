@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { MISSION_BTN_WHITE, MISSION_CHIP, MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
 import { FocusItemSheet } from "@/components/projects/workspace/outlook/FocusItemSheet";
@@ -79,28 +79,6 @@ export function FocusPanel({
     void commit({ [item.id]: { ...item, seenAt: at, ...(doNow ? { bucket: "now" as const, placedAt: at } : {}) } });
     if (doNow) setBucket("now");
   }
-
-  const checkbox = (item: FocusItem) => (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={Boolean(item.doneAt)}
-      aria-label={tx(`「${item.text}」をおわりにする`, `Mark “${item.text}” done`)}
-      disabled={!canEdit}
-      onClick={() =>
-        void commit({ [item.id]: { ...item, doneAt: item.doneAt ? undefined : new Date().toISOString(), promoted: undefined } })
-      }
-      className="-ml-2.5 inline-flex h-11 w-11 shrink-0 items-center justify-center enabled:active:scale-90"
-    >
-      {item.doneAt ? (
-        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#FFE0A8] text-[#9A5B1F]">
-          <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
-        </span>
-      ) : (
-        <span className="h-6 w-6 rounded-full border-2 border-[#cfd3d7] bg-white" />
-      )}
-    </button>
-  );
 
   return (
     <section aria-label={tx("見通し", "Outlook")} className="overflow-hidden rounded-[20px] border border-[#e8eaed] bg-white">
@@ -228,7 +206,6 @@ export function FocusPanel({
         <ul>
           {shown.map((item) => (
             <li key={item.id} className="flex items-center border-b border-[#eceef0] last:border-b-0">
-              {checkbox(item)}
               <button
                 type="button"
                 disabled={!canEdit}
@@ -274,7 +251,6 @@ export function FocusPanel({
               <ul>
                 {groups.done.map((item) => (
                   <li key={item.id} className="flex items-center border-t border-[#eceef0]">
-                    {checkbox(item)}
                     <span className="min-w-0 flex-1 break-words py-2.5 text-[14.5px] leading-snug text-[#5f6368]">
                       {item.text}
                       {item.promoted ? (
@@ -283,6 +259,16 @@ export function FocusPanel({
                         </span>
                       ) : null}
                     </span>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => void commit({ [item.id]: { ...item, doneAt: undefined, promoted: undefined } })}
+                        className="ml-2 min-h-11 shrink-0 px-1 text-[13px] font-semibold text-[#5f6368] active:opacity-60"
+                        aria-label={tx(`「${item.text}」をもどす`, `Restore “${item.text}”`)}
+                      >
+                        {tx("もどす", "Restore")}
+                      </button>
+                    ) : null}
                     {canEdit ? (
                       <button
                         type="button"
@@ -314,6 +300,10 @@ export function FocusPanel({
           onPromote={(text) => {
             setEditing(null);
             promote(editing, text);
+          }}
+          onDone={() => {
+            void commit({ [editing.id]: { ...editing, doneAt: new Date().toISOString() } });
+            setEditing(null);
           }}
           onDelete={() => {
             void commit({ [editing.id]: null });

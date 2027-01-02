@@ -961,7 +961,6 @@ export default function WorkspaceIssues() {
         </header>
 
         <div className="flex flex-col gap-5 pt-4">
-          <FocusPanel onPromote={(text, onAdded) => setPromoting({ text, onAdded })} />
           <section className="flex flex-col gap-5">
             <div className="-mb-3 -mt-1.5 flex items-center gap-3">
               <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-[#5f6368]">
@@ -1001,6 +1000,8 @@ export default function WorkspaceIssues() {
                   <ul>{renderCard(upNext)}</ul>
                 </section>
               ) : null}
+
+              <FocusPanel onPromote={(text, onAdded) => setPromoting({ text, onAdded })} />
 
               {stepMissions.length === 0 && !stepAchieved ? (
                 <div className="rounded-[20px] border border-[#e8eaed] bg-white px-4 pb-5 pt-5 text-center">

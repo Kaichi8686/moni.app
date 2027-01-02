@@ -14,11 +14,12 @@ type Props = {
   onClose: () => void;
   onSave: (text: string, bucket: FocusBucket) => void;
   onPromote: (text: string) => void;
+  onDone: () => void;
   onDelete: () => void;
 };
 
-/** メモ1つを書き直す・移す・ミッションにする・消す */
-export function FocusItemSheet({ item, buckets, onClose, onSave, onPromote, onDelete }: Props) {
+/** メモ1つを書き直す・移す・ミッションにする・おわりにする・消す */
+export function FocusItemSheet({ item, buckets, onClose, onSave, onPromote, onDone, onDelete }: Props) {
   const { tx } = useI18n();
   const [text, setText] = useState(item.text);
   const [bucket, setBucket] = useState(item.bucket);
@@ -61,13 +62,22 @@ export function FocusItemSheet({ item, buckets, onClose, onSave, onPromote, onDe
         <ArrowUp className="h-4 w-4" strokeWidth={3} aria-hidden />
         {tx("ミッションにする", "Make it a mission")}
       </button>
-      <button
-        type="button"
-        onClick={onDelete}
-        className="mt-3 min-h-11 w-full text-[14px] font-semibold text-[#d93025] active:opacity-60"
-      >
-        {tx("消す", "Delete")}
-      </button>
+      <div className="mt-3 flex">
+        <button
+          type="button"
+          onClick={onDone}
+          className="min-h-11 flex-1 text-[14px] font-semibold text-[#202124] active:opacity-60"
+        >
+          {tx("おわった", "Done")}
+        </button>
+        <button
+          type="button"
+          onClick={onDelete}
+          className="min-h-11 flex-1 text-[14px] font-semibold text-[#d93025] active:opacity-60"
+        >
+          {tx("消す", "Delete")}
+        </button>
+      </div>
     </MissionSheet>
   );
 }
