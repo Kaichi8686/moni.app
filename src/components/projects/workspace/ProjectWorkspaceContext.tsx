@@ -1244,22 +1244,20 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
   /** 課題タブはヘッダーなし */
   const isIssuesPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/issues(?:\/|$)/));
   /**
-   * 概要・ミッション・見通しは、保存後の再読み込み中も画面を残す。
+   * 概要とミッションは、保存後の再読み込み中も画面を残す。
    * 消して作り直すと、達成のお祝いや「次のステップを決める」などのシートが出る前に消えてしまう。
    */
   const keepWhileReloading =
     project?.id === projectId &&
-    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/(?:overview|roadmap|outlook))?\/?$/)));
+    (isIssuesPage || Boolean(pathname?.match(/^\/projects\/[^/]+(?:\/(?:overview|roadmap))?\/?$/)));
   /** 活動（オーバーフローメニュー）はヘッダー・タブなし（戻るは画面側） */
   const isActivityPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/activity\/?$/));
-  /** 見通し（いまやる・これから・課題のリスト） */
-  const isOutlookPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/outlook\/?$/));
   const isMembersPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/members\/?$/));
   const isSchedulePage = Boolean(pathname?.match(/^\/projects\/[^/]+\/schedule\/?$/));
   const isSettingsPage = Boolean(pathname?.match(/^\/projects\/[^/]+\/settings\/?$/));
   const isInvitePage = Boolean(pathname?.match(/^\/projects\/[^/]+\/invite\/?$/));
   const isOverflowPanelPage =
-    isActivityPage || isOutlookPage || isMembersPage || isSchedulePage || isSettingsPage || isInvitePage;
+    isActivityPage || isMembersPage || isSchedulePage || isSettingsPage || isInvitePage;
   const isImmersivePage =
     isCoachChat ||
     isRecruitPage ||
@@ -1498,7 +1496,7 @@ export function ProjectWorkspaceProvider({ projectId: rawId, children }: { proje
         >
           <main
             className={`project-workspace-main min-w-0 ${
-              isIssuesPage || isOutlookPage
+              isIssuesPage
                 ? "bg-[#FAFAFA]"
                 : "bg-white"
             } ${

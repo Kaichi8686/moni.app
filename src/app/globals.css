@@ -886,19 +886,6 @@ html.moni-ai-chat-immersive .app-bottom-nav {
   }
 }
 
-/* 狭い画面では、プロジェクト側の4つのタブが切れないように詰める */
-@media (max-width: 359px) {
-  .app-bottom-nav-item--extra {
-    min-width: 0;
-    margin-inline: 0;
-    padding-inline: 0;
-  }
-
-  .app-bottom-nav-inner.is-cluster-open .app-bottom-nav-item--project {
-    width: 2.6rem;
-  }
-}
-
 /* Active underline retired in favor of pill highlight */
 .app-bottom-nav-indicator {
   display: none;

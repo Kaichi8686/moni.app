@@ -48,16 +48,14 @@ export function useFocusList() {
   return { groups, total: Object.keys(list ?? {}).length, commit, error, setError };
 }
 
-export type FocusListState = ReturnType<typeof useFocusList>;
-
-/** 項目ごとの色。概要のカード・見通しの画面・詳細の見出しでそろえる */
-export const FOCUS_TONE: Record<FocusBucket, { card: string; title: string; line: string }> = {
-  now: { card: "border-[#FFC266] bg-[#FFF4DF]", title: "text-[#9A5200]", line: "border-[#F6DDB0]" },
-  next: { card: "border-[#A9CDF5] bg-[#EAF4FF]", title: "text-[#1A5A9E]", line: "border-[#CBE0F7]" },
-  issue: { card: "border-[#F5B5B5] bg-[#FFEFEF]", title: "text-[#B3261E]", line: "border-[#F6D2D2]" },
+/** 項目を見分ける色（印と下線だけに使う） */
+export const FOCUS_TONE: Record<FocusBucket, string> = {
+  now: "bg-[#FF9600]",
+  next: "bg-[#1A8CFF]",
+  issue: "bg-[#EA4335]",
 };
 
-/** 3つの項目の名前。概要のカードと見通しの画面で同じものを使う */
+/** 3つの項目の名前 */
 export function useFocusBuckets(): { id: FocusBucket; label: string; placeholder: string }[] {
   const { tx } = useI18n();
   return [

@@ -1,0 +1,243 @@
+"use client";
+
+import { useState } from "react";
+import { Check, ChevronDown, Plus } from "lucide-react";
+import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
+import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
+import { FocusItemSheet } from "@/components/projects/workspace/outlook/FocusItemSheet";
+import { FOCUS_TONE, useFocusBuckets, useFocusList } from "@/components/projects/workspace/outlook/useFocusList";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import { FOCUS_LIMIT, FOCUS_TEXT_MAX, type FocusBucket, type FocusItem } from "@/lib/projects/focusList";
+
+/** 最初に出す数。残りは押したら出す（下のミッションを遠くしないため） */
+const PREVIEW = 4;
+
+/** ミッションタブの「見通し」。いまやる・これから・課題を1枚のカードで切り替える。ステップには結びつけない */
+export function FocusPanel() {
+  const { tx } = useI18n();
+  const { canEdit } = useProjectWorkspace();
+  const { groups, total, commit, error, setError } = useFocusList();
+  const buckets = useFocusBuckets();
+  const [bucket, setBucket] = useState<FocusBucket>("now");
+  const [draft, setDraft] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [doneOpen, setDoneOpen] = useState(false);
+  const [editing, setEditing] = useState<FocusItem | null>(null);
+
+  if (!canEdit && total === 0) return null;
+
+  const items = groups[bucket];
+  const shown = showAll ? items : items.slice(0, PREVIEW);
+  const placeholder = buckets.find((item) => item.id === bucket)?.placeholder ?? "";
+
+  async function add() {
+    const text = draft.trim();
+    if (!text) return;
+    if (total >= FOCUS_LIMIT) {
+      setError(tx("いっぱいです。おわったものを消してね", "The list is full. Clear finished items first"));
+      return;
+    }
+    const at = new Date().toISOString();
+    const id = crypto.randomUUID();
+    setDraft("");
+    // 足したものが「ほか◯つ」に隠れないように
+    if (items.length >= PREVIEW) setShowAll(true);
+    const ok = await commit({ [id]: { id, text, bucket, createdAt: at, placedAt: at } });
+    // 保存できなかったら、書いたものを入力欄に戻す
+    if (!ok) setDraft((prev) => prev || text);
+  }
+
+  function place(item: FocusItem, to: FocusBucket, text = item.text) {
+    const placedAt = to === item.bucket ? item.placedAt : new Date().toISOString();
+    void commit({ [item.id]: { ...item, text, bucket: to, placedAt } });
+  }
+
+  const checkbox = (item: FocusItem) => (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={Boolean(item.doneAt)}
+      aria-label={tx(`「${item.text}」をおわりにする`, `Mark “${item.text}” done`)}
+      disabled={!canEdit}
+      onClick={() =>
+        void commit({ [item.id]: { ...item, doneAt: item.doneAt ? undefined : new Date().toISOString() } })
+      }
+      className="-ml-2.5 inline-flex h-11 w-11 shrink-0 items-center justify-center enabled:active:scale-90"
+    >
+      {item.doneAt ? (
+        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#FFE0A8] text-[#9A5B1F]">
+          <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
+        </span>
+      ) : (
+        <span className="h-6 w-6 rounded-full border-2 border-[#cfd3d7] bg-white" />
+      )}
+    </button>
+  );
+
+  return (
+    <section aria-label={tx("見通し", "Outlook")} className="overflow-hidden rounded-[20px] border border-[#e8eaed] bg-white">
+      <div role="group" aria-label={tx("見るものを選ぶ", "Choose a list")} className="flex border-b border-[#eceef0] px-1.5">
+        {buckets.map(({ id, label }) => {
+          const on = bucket === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => {
+                setBucket(id);
+                setShowAll(false);
+              }}
+              className={`relative flex min-h-[50px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-[14px] active:opacity-60 ${
+                on ? "font-extrabold text-[#202124]" : "font-semibold text-[#5f6368]"
+              }`}
+            >
+              <span className={`h-2 w-2 shrink-0 rounded-full ${FOCUS_TONE[id]}`} aria-hidden />
+              {label}
+              {groups[id].length > 0 ? (
+                <span className="text-[12px] font-semibold tabular-nums text-[#5f6368]">{groups[id].length}</span>
+              ) : null}
+              {on ? (
+                <span className={`absolute inset-x-2 bottom-0 h-[3px] rounded-t-full ${FOCUS_TONE[id]}`} aria-hidden />
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="px-4">
+        {error ? (
+          <p className="pt-3 text-[13px] font-bold text-[#d93025]" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <ul>
+          {shown.map((item) => (
+            <li key={item.id} className="flex items-center border-b border-[#eceef0]">
+              {checkbox(item)}
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => setEditing(item)}
+                className="min-h-[52px] min-w-0 flex-1 break-words py-2.5 text-left text-[15px] font-semibold leading-snug text-[#202124] enabled:active:opacity-60"
+              >
+                {item.text}
+              </button>
+              {canEdit && bucket !== "now" ? (
+                <button
+                  type="button"
+                  onClick={() => place(item, "now")}
+                  className={`${MISSION_BTN_WHITE} relative ml-3 min-h-9 shrink-0 rounded-xl px-3 text-[13px] shadow-[0_3px_0_#e3e5e8] after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] enabled:active:translate-y-[3px]`}
+                  aria-label={tx(`「${item.text}」をいまやるに移す`, `Move “${item.text}” to now`)}
+                >
+                  {tx("やる", "Do")}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {items.length > shown.length ? (
+          <button
+            type="button"
+            onClick={() => setShowAll(true)}
+            className="flex min-h-11 w-full items-center border-b border-[#eceef0] text-left text-[13px] font-semibold text-[#5f6368] active:opacity-60"
+          >
+            {tx(`ほか${items.length - shown.length}つを見る`, `Show ${items.length - shown.length} more`)}
+          </button>
+        ) : null}
+
+        {canEdit ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void add();
+            }}
+            className="flex items-center gap-3"
+          >
+            <Plus className="h-6 w-6 shrink-0 p-0.5 text-[#80868b]" strokeWidth={2.6} aria-hidden />
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                // 日本語の変換を決める Enter では足さない
+                if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+              }}
+              maxLength={FOCUS_TEXT_MAX}
+              enterKeyHint="done"
+              placeholder={placeholder}
+              aria-label={placeholder}
+              className="min-h-[52px] min-w-0 flex-1 bg-transparent text-[16px] text-[#202124] caret-[#FF9600] outline-none placeholder:text-[15px] placeholder:text-[#5f6368]"
+            />
+            {draft.trim() ? (
+              <button
+                type="submit"
+                className="min-h-11 shrink-0 px-1 text-[14px] font-extrabold text-[#C76F00] active:opacity-60"
+              >
+                {tx("追加", "Add")}
+              </button>
+            ) : null}
+          </form>
+        ) : items.length === 0 ? (
+          <p className="py-4 text-[13px] text-[#5f6368]">{tx("まだありません", "Nothing yet")}</p>
+        ) : null}
+
+        {groups.done.length > 0 ? (
+          <div className="border-t border-[#eceef0]">
+            <button
+              type="button"
+              onClick={() => setDoneOpen((open) => !open)}
+              aria-expanded={doneOpen}
+              className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-[13px] font-medium text-[#5f6368] active:opacity-60"
+            >
+              {tx(`おわった ${groups.done.length}つ`, `${groups.done.length} done`)}
+              <ChevronDown
+                className={`h-[18px] w-[18px] text-[#80868b] transition-transform ${doneOpen ? "rotate-180" : ""}`}
+                strokeWidth={2}
+                aria-hidden
+              />
+            </button>
+            {doneOpen ? (
+              <ul>
+                {groups.done.map((item) => (
+                  <li key={item.id} className="flex items-center border-t border-[#eceef0]">
+                    {checkbox(item)}
+                    <span className="min-w-0 flex-1 break-words py-2.5 text-[14.5px] leading-snug text-[#5f6368]">
+                      {item.text}
+                    </span>
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => void commit({ [item.id]: null })}
+                        className="ml-2 min-h-11 shrink-0 px-1 text-[13px] font-semibold text-[#5f6368] active:opacity-60"
+                        aria-label={tx(`「${item.text}」を消す`, `Delete “${item.text}”`)}
+                      >
+                        {tx("消す", "Delete")}
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {editing ? (
+        <FocusItemSheet
+          key={editing.id}
+          item={editing}
+          buckets={buckets}
+          onClose={() => setEditing(null)}
+          onSave={(text, to) => {
+            place(editing, to, text);
+            setEditing(null);
+          }}
+          onDelete={() => {
+            void commit({ [editing.id]: null });
+            setEditing(null);
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}

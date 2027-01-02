@@ -4,6 +4,7 @@ import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, MoreVertical, Pin, Plus, StickyNote } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { FocusPanel } from "@/components/projects/workspace/outlook/FocusPanel";
 import { DoingCarousel } from "@/components/projects/workspace/missions/DoingCarousel";
 import { MissionCelebration } from "@/components/projects/workspace/missions/MissionCelebration";
 import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
@@ -955,6 +956,7 @@ export default function WorkspaceIssues() {
         </header>
 
         <div className="flex flex-col gap-5 pt-4">
+          <FocusPanel />
           <section className="flex flex-col gap-5">
             <div className="-mb-3 -mt-1.5 flex items-center gap-3">
               <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-[#5f6368]">
