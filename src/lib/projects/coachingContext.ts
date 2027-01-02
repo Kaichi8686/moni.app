@@ -7,6 +7,7 @@ import {
 } from "@/lib/workspace/genreMemos";
 import { parseCustomTaskGenres } from "@/lib/workspace/taskGenres";
 import type { CustomTaskGenreDef } from "@/lib/workspace/types";
+import { mergeFocusList, parseFocusList, type FocusMap } from "@/lib/projects/focusList";
 import type { ProjectOverview } from "@/lib/projects/projectOverview";
 
 export type { GenreMemoEntry };
@@ -85,6 +86,8 @@ export type CoachingContext = {
   starterLog?: StarterLog;
   /** ロードマップの集大成として書いたドキュメント */
   roadmapSummaryDocumentId?: string;
+  /** 思いつき・大きな課題のメモ（「見通し」）。保存するときは変えたものだけ渡す。null は削除 */
+  focusList?: FocusMap;
 };
 
 export type WaypointHistoryEntry = {
@@ -243,6 +246,7 @@ export function parseCoachingContext(raw: unknown): CoachingContext {
     starterSkipped,
     starterLog: parseStarterLog(o.starterLog),
     roadmapSummaryDocumentId,
+    focusList: parseFocusList(o.focusList),
   };
 }
 
@@ -322,6 +326,11 @@ export function mergeCoachingContext(prev: CoachingContext, patch: Partial<Coach
     const parsed = parseStoredOverview(patch.projectOverview);
     if (parsed) next.projectOverview = parsed;
     else delete next.projectOverview;
+  }
+  if (patch.focusList !== undefined) {
+    const merged = mergeFocusList(prev.focusList, patch.focusList);
+    if (merged) next.focusList = merged;
+    else delete next.focusList;
   }
   if (patch.roadmapSummaryDocumentId !== undefined) {
     const id = patch.roadmapSummaryDocumentId.trim();

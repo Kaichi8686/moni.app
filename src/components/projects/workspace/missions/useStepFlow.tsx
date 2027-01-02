@@ -49,6 +49,8 @@ type Plan = {
   context: MissionIdeaContext;
   justDecided: boolean;
   splitTitle?: string;
+  /** 追加できたあとに1回だけ呼ぶ */
+  onAdded?: () => void;
 };
 
 type NextStep = { id: string; title: string } | null;
@@ -149,7 +151,12 @@ export function useStepFlow({
 
   function openPlan(
     phaseId: string | null,
-    options: { justDecided?: boolean; splitTitle?: string; known?: { title: string; goal?: string } } = {},
+    options: {
+      justDecided?: boolean;
+      splitTitle?: string;
+      known?: { title: string; goal?: string };
+      onAdded?: () => void;
+    } = {},
   ) {
     if (!canEdit) return;
     setPlan({
@@ -157,6 +164,7 @@ export function useStepFlow({
       context: ideaContext(phaseId, options.known),
       justDecided: Boolean(options.justDecided),
       splitTitle: options.splitTitle,
+      onAdded: options.onAdded,
     });
   }
 
@@ -588,6 +596,7 @@ export function useStepFlow({
           onClose={() => setPlan(null)}
           onSubmit={async (missions, onCreated) => {
             await createMissions(plan.phaseId, missions, onCreated);
+            plan.onAdded?.();
             setPlan(null);
           }}
         />

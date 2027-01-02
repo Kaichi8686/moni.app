@@ -4,6 +4,7 @@ import { WorkspacePageSkeleton } from "@/components/ui/Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, ChevronRight, MoreVertical, Pin, Plus, StickyNote } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
+import { FocusPanel } from "@/components/projects/workspace/outlook/FocusPanel";
 import { DoingCarousel } from "@/components/projects/workspace/missions/DoingCarousel";
 import { MissionCelebration } from "@/components/projects/workspace/missions/MissionCelebration";
 import { MissionDueSheet } from "@/components/projects/workspace/missions/MissionDueSheet";
@@ -207,6 +208,8 @@ export default function WorkspaceIssues() {
   const [memoExiting, setMemoExiting] = useState(false);
   const [taskExiting, setTaskExiting] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  /** ミッションに上げようとしているメモ */
+  const [promoting, setPromoting] = useState<{ text: string; onAdded: () => void } | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<{ title: string; phaseId: PhaseKey } | null>(null);
@@ -661,6 +664,9 @@ export default function WorkspaceIssues() {
   const stepNode = nodeOf(stepPhaseId);
   const stepAchieved = Boolean(stepNode && isPhaseCompleted(stepNode.phase.status));
 
+  /** メモを上げる先。見ているステップが達成済みなら、いまのステップに入れる */
+  const promotePhaseId = stepAchieved ? journey.currentStepId : stepPhaseId;
+
   const stepMissions = issuesFor(stepPhaseId);
   const stepOpen = stepMissions.filter((issue) => !isIssueSubmitted(issue));
   const stepDone = stepMissions.filter((issue) => isIssueSubmitted(issue));
@@ -995,6 +1001,14 @@ export default function WorkspaceIssues() {
                 </section>
               ) : null}
 
+              <FocusPanel
+                onPromote={(text, bucket, onAdded) => {
+                  // 大きな課題は、はじめから分ける画面へ
+                  if (bucket === "issue") flow.openPlan(promotePhaseId, { splitTitle: text, onAdded });
+                  else setPromoting({ text, onAdded });
+                }}
+              />
+
               {stepMissions.length === 0 && !stepAchieved ? (
                 <div className="rounded-[20px] border border-[#e8eaed] bg-white px-4 pb-5 pt-5 text-center">
                   <p className="text-[16px] font-extrabold text-[#202124]">
@@ -1273,6 +1287,43 @@ export default function WorkspaceIssues() {
             setScreen({ kind: "genre", phaseId: stepPhaseId, genre });
             setCreating(true);
           }}
+        />
+      ) : null}
+
+      {promoting && canEdit ? (
+        <MissionQuickAddSheet
+          genres={stepGenres}
+          customGenres={customGenres}
+          members={project?.members ?? []}
+          uid={uid}
+          aiContext={flow.ideaContext(promotePhaseId)}
+          fromMemo={promoting.text}
+          onClose={() => setPromoting(null)}
+          onCreate={async (payload) => {
+            const id = await createIssue({
+              title: payload.title,
+              // 名前に入りきらない長いメモは、全文を説明に残す
+              description: promoting.text.length > payload.title.length + 1 && promoting.text.startsWith(payload.title)
+                ? promoting.text
+                : undefined,
+              status: "todo",
+              priority: "medium",
+              assigneeIds: payload.assigneeIds,
+              genre: payload.genre,
+              phaseId: promotePhaseId,
+              dueDate: payload.dueDate,
+              size: payload.size,
+              noDueDate: !payload.dueDate,
+            });
+            if (!id) throw new Error(tx("ミッションを追加できませんでした", "Couldn’t add the mission"));
+            promoting.onAdded();
+            if (promotePhaseId !== stepPhaseId) goToStep(promotePhaseId);
+          }}
+          onSplit={(title) => {
+            setPromoting(null);
+            flow.openPlan(promotePhaseId, { splitTitle: title, onAdded: promoting.onAdded });
+          }}
+          onOpenDetailed={() => undefined}
         />
       ) : null}
 
