@@ -3248,3 +3248,65 @@ html.moni-goal-stuck .project-workspace-header {
   .mb2-page, .mb2-sheet, .mb2-sheet-backdrop { animation: none; }
   .mb2-strip { scroll-behavior: auto; }
 }
+
+/* ── マイブック: アプリ共通トーン（白・グレー・ネイビー）に合わせる ── */
+.mybook-shell {
+  --mybook-ink: #1b2430;
+  --mybook-ink-muted: #6b7785;
+  --mybook-leather: #1b2430;
+  --mybook-line: rgba(27, 36, 48, 0.07);
+  --mybook-margin: transparent;
+  --mb-border: #e3e8ef;
+  --mb-hover: #f7f9fb;
+  background: #fafafa;
+  font-family: var(--font-body);
+}
+.mybook-header { background: rgba(255, 255, 255, 0.9); border-bottom-color: var(--mb-border); }
+.mybook-title { font-family: var(--font-body); font-size: 17px; letter-spacing: 0; }
+.mybook-back, .mybook-action { border-color: var(--mb-border); background: #fff; }
+.mb2-ornament { display: none; }
+.mybook-shell :focus-visible { outline-color: #4f46e5; }
+
+.mb2-stats { background: #fff; border-color: var(--mb-border); box-shadow: var(--shadow-sm); }
+.mb2-stat-num { font-family: var(--font-body); font-size: 20px; color: #1b2430; }
+.mb2-stat-icon { color: #ff5c35; }
+.mb2-today, .mb2-pen, .mybook-btn-primary { background: #1b2430; box-shadow: none; color: #fff; }
+.mb2-today.is-done { background: #e8f5e9; color: #065f46; }
+
+.mb2-book { background: transparent; padding: 0; box-shadow: none; border-radius: 0; overflow: visible; }
+.mb2-book::before { display: none; }
+.mb2-tabs { padding: 0 0 0.6rem; }
+.mb2-strip { mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
+.mb2-chip { background: #fff; color: #6b7785; border-color: var(--mb-border); border-radius: 12px; }
+.mb2-chip.is-active { background: #1b2430; color: #fff; border-color: #1b2430; box-shadow: none; }
+.mb2-chip-add { color: #6b7785; }
+.mb2-toc-btn { background: #fff; color: #1b2430; border-color: var(--mb-border); }
+
+.mb2-page {
+  border-radius: 16px; border: 1px solid var(--mb-border); padding: 1.25rem 1.25rem 1rem;
+  background: repeating-linear-gradient(transparent, transparent 31px, var(--mybook-line) 31px, var(--mybook-line) 32px), #fff;
+  background-position: 0 0.6rem;
+  box-shadow: var(--shadow-md);
+}
+.mb2-page::after, .mb2-ribbon { display: none; }
+.mb2-page-head { padding-right: 0; }
+.mb2-page-date, .mb2-folio, .mb2-page-title, .mb2-empty-title, .mb2-sheet-title { font-family: var(--font-body); }
+.mb2-page-date { font-size: 12px; letter-spacing: 0.02em; }
+.mb2-page-title { font-size: 20px; letter-spacing: -0.01em; color: #1b2430; }
+.mb2-page-body { color: #3a4452; }
+.mb2-page-body p::first-letter { font-size: inherit; color: inherit; font-weight: inherit; }
+.mb2-hanko { transform: none; border: 1px solid var(--mb-border); box-shadow: none; background: #f7f9fb; color: #1b2430; border-radius: 999px; font-weight: 600; }
+.mb2-page-foot { border-top-color: var(--mb-border); }
+.mb2-nav { border-color: var(--mb-border); background: #fff; color: #1b2430; }
+.mb2-menu { background: #fff; border-color: var(--mb-border); box-shadow: var(--shadow-lg); }
+.mb2-sheet, .mb2-sheet-month { background: #fff; }
+.mb2-sheet-title { color: #1b2430; }
+.mb2-sheet-item.is-active { background: #f4f5f7; box-shadow: inset 3px 0 0 #1b2430; }
+.mb2-sheet-backdrop { background: rgba(15, 20, 28, 0.35); }
+.mybook-btn-secondary { border-color: var(--mb-border); background: #fff; color: #1b2430; min-height: 44px; }
+.mybook-editor-backdrop { background: rgba(15, 20, 28, 0.4); }
+.mybook-editor-sheet { background: #fff; border-color: var(--mb-border); }
+.mybook-editor-head { border-bottom-color: var(--mb-border); }
+.mybook-editor-input, .mybook-editor-textarea { border-color: var(--mb-border); background: #fff; font-size: 16px; }
+.mybook-mood-pill { border-color: var(--mb-border); background: #fff; color: #1b2430; }
+.mybook-mood-pill.is-selected { background: #1b2430; border-color: #1b2430; color: #fff; }
