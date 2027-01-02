@@ -3,34 +3,41 @@
 import { useState } from "react";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
-import { MISSION_BTN_WHITE } from "@/components/projects/workspace/missions/missionStyles";
+import { MISSION_BTN_WHITE, MISSION_CHIP, MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
 import { FocusItemSheet } from "@/components/projects/workspace/outlook/FocusItemSheet";
 import { FOCUS_TONE, useFocusBuckets, useFocusList } from "@/components/projects/workspace/outlook/useFocusList";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { FOCUS_LIMIT, FOCUS_TEXT_MAX, type FocusBucket, type FocusItem } from "@/lib/projects/focusList";
+import { daysSince, FOCUS_LIMIT, FOCUS_TEXT_MAX, pickReminder, type FocusBucket, type FocusItem } from "@/lib/projects/focusList";
 
 /** 最初に出す数。残りは押したら出す（下のミッションを遠くしないため） */
 const PREVIEW = 4;
 
-/** ミッションタブの「見通し」。いまやる・これから・課題を1枚のカードで切り替える。ステップには結びつけない */
+const BTN_SMALL = `${MISSION_BTN_WHITE} relative min-h-9 shrink-0 rounded-xl px-3 text-[13px] shadow-[0_3px_0_#e3e5e8] after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] enabled:active:translate-y-[3px]`;
+
+/**
+ * ミッションタブの「見通し」。思いついたことをすぐ書けて、忘れないための場所。
+ * 先に書いてから、いまやる・これから・課題のどこに置くかを選ぶ。ステップには結びつけない。
+ */
 export function FocusPanel() {
   const { tx } = useI18n();
   const { canEdit } = useProjectWorkspace();
-  const { groups, total, commit, error, setError } = useFocusList();
+  const { list, groups, total, commit, error, setError } = useFocusList();
   const buckets = useFocusBuckets();
   const [bucket, setBucket] = useState<FocusBucket>("now");
   const [draft, setDraft] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [doneOpen, setDoneOpen] = useState(false);
+  const [now] = useState(() => Date.now());
   const [editing, setEditing] = useState<FocusItem | null>(null);
 
   if (!canEdit && total === 0) return null;
 
   const items = groups[bucket];
   const shown = showAll ? items : items.slice(0, PREVIEW);
-  const placeholder = buckets.find((item) => item.id === bucket)?.placeholder ?? "";
+  const reminder = canEdit ? pickReminder(list, now) : null;
+  const placeholder = tx("思いついたことを書く", "Jot down a thought");
 
-  async function add() {
+  async function add(to: FocusBucket) {
     const text = draft.trim();
     if (!text) return;
     if (total >= FOCUS_LIMIT) {
@@ -41,8 +48,9 @@ export function FocusPanel() {
     const id = crypto.randomUUID();
     setDraft("");
     // 足したものが「ほか◯つ」に隠れないように
-    if (items.length >= PREVIEW) setShowAll(true);
-    const ok = await commit({ [id]: { id, text, bucket, createdAt: at, placedAt: at } });
+    setShowAll(groups[to].length >= PREVIEW);
+    setBucket(to);
+    const ok = await commit({ [id]: { id, text, bucket: to, createdAt: at, placedAt: at } });
     // 保存できなかったら、書いたものを入力欄に戻す
     if (!ok) setDraft((prev) => prev || text);
   }
@@ -50,6 +58,13 @@ export function FocusPanel() {
   function place(item: FocusItem, to: FocusBucket, text = item.text) {
     const placedAt = to === item.bucket ? item.placedAt : new Date().toISOString();
     void commit({ [item.id]: { ...item, text, bucket: to, placedAt } });
+  }
+
+  /** 「思い出す」への答え。どちらを選んでも、今日はもう出さない */
+  function answer(item: FocusItem, doNow: boolean) {
+    const at = new Date().toISOString();
+    void commit({ [item.id]: { ...item, seenAt: at, ...(doNow ? { bucket: "now" as const, placedAt: at } : {}) } });
+    if (doNow) setBucket("now");
   }
 
   const checkbox = (item: FocusItem) => (
@@ -76,7 +91,90 @@ export function FocusPanel() {
 
   return (
     <section aria-label={tx("見通し", "Outlook")} className="overflow-hidden rounded-[20px] border border-[#e8eaed] bg-white">
-      <div role="group" aria-label={tx("見るものを選ぶ", "Choose a list")} className="flex border-b border-[#eceef0] px-1.5">
+      {canEdit ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void add(bucket);
+          }}
+          className="px-4"
+        >
+          <div className="flex items-center gap-3">
+            <Plus className="h-6 w-6 shrink-0 p-0.5 text-[#C76F00]" strokeWidth={3} aria-hidden />
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                // 日本語の変換を決める Enter では足さない
+                if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
+              }}
+              maxLength={FOCUS_TEXT_MAX}
+              enterKeyHint="done"
+              placeholder={placeholder}
+              aria-label={placeholder}
+              className="min-h-[58px] min-w-0 flex-1 bg-transparent text-[16px] font-semibold text-[#202124] caret-[#FF9600] outline-none placeholder:font-medium placeholder:text-[#5f6368]"
+            />
+          </div>
+          {draft.trim() ? (
+            <div role="group" aria-label={tx("どこに置く？", "Where does it go?")} className="flex gap-1.5 pb-3">
+              {buckets.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  // キーボードを閉じずに、続けて書けるように
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void add(id)}
+                  className={`${MISSION_CHIP} ${id === bucket ? MISSION_CHIP_ON : MISSION_CHIP_OFF} min-h-11 flex-1 justify-center whitespace-nowrap !font-bold`}
+                  aria-label={tx(`${label}に入れる`, `Add to ${label}`)}
+                >
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${FOCUS_TONE[id]}`} aria-hidden />
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </form>
+      ) : null}
+      {error ? (
+        <p className="px-4 pb-3 text-[13px] font-bold text-[#d93025]" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {reminder ? (
+        <div
+          role="group"
+          aria-label={tx("忘れていない？", "Still on your mind?")}
+          className="border-t border-[#eceef0] bg-[#FFF8EC] px-4 pb-3.5 pt-3"
+        >
+          <p className="text-[12px] font-bold text-[#9A5200]">
+            {tx(
+              `${daysSince(reminder.createdAt, now)}日前に書いた。忘れていない？`,
+              `Written ${daysSince(reminder.createdAt, now)} days ago. Still on your mind?`,
+            )}
+          </p>
+          <div className="mt-1 flex items-center gap-2">
+            <p className="line-clamp-3 min-w-0 flex-1 break-words text-[15px] font-bold leading-snug text-[#202124]">
+              {reminder.text}
+            </p>
+            <button
+              type="button"
+              onClick={() => answer(reminder, false)}
+              className="min-h-11 shrink-0 px-2 text-[13px] font-semibold text-[#5f6368] active:opacity-60"
+            >
+              {tx("まだ先", "Not yet")}
+            </button>
+            <button type="button" onClick={() => answer(reminder, true)} className={BTN_SMALL}>
+              {tx("いまやる", "Do now")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* 書いている間は、上の「どこに置く？」と同じ名前が並ばないように隠す */}
+      {draft.trim() ? null : (
+      <div role="group" aria-label={tx("見るものを選ぶ", "Choose a list")} className={`flex border-b border-[#eceef0] px-1.5 ${canEdit ? "border-t" : ""}`}>
         {buckets.map(({ id, label }) => {
           const on = bucket === id;
           return (
@@ -104,16 +202,12 @@ export function FocusPanel() {
           );
         })}
       </div>
+      )}
 
-      <div className="px-4">
-        {error ? (
-          <p className="pt-3 text-[13px] font-bold text-[#d93025]" role="alert">
-            {error}
-          </p>
-        ) : null}
+      <div className={`px-4 ${draft.trim() ? "border-t border-[#eceef0]" : ""}`}>
         <ul>
           {shown.map((item) => (
-            <li key={item.id} className="flex items-center border-b border-[#eceef0]">
+            <li key={item.id} className="flex items-center border-b border-[#eceef0] last:border-b-0">
               {checkbox(item)}
               <button
                 type="button"
@@ -127,7 +221,7 @@ export function FocusPanel() {
                 <button
                   type="button"
                   onClick={() => place(item, "now")}
-                  className={`${MISSION_BTN_WHITE} relative ml-3 min-h-9 shrink-0 rounded-xl px-3 text-[13px] shadow-[0_3px_0_#e3e5e8] after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] enabled:active:translate-y-[3px]`}
+                  className={`${BTN_SMALL} ml-3`}
                   aria-label={tx(`「${item.text}」をいまやるに移す`, `Move “${item.text}” to now`)}
                 >
                   {tx("やる", "Do")}
@@ -140,44 +234,13 @@ export function FocusPanel() {
           <button
             type="button"
             onClick={() => setShowAll(true)}
-            className="flex min-h-11 w-full items-center border-b border-[#eceef0] text-left text-[13px] font-semibold text-[#5f6368] active:opacity-60"
+            className="flex min-h-11 w-full items-center border-t border-[#eceef0] text-left text-[13px] font-semibold text-[#5f6368] active:opacity-60"
           >
             {tx(`ほか${items.length - shown.length}つを見る`, `Show ${items.length - shown.length} more`)}
           </button>
         ) : null}
 
-        {canEdit ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void add();
-            }}
-            className="flex items-center gap-3"
-          >
-            <Plus className="h-6 w-6 shrink-0 p-0.5 text-[#80868b]" strokeWidth={2.6} aria-hidden />
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                // 日本語の変換を決める Enter では足さない
-                if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault();
-              }}
-              maxLength={FOCUS_TEXT_MAX}
-              enterKeyHint="done"
-              placeholder={placeholder}
-              aria-label={placeholder}
-              className="min-h-[52px] min-w-0 flex-1 bg-transparent text-[16px] text-[#202124] caret-[#FF9600] outline-none placeholder:text-[15px] placeholder:text-[#5f6368]"
-            />
-            {draft.trim() ? (
-              <button
-                type="submit"
-                className="min-h-11 shrink-0 px-1 text-[14px] font-extrabold text-[#C76F00] active:opacity-60"
-              >
-                {tx("追加", "Add")}
-              </button>
-            ) : null}
-          </form>
-        ) : items.length === 0 ? (
+        {items.length === 0 ? (
           <p className="py-4 text-[13px] text-[#5f6368]">{tx("まだありません", "Nothing yet")}</p>
         ) : null}
 

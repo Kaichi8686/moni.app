@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mergeCoachingContext, parseCoachingContext } from "./coachingContext";
-import { groupFocusList, type FocusItem } from "./focusList";
+import { groupFocusList, pickReminder, type FocusItem } from "./focusList";
 
 const item = (id: string, bucket: FocusItem["bucket"], placedAt: string, doneAt?: string): FocusItem => ({
   id,
@@ -38,4 +38,17 @@ test("保存は1件ずつ。ほかの人が足したものや、ほかの設定�
   assert.equal(added.dreamStatement, "ゴール");
   const removed = mergeCoachingContext(added, { focusList: { mine: null } });
   assert.deepEqual(parseCoachingContext(JSON.parse(JSON.stringify(removed))).focusList, { theirs });
+});
+
+test("1週間触っていないものを1つだけ思い出させ、答えたら次の日まで出さない", () => {
+  const now = Date.parse("2027-01-20T12:00:00Z");
+  const pick = (...list: FocusItem[]) => pickReminder(Object.fromEntries(list.map((one) => [one.id, one])), now)?.id;
+  const old = item("old", "issue", "2027-01-02T00:00:00Z");
+  const older = item("older", "next", "2027-01-01T00:00:00Z");
+  assert.equal(pick(old, older), "older");
+  assert.equal(pick(item("new", "next", "2027-01-15T00:00:00Z")), undefined);
+  assert.equal(pick(item("doing", "now", "2027-01-01T00:00:00Z")), undefined);
+  assert.equal(pick(item("done", "issue", "2027-01-01T00:00:00Z", "2027-01-02T00:00:00Z")), undefined);
+  assert.equal(pick(old, { ...older, seenAt: "2027-01-20T09:00:00Z" }), undefined);
+  assert.equal(pick(old, { ...older, seenAt: "2027-01-18T09:00:00Z" }), "old");
 });

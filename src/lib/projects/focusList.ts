@@ -9,6 +9,8 @@ export type FocusItem = {
   /** その場所に入れた日時。古い順に並べるので、移したものは一番下に入る */
   placedAt: string;
   doneAt?: string;
+  /** 「思い出す」に出て、やる・まだ先 を選んだ日時 */
+  seenAt?: string;
 };
 
 /** coaching_context に置く形。null は削除（ほかの人が同時に足したものを消さないよう、1件ずつ上書きする） */
@@ -34,6 +36,7 @@ export function parseFocusList(raw: unknown): FocusMap | undefined {
       createdAt,
       placedAt: typeof o.placedAt === "string" ? o.placedAt : createdAt,
       ...(typeof o.doneAt === "string" && o.doneAt ? { doneAt: o.doneAt } : {}),
+      ...(typeof o.seenAt === "string" && o.seenAt ? { seenAt: o.seenAt } : {}),
     };
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -54,4 +57,28 @@ export function groupFocusList(map: FocusMap | undefined): FocusGroups {
     issue: open.filter((item) => item.bucket === "issue"),
     done: all.filter((item) => item.doneAt).sort((a, b) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "")),
   };
+}
+
+const DAY = 86_400_000;
+/** これだけ触っていないものを思い出させる */
+const REMIND_AFTER_DAYS = 7;
+
+export function daysSince(iso: string, now: number): number {
+  const at = Date.parse(iso);
+  return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now - at) / DAY));
+}
+
+/**
+ * 忘れていそうなもの。「これから」「課題」で1週間触っていないものを、いちばん長く見ていない順に1つだけ。
+ * うるさくならないよう、答えたら次の日まで出さない。
+ */
+export function pickReminder(map: FocusMap | undefined, now: number): FocusItem | null {
+  const all = Object.values(map ?? {}).filter((item): item is FocusItem => item !== null);
+  if (all.some((item) => item.seenAt && daysSince(item.seenAt, now) < 1)) return null;
+  const touched = (item: FocusItem) => (item.seenAt && item.seenAt > item.placedAt ? item.seenAt : item.placedAt);
+  return (
+    all
+      .filter((item) => !item.doneAt && item.bucket !== "now" && daysSince(touched(item), now) >= REMIND_AFTER_DAYS)
+      .sort((a, b) => touched(a).localeCompare(touched(b)))[0] ?? null
+  );
 }

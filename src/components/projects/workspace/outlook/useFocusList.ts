@@ -45,7 +45,7 @@ export function useFocusList() {
     [save, tx],
   );
 
-  return { groups, total: Object.keys(list ?? {}).length, commit, error, setError };
+  return { list, groups, total: Object.keys(list ?? {}).length, commit, error, setError };
 }
 
 /** 項目を見分ける色（印と下線だけに使う） */
@@ -56,11 +56,11 @@ export const FOCUS_TONE: Record<FocusBucket, string> = {
 };
 
 /** 3つの項目の名前 */
-export function useFocusBuckets(): { id: FocusBucket; label: string; placeholder: string }[] {
+export function useFocusBuckets(): { id: FocusBucket; label: string }[] {
   const { tx } = useI18n();
   return [
-    { id: "now", label: tx("いまやる", "Now"), placeholder: tx("いまやることを書く", "Add something to do now") },
-    { id: "next", label: tx("これから", "Next"), placeholder: tx("今後やることを書く", "Add something for later") },
-    { id: "issue", label: tx("課題", "Problems"), placeholder: tx("いま困っていることを書く", "Add a problem") },
+    { id: "now", label: tx("いまやる", "Now") },
+    { id: "next", label: tx("これから", "Next") },
+    { id: "issue", label: tx("課題", "Problems") },
   ];
 }
