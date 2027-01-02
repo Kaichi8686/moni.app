@@ -158,3 +158,36 @@ export function formatBookDate(dateKey: string): string {
     return dateKey;
   }
 }
+
+function shiftDateKey(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+export type MyBookStats = {
+  streak: number;
+  thisMonth: number;
+  total: number;
+  wroteToday: boolean;
+};
+
+/** 連続日数（今日未記入なら昨日からカウント）・今月・合計 */
+export function computeMyBookStats(dateKeys: string[], today: string = todayKeyJapan()): MyBookStats {
+  const set = new Set(dateKeys);
+  const wroteToday = set.has(today);
+  let cursor = wroteToday ? today : shiftDateKey(today, -1);
+  let streak = 0;
+  while (set.has(cursor)) {
+    streak += 1;
+    cursor = shiftDateKey(cursor, -1);
+  }
+  const month = today.slice(0, 7);
+  const thisMonth = [...set].filter((k) => k.startsWith(month)).length;
+  return { streak, thisMonth, total: set.size, wroteToday };
+}
+
+/** 本文の文字数（空白除く） */
+export function countBodyChars(body: string): number {
+  return Array.from(body.replace(/\s/g, "")).length;
+}
