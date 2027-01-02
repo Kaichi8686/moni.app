@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from "react";
 import { ProfileActivityGraph } from "@/components/gamification/ProfileActivityGraph";
 import { badgeLabel, getBadgeDefinition } from "@/lib/gamification/badges";
 import { MONI_TIER_META } from "@/lib/gamification/moniTier";
-import { milestoneTypeLabel } from "@/lib/gamification/milestones";
 import { loadProfileGamification } from "@/lib/gamification/profileGamification";
 import { buildPortfolioData, type PortfolioData } from "@/lib/portfolio/buildPortfolioData";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -52,8 +51,6 @@ export default function PortfolioPage() {
   const tierDesc = locale === "en" ? tier.descriptionEn : tier.description;
 
   const activeDays = Object.keys(activityLog).length;
-  const fmtDate = (iso: string) =>
-    new Date(iso).toLocaleDateString(locale === "en" ? "en-US" : "ja-JP", { year: "numeric", month: "short", day: "numeric" });
   const stats = [
     { label: tx("連続", "Streak"), value: data.activityStreak, unit: tx("日", "d") },
     { label: tx("活動日", "Active days"), value: activeDays, unit: tx("日", "d") },
@@ -138,9 +135,6 @@ export default function PortfolioPage() {
                       ) : null}
                       <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] text-[#3A4452]">
                         <span className="rounded-full bg-[#F3F5F7] px-2 py-0.5">
-                          {tx("マイルストーン", "Milestones")} {p.milestoneCount}
-                        </span>
-                        <span className="rounded-full bg-[#F3F5F7] px-2 py-0.5">
                           {tx("進行中のミッション", "Open missions")} {p.openIssueCount}
                         </span>
                       </div>
@@ -172,23 +166,6 @@ export default function PortfolioPage() {
                 );
               })}
             </div>
-          </section>
-        ) : null}
-
-        {data.milestones.length > 0 ? (
-          <section className="rounded-2xl border border-[#e1e6ec] bg-white p-4">
-            <h2 className={sectionTitle}>MILESTONES</h2>
-            <ol className="mt-3 border-l-2 border-[#EEF1F5] pl-4">
-              {data.milestones.map((m) => (
-                <li key={m.id} className="relative pb-3 last:pb-0">
-                  <span className="absolute -left-[23px] top-1 h-3 w-3 rounded-full border-2 border-white bg-[#E8B64C]" aria-hidden />
-                  <p className="text-[11px] text-[#5B6675]">
-                    {fmtDate(m.achievedAt)} · {milestoneTypeLabel(m.type, locale)}
-                  </p>
-                  <p className="text-[14px] font-medium">{m.title}</p>
-                </li>
-              ))}
-            </ol>
           </section>
         ) : null}
 
