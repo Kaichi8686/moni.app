@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ProfileActivityGraph } from "@/components/gamification/ProfileActivityGraph";
-import { badgeLabel, getBadgeDefinition } from "@/lib/gamification/badges";
 import { MONI_TIER_META } from "@/lib/gamification/moniTier";
 import { loadProfileGamification } from "@/lib/gamification/profileGamification";
 import { buildPortfolioData, type PortfolioData } from "@/lib/portfolio/buildPortfolioData";
@@ -53,9 +51,8 @@ export default function PortfolioPage() {
   const activeDays = Object.keys(activityLog).length;
   const stats = [
     { label: tx("連続", "Streak"), value: data.activityStreak, unit: tx("日", "d") },
-    { label: tx("活動日", "Active days"), value: activeDays, unit: tx("日", "d") },
+    { label: tx("ログイン", "Login days"), value: activeDays, unit: tx("日", "d") },
     { label: tx("プロジェクト", "Projects"), value: data.projects.length, unit: "" },
-    { label: tx("バッジ", "Badges"), value: data.badges.length, unit: "" },
   ];
   const sectionTitle = "text-[11px] font-medium tracking-[0.24em] text-[#9A6B12]";
 
@@ -99,7 +96,7 @@ export default function PortfolioPage() {
             {data.profile.bio ? (
               <p className="mt-3 text-[14px] leading-[1.7] text-[#3A4452]">{data.profile.bio}</p>
             ) : null}
-            <div className="mt-4 grid grid-cols-4 divide-x divide-[#EEF1F5] rounded-xl bg-[#F6F7F9] py-2.5">
+            <div className="mt-4 grid grid-cols-3 divide-x divide-[#EEF1F5] rounded-xl bg-[#F6F7F9] py-2.5">
               {stats.map((st) => (
                 <div key={st.label} className="text-center">
                   <p className="text-[18px] font-bold leading-tight">
@@ -149,27 +146,6 @@ export default function PortfolioPage() {
           )}
         </section>
 
-        {data.badges.length > 0 ? (
-          <section className="rounded-2xl border border-[#e1e6ec] bg-white p-4">
-            <h2 className={sectionTitle}>BADGES</h2>
-            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {data.badges.map((b) => {
-                const def = getBadgeDefinition(b.id);
-                const label = def ? badgeLabel(def, locale) : b.label;
-                return (
-                  <div key={b.id} className="flex flex-col items-center gap-1 rounded-xl bg-[#F6F7F9] px-2 py-3 text-center">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[20px] shadow-[0_1px_3px_rgba(27,36,48,0.1)]" aria-hidden>
-                      {b.icon}
-                    </span>
-                    <span className="text-[11px] font-medium leading-tight text-[#3A4452]">{label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ) : null}
-
-        <ProfileActivityGraph activityLog={activityLog} />
       </main>
     </div>
   );
