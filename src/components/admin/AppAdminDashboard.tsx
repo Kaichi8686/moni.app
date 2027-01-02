@@ -7,6 +7,7 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   FileText,
   FolderKanban,
   Heart,
@@ -22,6 +23,8 @@ import {
 type Props = {
   session: Session;
   language: "ja" | "en";
+  /** 設定ページ用：KPI 3つだけ表示し、詳細は展開で見せる */
+  compact?: boolean;
 };
 
 const ROLE_LABELS: Record<string, string> = {
@@ -45,7 +48,8 @@ function formatDateTime(iso: string | null, locale: string): string {
   }
 }
 
-export function AppAdminDashboard({ session, language }: Props) {
+export function AppAdminDashboard({ session, language, compact = false }: Props) {
+  const [expanded, setExpanded] = useState(!compact);
   const locale = language === "ja" ? "ja-JP" : "en-US";
   const [stats, setStats] = useState<AdminStatsPayload | null>(null);
   const [error, setError] = useState("");
@@ -143,6 +147,7 @@ export function AppAdminDashboard({ session, language }: Props) {
 
   const roleTotal = stats ? stats.roleBreakdown.reduce((s, r) => s + r.count, 0) : 0;
   const signupMax = stats ? Math.max(1, ...stats.signupsLast14Days.map((r) => r.count)) : 1;
+  const weekSignups = stats ? stats.signupsLast14Days.slice(-7).reduce((s, r) => s + r.count, 0) : 0;
   const signupSum = stats ? stats.signupsLast14Days.reduce((s, r) => s + r.count, 0) : 0;
 
   const sectionClass = "rounded-2xl border border-neutral-200 bg-white p-4";
@@ -173,7 +178,34 @@ export function AppAdminDashboard({ session, language }: Props) {
             {loading ? (ja ? "更新中" : "Loading") : ja ? "更新" : "Refresh"}
           </button>
         </div>
-        {stats ? (
+        {stats && compact ? (
+          <div className="mt-4 grid grid-cols-3 gap-2">
+            {[
+              { label: ja ? "登録ユーザー" : "Users", value: stats.totals.authUsers.toLocaleString(locale) },
+              { label: ja ? "7日アクティブ" : "Active 7d", value: stats.activeLast7Days.toLocaleString(locale) },
+              { label: ja ? "今週の新規" : "New 7d", value: `+${weekSignups}` },
+            ].map((k) => (
+              <div key={k.label} className="rounded-xl bg-white/15 px-2.5 py-2">
+                <p className="truncate text-[11px] text-white/80">{k.label}</p>
+                <p className="text-xl font-extrabold tabular-nums">{k.value}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {compact && stats ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-white py-2.5 text-sm font-semibold text-violet-800 transition active:scale-[0.99]"
+          >
+            {expanded
+              ? ja ? "詳細を閉じる" : "Hide details"
+              : ja ? "詳細を見る（ロール・ユーザー管理）" : "Details (roles & users)"}
+            <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
+          </button>
+        ) : null}
+        {stats && expanded ? (
           <p className="mt-3 text-[11px] text-white/70">
             {ja ? "集計時刻" : "Generated"}: {formatDateTime(stats.generatedAt, locale)}
           </p>
@@ -209,7 +241,7 @@ export function AppAdminDashboard({ session, language }: Props) {
         </div>
       ) : null}
 
-      {stats ? (
+      {stats && expanded ? (
         <>
           {/* Stats */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
