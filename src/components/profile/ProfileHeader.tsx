@@ -275,8 +275,6 @@ export function ProfileHeader({
               >
                 {websiteLabel}
               </a>
-            ) : isOwnProfile ? (
-              <UnsetLink label={tx("リンク", "Link")} />
             ) : null}
 
             {profileUserId ? (
