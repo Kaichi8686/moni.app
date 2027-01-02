@@ -18,6 +18,8 @@ function ProjectsHomeViewInner() {
   /** キューブ一覧を明示表示（スイッチャー「一覧に戻る」など） */
   const forceList = searchParams.get("list") === "1";
   const startCreate = searchParams.get("create") === "1";
+  const initialName = searchParams.get("name") ?? "";
+  const initialDescription = searchParams.get("desc") ?? "";
   const [hasSession, setHasSession] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [listRefreshKey, setListRefreshKey] = useState(0);
@@ -176,6 +178,8 @@ function ProjectsHomeViewInner() {
             fillViewport
             reloadSignal={listRefreshKey}
             startCreate={startCreate}
+            initialName={initialName}
+            initialDescription={initialDescription}
           />
         </main>
       </div>

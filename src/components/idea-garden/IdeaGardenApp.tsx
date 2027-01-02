@@ -642,6 +642,23 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
               {descriptionParts.join("\n\n")}
             </p>
           </div>
+          <div className="mt-5 w-full">
+            <DuoButton
+              tone="orange"
+              fullWidth
+              onClick={() => {
+                const q = new URLSearchParams({
+                  list: "1",
+                  create: "1",
+                  name: plant.title,
+                  desc: descriptionParts.join("\n\n"),
+                });
+                window.location.assign(`/projects?${q.toString()}`);
+              }}
+            >
+              {tx("このアイデアでプロジェクトを作る", "Start a project from this idea")}
+            </DuoButton>
+          </div>
         </motion.div>
 
         <AnimatePresence>
