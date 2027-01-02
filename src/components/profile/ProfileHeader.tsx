@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { ProfileActionButtons } from "@/components/profile/ProfileActionButtons";
-import { ProfileCard } from "@/components/profile/ProfileCard";
+import { ProfileActivity, ProfileCard } from "@/components/profile/ProfileCard";
 import { ProfileProjects } from "@/components/profile/ProfileProjects";
 import { ProfileStats } from "@/components/profile/ProfileStats";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -113,6 +113,8 @@ export function ProfileHeader({
     profile.age != null ? tx(`${profile.age}歳`, `${profile.age} yrs`) : null,
     profile.gender && profile.gender !== "prefer_not" ? genderLabel(profile.gender, locale) : null,
     profile.country ? countryLabel(profile.country, locale) : null,
+    profile.location?.trim() || null,
+    profile.school?.trim() || null,
   ].filter((item): item is string => Boolean(item));
 
   const detailItems: Array<{ key: string; title: string; empty: boolean; body: ReactNode }> = [
@@ -180,7 +182,10 @@ export function ProfileHeader({
 
   const visibleDetails = isOwnProfile
     ? detailItems.filter((item) => item.empty && item.key !== "school" && item.key !== "location")
-    : detailItems.filter((item) => !item.empty);
+    : [];
+  const filledTags = detailItems.filter(
+    (item) => !item.empty && item.key !== "school" && item.key !== "location",
+  );
   const unsetLabels: Record<string, string> = {
     skills: tx("好きなこと", "Likes"),
     fields: tx("分野", "Fields"),
@@ -197,13 +202,73 @@ export function ProfileHeader({
           displayName={profile.displayName}
           username={profile.username}
           avatarUrl={profile.avatarUrl}
-          bio={bio}
           whyText={why.text}
           isOwnProfile={isOwnProfile}
-          activityStreak={activityStreak}
-          activityLog={activityLog}
-          followerCount={profile.followerCount}
-        />
+        >
+          <div className="border-t border-[#EEF1F5] pt-2.5">
+          {bio ? (
+            <p className="whitespace-pre-wrap text-[13px] leading-[1.65] text-[#243140]">{bio}</p>
+          ) : isOwnProfile ? (
+            <div>
+              <UnsetLink label={tx("自己紹介", "Bio")} />
+            </div>
+          ) : (
+            <p className="text-[13px] leading-[1.6] text-[#6b7785]">
+              {tx("自己紹介はありません。", "No bio.")}
+            </p>
+          )}
+
+          {facts.length ? (
+            <p className="mt-1 text-[12px] text-[#6b7785]">{facts.join(" · ")}</p>
+          ) : null}
+
+
+          {filledTags.length ? (
+            <div className="mt-2 flex flex-col gap-1.5">
+              {filledTags.map((item) => (
+                <div key={item.key} className="flex items-start gap-2">
+                  <span className="w-[72px] shrink-0 pt-1 text-[11px] text-[#6b7785]">{item.title}</span>
+                  <div className="min-w-0 flex-1">{item.body}</div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="mt-1 flex flex-wrap items-center gap-x-4">
+            {website ? (
+              <a
+                href={website.startsWith("http") ? website : `https://${website}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center text-[13px] font-medium text-[#1F3A5F] underline-offset-2 hover:underline"
+              >
+                {websiteLabel}
+              </a>
+            ) : null}
+
+            {profileUserId ? (
+              <Link
+                href={`/profile/${profileUserId}/portfolio`}
+                className="inline-flex min-h-[44px] items-center gap-1 text-[14px] font-semibold text-[#1F3A5F] underline-offset-2 hover:underline"
+              >
+                {tx("ポートフォリオ", "Portfolio")}
+                <ArrowUpRight className="h-4 w-4" aria-hidden />
+              </Link>
+            ) : null}
+          </div>
+
+          <div>
+            <ProfileStats
+              compact
+              followerCount={profile.followerCount}
+              followingCount={profile.followingCount}
+              profileId={profile.id}
+              loadFollowList={loadFollowList}
+              onToggleFollow={onToggleFollow}
+              viewerId={viewerId}
+            />
+          </div>
+          </div>
+        </ProfileCard>
 
         {isOwnProfile ? (
           <div className="flex gap-2.5">
@@ -240,66 +305,15 @@ export function ProfileHeader({
 
       <details className="group mx-auto mt-3 max-w-[480px] rounded-2xl border border-[#e1e6ec] bg-white">
         <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 text-[14px] font-medium tracking-normal text-[#1B2430] [&::-webkit-details-marker]:hidden">
-          {tx("もっと見る", "More")}
+          {tx("活動記録・プロジェクト", "Activity & projects")}
           <ChevronDown className="h-4 w-4 text-[#6b7785] transition group-open:rotate-180" aria-hidden />
         </summary>
       <div className="grid grid-cols-1 gap-3 px-3 pb-3">
+        <ProfileActivity
+          activityStreak={activityStreak}
+          activityLog={activityLog}
+        />
         <ProfileProjects userId={profile.id} isOwnProfile={isOwnProfile} />
-        <section className="rounded-xl border border-[#e1e6ec] bg-white px-3.5 py-3">
-          <h2 className="text-[13px] font-medium tracking-normal text-[#6b7785]">
-            {tx("自己紹介", "About")}
-          </h2>
-          {bio ? (
-            <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-[1.6] text-[#243140]">{bio}</p>
-          ) : isOwnProfile ? (
-            <div className="mt-1.5">
-              <UnsetLink label={tx("自己紹介", "Bio")} />
-            </div>
-          ) : (
-            <p className="mt-1.5 text-[13px] leading-[1.6] text-[#6b7785]">
-              {tx("自己紹介はありません。", "No bio.")}
-            </p>
-          )}
-
-          {facts.length ? (
-            <p className="mt-1 text-[12px] text-[#6b7785]">{facts.join(" · ")}</p>
-          ) : null}
-
-          <div className="mt-1 flex flex-wrap items-center gap-x-4">
-            {website ? (
-              <a
-                href={website.startsWith("http") ? website : `https://${website}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center text-[13px] font-medium text-[#1F3A5F] underline-offset-2 hover:underline"
-              >
-                {websiteLabel}
-              </a>
-            ) : null}
-
-            {profileUserId ? (
-              <Link
-                href={`/profile/${profileUserId}/portfolio`}
-                className="inline-flex min-h-[44px] items-center gap-1 text-[14px] font-semibold text-[#1F3A5F] underline-offset-2 hover:underline"
-              >
-                {tx("ポートフォリオ", "Portfolio")}
-                <ArrowUpRight className="h-4 w-4" aria-hidden />
-              </Link>
-            ) : null}
-          </div>
-
-          <div>
-            <ProfileStats
-              compact
-              followerCount={profile.followerCount}
-              followingCount={profile.followingCount}
-              profileId={profile.id}
-              loadFollowList={loadFollowList}
-              onToggleFollow={onToggleFollow}
-              viewerId={viewerId}
-            />
-          </div>
-        </section>
 
         {visibleDetails.length ? (
           <section className="rounded-xl border border-[#e1e6ec] bg-white px-3.5 py-3">
