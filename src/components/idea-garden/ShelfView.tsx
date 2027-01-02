@@ -123,7 +123,7 @@ export function ShelfView({
       </div>
 
       <div
-        className="relative mt-4 overflow-hidden rounded-[1.75rem] border-[3px] border-[#C4A484] bg-gradient-to-b from-[#8FD3F4] via-[#B8E994] to-[#8B5A2B]"
+        className="relative mt-4 overflow-hidden rounded-[1.75rem] border-[3px] border-[#B88A5E] bg-[linear-gradient(180deg,#CDEBFA_0%,#E9F6E4_55%,#F3E7D3_100%)] shadow-[0_8px_0_#8A6240,0_14px_24px_rgba(90,60,30,0.18)]"
         onTouchStart={(e) => {
           const t = e.touches[0];
           touchStart.current = t ? { x: t.clientX, y: t.clientY } : null;
@@ -141,7 +141,7 @@ export function ShelfView({
           else goNext();
         }}
       >
-        <div className="pointer-events-none absolute inset-0 z-[1] rounded-[1.6rem] shadow-[inset_0_0_0_10px_#A67C52]" />
+        <div className="pointer-events-none absolute inset-0 z-[1] rounded-[1.6rem] shadow-[inset_0_0_0_10px_#A67C52,inset_0_0_0_12px_#8A6240,inset_0_10px_18px_12px_rgba(0,0,0,0.12)]" />
 
         <div
           ref={scrollerRef}
@@ -152,7 +152,7 @@ export function ShelfView({
               <div key={ri} className="relative">
                 <div className="grid min-h-[148px] grid-cols-3 items-end gap-0.5 px-0.5 pb-1">
                   {row.every((s) => s.type === "empty") ? (
-                    <p className="col-span-3 mb-8 text-center text-[12px] font-bold text-white/70">
+                    <p className="col-span-3 mb-8 text-center text-[12px] font-bold text-[#8A6240]/70">
                       {ri === rows.length - 1 && plants.length === 0 && !showAdd
                         ? tx("まだ花がないよ", "No flowers yet")
                         : ""}
@@ -228,7 +228,7 @@ export function ShelfView({
                             stage={4}
                             className="h-[132px] w-[112px] drop-shadow-md"
                           />
-                          <p className="mt-0.5 max-w-full truncate px-0.5 text-center text-[11px] font-extrabold text-[#3C3C3C]">
+                          <p className="mb-1 mt-0.5 max-w-[96%] truncate rounded-full bg-white/85 px-2 py-0.5 text-center text-[11px] font-extrabold text-[#3C3C3C] shadow-sm">
                             {slot.plant.title}
                           </p>
                         </motion.button>
@@ -236,8 +236,9 @@ export function ShelfView({
                     })
                   )}
                 </div>
-                <div className="relative mx-1 h-3 rounded-md bg-[#A67C52] shadow-[0_4px_0_#7A5230]">
-                  <div className="absolute inset-x-2 top-0.5 h-1 rounded-full bg-[#C4A484]/opacity-70" />
+                <div className="relative mx-1">
+                  <div className="h-2 rounded-t-md bg-[#C99A6B]" />
+                  <div className="h-3 rounded-b-md bg-[repeating-linear-gradient(90deg,#A67C52_0px,#A67C52_22px,#9C7249_22px,#9C7249_24px)] shadow-[0_4px_0_#6E4A2A,0_8px_10px_rgba(0,0,0,0.18)]" />
                 </div>
               </div>
             ))}
