@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { formatActivityDate, summarizeActivity } from "@/lib/gamification/activityGraph";
+import { summarizeActivity } from "@/lib/gamification/activityGraph";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const WEEKDAYS_JA = ["月", "火", "水", "木", "金", "土", "日"] as const;
@@ -69,19 +69,7 @@ export function ProfileActivityGraph({ activityLog }: Props) {
         {tx("紫の日 = 活動した日", "Purple = active")}
       </p>
 
-      {summary.recent.length > 0 ? (
-        <div className="mt-4 border-t border-gray-100 pt-4">
-          <p className="text-[13px] font-semibold text-gray-900">{tx("最近の活動", "Recent")}</p>
-          <ul className="mt-2 space-y-2">
-            {summary.recent.map((day) => (
-              <li key={day.date} className="flex items-center justify-between text-[13px]">
-                <span className="text-gray-700">{formatActivityDate(day.date, locale)}</span>
-                <span className="font-semibold text-violet-700">{times(day.count)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
+      {summary.recent.length > 0 ? null : (
         <p className="mt-4 text-[13px] text-gray-400">
           {tx("まだ記録がありません。ミッションを進めたり投稿すると日付が色づきます。", "No activity yet. Complete issues or post to fill the calendar.")}
         </p>
