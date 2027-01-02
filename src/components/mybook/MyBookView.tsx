@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Flame, MoreHorizontal, PenLine, Plus, Trash2, X } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, MoreHorizontal, PenLine, Plus, Trash2, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { computeMyBookStats, countBodyChars, formatBookDate, todayKeyJapan } from "@/lib/mybook/myBookData";
 import { MYBOOK_MOOD_OPTIONS, type MyBookEntry } from "@/lib/mybook/types";
@@ -70,11 +70,6 @@ export function MyBookView({ entries, selectedId, onSelect, onWrite, onDelete, t
     <>
       {/* 今日のステータス */}
       <section className="mb2-stats" aria-label={tx("記録のようす", "Your progress")}>
-        <div className="mb2-stat">
-          <Flame className="mb2-stat-icon" aria-hidden />
-          <span className="mb2-stat-num">{stats.streak}</span>
-          <span className="mb2-stat-label">{tx("日連続", "day streak")}</span>
-        </div>
         <div className="mb2-stat">
           <span className="mb2-stat-num">{stats.thisMonth}</span>
           <span className="mb2-stat-label">{tx("今月", "this month")}</span>

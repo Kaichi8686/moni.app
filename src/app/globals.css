@@ -3310,3 +3310,5 @@ html.moni-goal-stuck .project-workspace-header {
 .mybook-editor-input, .mybook-editor-textarea { border-color: var(--mb-border); background: #fff; font-size: 16px; }
 .mybook-mood-pill { border-color: var(--mb-border); background: #fff; color: #1b2430; }
 .mybook-mood-pill.is-selected { background: #1b2430; border-color: #1b2430; color: #fff; }
+.mb2-stats { grid-template-columns: repeat(2, 1fr) auto; }
+.mb2-today { white-space: nowrap; }
