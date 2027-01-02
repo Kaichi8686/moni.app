@@ -33,6 +33,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [profile, setProfile] = useState<ProfileView | null>(null);
   const [why, setWhy] = useState<ProfileWhy>({ text: "", confirmedAt: null });
+  const [activity, setActivity] = useState<{ streak: number; log: Record<string, number> }>({ streak: 0, log: {} });
   const [isFollowing, setIsFollowing] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [loading, setLoading] = useState(Boolean(supabase));
@@ -68,6 +69,7 @@ export function ProfileScreen({ userId: propUserId }: Props) {
         setWhy(uid === targetId ? loadOwnProfileWhy(targetId) : { text: "", confirmedAt: null });
         setProfile(view);
         const gam = await loadProfileGamification(supabase, targetId);
+        setActivity({ streak: gam.activityStreak, log: gam.activityLog });
         if (uid === targetId && gam.gamificationReady) {
           try {
             await syncUserBadges(supabase, targetId, gam.activityStreak, gam.badges);
@@ -246,6 +248,8 @@ export function ProfileScreen({ userId: propUserId }: Props) {
             viewerId={viewerId}
             profileUserId={profile.id}
             why={why}
+            activityStreak={activity.streak}
+            activityLog={activity.log}
           />
         </div>
       ) : null}
