@@ -1,8 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode, type RefObject } from "react";
-import { AvatarNameTag } from "@/components/project-office/AvatarNameTag";
-import { OfficeAvatar3D } from "@/components/project-office/OfficeAvatar3D";
+import { useMemo, type ReactNode } from "react";
 import { RoomEnclosure } from "@/components/project-office/RoomEnclosure";
 import { WAREHOUSE_TRIM } from "@/components/project-office/WoodDoor";
 import { WarehouseRoom3D, useWarehouseFloorTexture } from "@/components/project-office/WarehouseRoom3D";
@@ -12,64 +10,32 @@ import { stageForPoints } from "@/lib/project-office/expansion";
 import { furnitureSlot } from "@/lib/project-office/furnitureSlots";
 import { deskChairs } from "@/lib/project-office/workerSim";
 import type {
-  AvatarLook,
   ExpansionStage,
-  OfficePresenceMeta,
   PlacedOfficeItem,
   ProjectOfficeState,
 } from "@/lib/project-office/types";
 
 type Props = {
   office: ProjectOfficeState;
-  self?: {
-    look: AvatarLook;
-    x: number;
-    y: number;
-    facing: OfficePresenceMeta["facing"];
-    walking: boolean;
-    displayName?: string;
-    userId?: string;
-  } | null;
-  peers?: OfficePresenceMeta[];
-  /** 観察モードではカメラは固定寄り */
-  interactive?: boolean;
-  onFloorClick?: (tileX: number, tileY: number) => void;
-  /**
-   * 天井の隅のカメラから見る表示。壁を天井まで伸ばし、手前の壁と天井でふさいで
-   * 部屋の外がどこにも映らないようにする。
-   */
-  securityCam?: boolean;
-  /** securityCam のとき、手前の壁のドアを開けておくか */
+  /** 床をタップした位置（部屋の中心が原点）。なぞって見まわしたときは呼ばない */
+  onFloorTap?: (x: number, z: number) => void;
+  /** 手前の壁のドアを開けておくか */
   isDoorOpen?: () => boolean;
-  /** securityCam のとき、自分とほかの人の代わりに描くもの（自分で動く人たち） */
+  /** 部屋の中にいる人たち */
   children?: ReactNode;
-  /**
-   * 名札を入れる DOM の層。Html の置き場所を最初から固定するために渡す
-   * （置き場所が途中で変わると、名札が消えることがある）。
-   */
-  labelLayer?: RefObject<HTMLDivElement | null>;
 };
 
 const TILE = 1;
-/** 通常表示の壁の高さ */
-const WALL_H = 2.2;
+/** これより長くなぞったら、タップではなく見まわす操作とみなす（px） */
+const TAP_SLOP = 6;
 
-/** 天井の隅のカメラで見るときの天井の高さ。広い部屋ほど少し高くする */
+/** 天井の高さ。広い部屋ほど少し高くする */
 function ceilingHeightForStage(stage: ExpansionStage) {
   return 4.6 + stage.level * 0.45;
 }
 
-export function OfficeInteriorScene({
-  office,
-  self,
-  peers = [],
-  interactive = false,
-  onFloorClick,
-  securityCam = false,
-  isDoorOpen,
-  children,
-  labelLayer,
-}: Props) {
+/** 部屋の中。手前の壁と天井でもふさぎ、どこから見ても部屋の外は映らない */
+export function OfficeInteriorScene({ office, onFloorTap, isDoorOpen, children }: Props) {
   const stage = useMemo(
     () => stageForPoints(office.totalEarned) ?? EXPANSION_STAGES[0]!,
     [office.totalEarned],
@@ -84,7 +50,7 @@ export function OfficeInteriorScene({
   const floorColor = isWarehouse ? "#a89070" : "#e7c99a";
   const trimColor = isWarehouse ? WAREHOUSE_TRIM : "#b08968";
   const planks = useWarehouseFloorTexture(floorW, floorD);
-  const wallH = securityCam ? ceilingHeightForStage(stage) : WALL_H;
+  const wallH = ceilingHeightForStage(stage);
   const shadowSpan = Math.max(floorW, floorD) * 0.9 + 2;
 
   return (
@@ -107,30 +73,22 @@ export function OfficeInteriorScene({
       />
       <pointLight position={[0, 2.4, 0]} intensity={0.35} distance={12} color="#ffe8c8" />
 
-      {securityCam ? (
-        <RoomEnclosure
-          stage={stage}
-          height={wallH}
-          wallColor={wallColor}
-          trimColor={trimColor}
-          isDoorOpen={isDoorOpen}
-        />
-      ) : null}
+      <RoomEnclosure
+        stage={stage}
+        height={wallH}
+        wallColor={wallColor}
+        trimColor={trimColor}
+        isDoorOpen={isDoorOpen}
+      />
 
       {/* floor */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, 0, 0]}
         receiveShadow
-        onClick={(e) => {
-          if (!interactive || !onFloorClick) return;
-          e.stopPropagation();
-          const lx = e.point.x + floorW / 2;
-          const lz = e.point.z + floorD / 2;
-          const tx = Math.max(0, Math.min(width - 1, Math.floor(lx / TILE)));
-          const ty = Math.max(0, Math.min(depth - 1, Math.floor(lz / TILE)));
-          onFloorClick(tx, ty);
-        }}
+        onClick={onFloorTap ? (e) => {
+          if (e.delta <= TAP_SLOP) onFloorTap(e.point.x, e.point.z);
+        } : undefined}
       >
         <planeGeometry args={[floorW, floorD]} />
         <meshStandardMaterial
@@ -174,8 +132,8 @@ export function OfficeInteriorScene({
             <boxGeometry args={[0.12, wallH, floorD]} />
             <meshStandardMaterial color={wallColor} roughness={0.9} />
           </mesh>
-          {/* 光は右の上から入るので、天井まで伸ばすときは影を落とさない */}
-          <mesh position={[floorW / 2, wallH / 2, 0]} castShadow={!securityCam} receiveShadow>
+          {/* 光は右の上から入るので、影を落とさない */}
+          <mesh position={[floorW / 2, wallH / 2, 0]} receiveShadow>
             <boxGeometry args={[0.12, wallH, floorD]} />
             <meshStandardMaterial color={wallColor} roughness={0.9} />
           </mesh>
@@ -216,96 +174,13 @@ export function OfficeInteriorScene({
         <FurnitureAt key={item.id} item={item} stage={stage} />
       ))}
 
-      {securityCam ? (
-        children
-      ) : (
-        <>
-          {peers
-            .filter((p) => !self?.userId || p.userId !== self.userId)
-            .map((peer) => (
-              <group key={peer.userId}>
-                <OfficeAvatar3D
-                  look={peer.avatarLook}
-                  position={tileToWorld(peer.x, peer.y, width, depth)}
-                  facing={peer.facing}
-                  walking={peer.controlling}
-                  scale={1.05}
-                />
-                <AvatarNameTag
-                  position={labelPosition(peer.x, peer.y, width, depth)}
-                  distanceFactor={10}
-                  labelLayer={labelLayer}
-                  className="bg-black/50 font-medium"
-                >
-                  {peer.displayName}
-                </AvatarNameTag>
-              </group>
-            ))}
-
-          {self ? (
-            <group>
-              <OfficeAvatar3D
-                look={self.look}
-                position={tileToWorld(self.x, self.y, width, depth)}
-                facing={self.facing}
-                walking={self.walking}
-                scale={1.08}
-              />
-              {self.displayName ? (
-                <AvatarNameTag
-                  position={labelPosition(self.x, self.y, width, depth)}
-                  distanceFactor={10}
-                  labelLayer={labelLayer}
-                  className="bg-orange-500/90 font-bold"
-                >
-                  {self.displayName}
-                </AvatarNameTag>
-              ) : null}
-            </group>
-          ) : null}
-        </>
-      )}
+      {children}
     </group>
   );
-}
-
-function tileToWorld(
-  tx: number,
-  ty: number,
-  width: number,
-  depth: number,
-): [number, number, number] {
-  const floorW = width * TILE;
-  const floorD = depth * TILE;
-  return [tx * TILE - floorW / 2 + TILE / 2, 0, ty * TILE - floorD / 2 + TILE / 2];
-}
-
-/** 頭の上の名札の位置 */
-function labelPosition(tx: number, ty: number, width: number, depth: number): [number, number, number] {
-  const [x, , z] = tileToWorld(tx, ty, width, depth);
-  return [x, 1.55, z];
 }
 
 /** 家具は種類ごとに決めた場所に置く（保存されている x, y は使わない） */
 function FurnitureAt({ item, stage }: { item: PlacedOfficeItem; stage: ExpansionStage }) {
   const slot = furnitureSlot(item.itemId, stage);
   return <OfficeFurniture3D itemId={item.itemId} position={slot.position} rotationY={slot.rotationY} />;
-}
-
-export function officeCameraForStage(totalEarned: number, interactive: boolean) {
-  const stage = stageForPoints(totalEarned);
-  const span = Math.max(stage.width, stage.height);
-  // 真上気味だと顔が見えないので、斜め後ろ寄りで全身・顔が読める角度にする
-  if (interactive) {
-    return {
-      position: [0, span * 0.48, span * 1.2] as [number, number, number],
-      lookAt: [0, 0.45, 0] as [number, number, number],
-      fov: 40,
-    };
-  }
-  return {
-    position: [span * 0.28, span * 0.42, span * 1.05] as [number, number, number],
-    lookAt: [0, 0.4, 0] as [number, number, number],
-    fov: 36,
-  };
 }

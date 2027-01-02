@@ -21,7 +21,7 @@ import type {
   WorkerPose,
 } from "@/lib/project-office/workerSim";
 
-const AVATAR_SCALE = 1.05;
+export const AVATAR_SCALE = 1.05;
 
 export type OfficePerson = WorkerInput & {
   look: AvatarLook;

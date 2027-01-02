@@ -166,7 +166,7 @@ const REMOTE_YAW: Record<OfficePresenceMeta["facing"], number> = {
   right: FACE_RIGHT,
 };
 
-function turnToward(yaw: number, target: number, amount: number) {
+export function turnToward(yaw: number, target: number, amount: number) {
   const diff = Math.atan2(Math.sin(target - yaw), Math.cos(target - yaw));
   return yaw + diff * amount;
 }
@@ -379,8 +379,11 @@ export class OfficeWorkerSim {
     agent.spot = null;
     agent.transit = "inside";
     agent.motion.hidden = false;
-    if (this.distance(agent, [remote.x, remote.z]) > 0.06) {
-      this.walkToward(agent, [remote.x, remote.z], dt, false, 3);
+    const gap = this.distance(agent, [remote.x, remote.z]);
+    if (gap > 0.06) {
+      // 位置はとびとびに届くので、近いほどゆっくり追いかけて、歩く・止まるを細かく繰り返さないようにする
+      const speed = Math.max(0.8, Math.min(3.5, gap * 5));
+      this.walkToward(agent, [remote.x, remote.z], dt, false, speed);
       return;
     }
     agent.motion.pose = "stand";

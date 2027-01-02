@@ -90,22 +90,9 @@ export function ProjectOfficePreview({ projectId, userId, displayName }: Props) 
             <ProjectOfficeCanvas
               className="pointer-events-none absolute inset-0 h-full w-full"
               office={office}
-              interactive={false}
-              view="security"
+              paused={fullscreen}
               peers={observing}
-              self={
-                userId
-                  ? {
-                      look,
-                      x: 3,
-                      y: 3,
-                      facing: "down",
-                      walking: false,
-                      displayName,
-                      userId,
-                    }
-                  : null
-              }
+              self={userId ? { look, displayName, userId } : null}
             />
             {/* 監視カメラのレンズのように四隅を少し暗くする */}
             <div
@@ -117,7 +104,7 @@ export function ProjectOfficePreview({ projectId, userId, displayName }: Props) 
                 {tx(stage.nameJa, stage.nameEn)}
               </p>
               <p className="text-[11px] text-white/90">
-                {tx("タップしてオフィスに入る（観察のみのプレビュー）", "Tap to enter the office (preview is observe-only)")}
+                {tx("タップして、自分のアバターでオフィスを歩く", "Tap to walk around as your avatar")}
               </p>
             </div>
             <div className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-orange-700 shadow">

@@ -81,7 +81,7 @@ export function OfficeCameraFeed({
       {indoor ? null : <fog attach="fog" args={["#d9ebf7", 9, 30]} />}
 
       <group visible={indoor}>
-        <OfficeInteriorScene office={office} securityCam isDoorOpen={() => sim.isDoorInUse()}>
+        <OfficeInteriorScene office={office} isDoorOpen={() => sim.isDoorInUse()}>
           <OfficeWorkers
             sim={sim}
             stage={stage}

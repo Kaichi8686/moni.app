@@ -2,16 +2,12 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { ContactShadows } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
-import { RoomInteriorCamera } from "@/components/project-office/RoomInteriorCamera";
 import { OfficeCameraFeed, useShotCycle } from "@/components/project-office/OfficeCameraFeed";
 import { SHOT_FADE_MS } from "@/lib/project-office/officeShots";
 import { stageForPoints } from "@/lib/project-office/expansion";
-import {
-  OfficeInteriorScene,
-  officeCameraForStage,
-} from "@/components/project-office/OfficeInteriorScene";
+import { OfficeWalkView } from "@/components/project-office/OfficeWalkView";
+import type { OfficePlayer } from "@/lib/project-office/officePlayer";
 import type {
   AvatarLook,
   OfficePresenceMeta,
@@ -20,24 +16,16 @@ import type {
 
 type Props = {
   office: ProjectOfficeState;
-  self?: {
-    look: AvatarLook;
-    x: number;
-    y: number;
-    facing: OfficePresenceMeta["facing"];
-    walking: boolean;
-    displayName?: string;
-    userId?: string;
-  } | null;
+  self?: { look: AvatarLook; displayName?: string; userId?: string } | null;
   peers?: OfficePresenceMeta[];
-  interactive?: boolean;
   /**
-   * interior: 部屋の中から見る（外は映さない）。
-   * security: 室内の隅のカメラと、建物の外観を順番に映す。人は自分で動いて作業し、建物を出入りする。
+   * 渡すと、このアバターを後ろから見ながら操作する表示になる。
+   * 渡さないときは、室内の隅のカメラと建物の外観を順番に映す。人は自分で動いて作業し、建物を出入りする。
    */
-  view?: "interior" | "security";
+  player?: OfficePlayer;
+  /** ほかの画面に隠れているあいだは描画を止める */
+  paused?: boolean;
   className?: string;
-  onFloorClick?: (tileX: number, tileY: number) => void;
 };
 
 const NO_PEERS: OfficePresenceMeta[] = [];
@@ -60,20 +48,15 @@ export function ProjectOfficeCanvas({
   office,
   self,
   peers,
-  interactive = false,
-  view = "interior",
+  player,
+  paused = false,
   className,
-  onFloorClick,
 }: Props) {
-  const cam = useMemo(
-    () => officeCameraForStage(office.totalEarned, interactive),
-    [office.totalEarned, interactive],
-  );
   const stage = useMemo(() => stageForPoints(office.totalEarned), [office.totalEarned]);
-  const security = view === "security";
   const [wrapRef, onScreen] = useOnScreen<HTMLDivElement>();
+  const running = onScreen && !paused;
   const still = useReducedMotion() ?? false;
-  const shots = useShotCycle(security && onScreen && !still);
+  const shots = useShotCycle(!player && running && !still);
   // 名札（Html）の置き場所。キャンバスと同じ大きさで上に重ねる
   const labelLayerRef = useRef<HTMLDivElement>(null);
 
@@ -82,16 +65,25 @@ export function ProjectOfficeCanvas({
       {/* isolate: 名札（Html）の大きな z-index を中に閉じ込め、メニューなどの手前に出ないようにする */}
       <div className="relative isolate h-full w-full">
       <Canvas
-        key={view}
         shadows
-        frameloop={onScreen ? "always" : "never"}
+        frameloop={running ? "always" : "never"}
         dpr={[1, 1.5]}
-        camera={{ position: cam.position, fov: cam.fov, near: 0.1, far: 60 }}
+        camera={{ near: 0.05, far: 60 }}
         gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
         style={{ background: "transparent" }}
       >
-        {security ? (
-          <Suspense fallback={null}>
+        <Suspense fallback={null}>
+          {player ? (
+            <OfficeWalkView
+              player={player}
+              still={still}
+              office={office}
+              stage={stage}
+              self={self}
+              peers={peers ?? NO_PEERS}
+              labelLayer={labelLayerRef}
+            />
+          ) : (
             <OfficeCameraFeed
               shotIndex={shots.index}
               still={still}
@@ -101,51 +93,21 @@ export function ProjectOfficeCanvas({
               peers={peers ?? NO_PEERS}
               labelLayer={labelLayerRef}
             />
-          </Suspense>
-        ) : (
-          <>
-            {/* 部屋の外は映さない。万一の隙間も外の空色ではなく暗い室内色にする */}
-            <color attach="background" args={["#3f4a45"]} />
-            <RoomInteriorCamera
-              width={stage.width}
-              depth={stage.height}
-              fov={interactive ? 46 : 32}
-              pitchDeg={interactive ? 40 : 30}
-            />
-            <Suspense fallback={null}>
-              <OfficeInteriorScene
-                office={office}
-                self={self}
-                peers={peers}
-                interactive={interactive}
-                onFloorClick={onFloorClick}
-                labelLayer={labelLayerRef}
-              />
-              <ContactShadows
-                position={[0, 0.01, 0]}
-                opacity={0.25}
-                scale={24}
-                blur={2.2}
-                far={8}
-                resolution={256}
-                color="#6b5344"
-              />
-            </Suspense>
-          </>
-        )}
+          )}
+        </Suspense>
       </Canvas>
       <div
         ref={labelLayerRef}
         className="pointer-events-none absolute inset-0 isolate overflow-hidden"
       />
       {/* カットの切り替わりの暗転 */}
-      {security ? (
+      {player ? null : (
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[#1d211f] transition-opacity ease-in-out"
           style={{ opacity: shots.covered ? 1 : 0, transitionDuration: `${SHOT_FADE_MS}ms` }}
         />
-      ) : null}
+      )}
       </div>
     </div>
   );

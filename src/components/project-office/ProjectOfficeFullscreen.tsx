@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ShoppingBag } from "lucide-react";
 import { ProjectOfficeCanvas } from "@/components/project-office/ProjectOfficeCanvas";
 import { ProjectOfficeShop } from "@/components/project-office/ProjectOfficeShop";
+import { WalkStick } from "@/components/project-office/WalkStick";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { DEFAULT_AVATAR_LOOK } from "@/lib/project-office/avatarLooks";
 import { stageForPoints } from "@/lib/project-office/expansion";
+import { OfficePlayer } from "@/lib/project-office/officePlayer";
 import {
   bindOfficePresence,
   subscribeOfficePresence,
@@ -28,6 +30,19 @@ import type {
 import { supabase } from "@/lib/supabase";
 
 const OFFICE_FULLSCREEN_CLASS = "moni-project-office-fullscreen";
+const PRESENCE_INTERVAL_MS = 200;
+
+/** キーの位置ごとの [前, 右]。日本語入力中でも効くよう、文字ではなくキーの位置で見る */
+const KEY_MOVES: Record<string, readonly [forward: number, right: number]> = {
+  KeyW: [1, 0],
+  ArrowUp: [1, 0],
+  KeyS: [-1, 0],
+  ArrowDown: [-1, 0],
+  KeyA: [0, -1],
+  ArrowLeft: [0, -1],
+  KeyD: [0, 1],
+  ArrowRight: [0, 1],
+};
 
 type Props = {
   projectId: string;
@@ -50,18 +65,14 @@ export function ProjectOfficeFullscreen({
   const [office, setOffice] = useState<ProjectOfficeState | null>(null);
   const [look, setLook] = useState<AvatarLook>(DEFAULT_AVATAR_LOOK);
   const [peers, setPeers] = useState<OfficePresenceMeta[]>([]);
-  const [pos, setPos] = useState({
-    x: 3,
-    y: 3,
-    facing: "down" as OfficePresenceMeta["facing"],
-  });
-  const [walking, setWalking] = useState(false);
+  const [player] = useState(() => new OfficePlayer());
+  /** 一度でも操作したら、説明を消す */
+  const [moved, setMoved] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const keys = useRef<Set<string>>(new Set());
-  const posRef = useRef(pos);
-  posRef.current = pos;
+  const lookPointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const others = useMemo(() => peers.filter((p) => p.userId !== userId), [peers, userId]);
 
   useEffect(() => {
     setMounted(true);
@@ -90,17 +101,12 @@ export function ProjectOfficeFullscreen({
       if (cancelled) return;
       setOffice(o);
       setLook(a);
-      const stage = stageForPoints(o.totalEarned);
-      setPos({
-        x: Math.min(3, stage.width - 1),
-        y: Math.min(3, stage.height - 1),
-        facing: "down",
-      });
+      player.enter(stageForPoints(o.totalEarned), o.placedItems);
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, projectId, userId]);
+  }, [open, player, projectId, userId]);
 
   useEffect(() => {
     if (!open || !supabase) return;
@@ -111,84 +117,67 @@ export function ProjectOfficeFullscreen({
       userId,
       displayName,
       avatarLook: look,
-      x: posRef.current.x,
-      y: posRef.current.y,
-      facing: posRef.current.facing,
+      ...player.presence(),
       controlling: true,
     });
     return () => {
       unsub();
       void unbindOfficePresence(projectId, userId);
     };
-  }, [open, projectId, userId, displayName, look]);
+  }, [open, player, projectId, userId, displayName, look]);
 
-  const syncPresence = useCallback(
-    async (next: typeof pos, controlling = true) => {
-      await updateOfficePresenceTrack(projectId, {
-        userId,
-        displayName,
-        avatarLook: look,
-        x: next.x,
-        y: next.y,
-        facing: next.facing,
-        controlling,
-      });
-    },
-    [projectId, userId, displayName, look],
-  );
+  // 歩いているあいだ、ほかの人に自分の位置を知らせる
+  useEffect(() => {
+    if (!open) return;
+    let sent = "";
+    const timer = window.setInterval(() => {
+      const at = player.presence();
+      const key = `${at.x},${at.y},${at.facing}`;
+      if (key === sent) return;
+      sent = key;
+      void updateOfficePresenceTrack(projectId, { userId, displayName, avatarLook: look, ...at, controlling: true });
+    }, PRESENCE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [open, player, projectId, userId, displayName, look]);
 
   useEffect(() => {
-    if (!open || !office) return;
-    const stage = stageForPoints(office.totalEarned);
-    const maxX = stage.width - 1;
-    const maxY = stage.height - 1;
-
-    const tick = window.setInterval(() => {
-      const k = keys.current;
-      let dx = 0;
-      let dy = 0;
-      if (k.has("ArrowLeft") || k.has("a") || k.has("A")) dx -= 1;
-      if (k.has("ArrowRight") || k.has("d") || k.has("D")) dx += 1;
-      if (k.has("ArrowUp") || k.has("w") || k.has("W")) dy -= 1;
-      if (k.has("ArrowDown") || k.has("s") || k.has("S")) dy += 1;
-      if (dx === 0 && dy === 0) {
-        setWalking(false);
-        return;
+    if (!open || shopOpen) return;
+    const held = new Set<string>();
+    const apply = () => {
+      let forward = 0;
+      let right = 0;
+      for (const code of held) {
+        forward += KEY_MOVES[code]![0];
+        right += KEY_MOVES[code]![1];
       }
-      setWalking(true);
-      setPos((prev) => {
-        const facing: OfficePresenceMeta["facing"] =
-          Math.abs(dx) > Math.abs(dy)
-            ? dx < 0
-              ? "left"
-              : "right"
-            : dy < 0
-              ? "up"
-              : "down";
-        const next = {
-          x: Math.max(0, Math.min(maxX, prev.x + dx)),
-          y: Math.max(0, Math.min(maxY, prev.y + dy)),
-          facing,
-        };
-        void syncPresence(next);
-        return next;
-      });
-    }, 140);
-
+      player.setInput(Math.sign(forward), Math.sign(right));
+      if (forward !== 0 || right !== 0) setMoved(true);
+    };
     const onKeyDown = (e: KeyboardEvent) => {
-      keys.current.add(e.key);
+      if (!(e.code in KEY_MOVES) || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      if (held.has(e.code)) return;
+      held.add(e.code);
+      apply();
     };
     const onKeyUp = (e: KeyboardEvent) => {
-      keys.current.delete(e.key);
+      if (held.delete(e.code)) apply();
+    };
+    // 押したまま別の画面へ移ると離したことが届かず、歩き続けてしまう
+    const stop = () => {
+      held.clear();
+      player.setInput(0, 0);
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", stop);
     return () => {
-      window.clearInterval(tick);
+      stop();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", stop);
     };
-  }, [open, office, syncPresence]);
+  }, [open, shopOpen, player]);
 
   async function handleBuy(itemId: OfficeItemId) {
     setBusy(true);
@@ -196,6 +185,7 @@ export function ProjectOfficeFullscreen({
       const res = await purchaseOfficeItem(supabase, projectId, itemId);
       if (res.ok) {
         setOffice(res.state);
+        player.setRoom(stageForPoints(res.state.totalEarned), res.state.placedItems);
         onOfficeChange?.(res.state);
       }
     } finally {
@@ -203,43 +193,47 @@ export function ProjectOfficeFullscreen({
     }
   }
 
+  function endLook(e: PointerEvent) {
+    if (lookPointer.current?.id !== e.pointerId) return;
+    lookPointer.current = null;
+    player.setLooking(false);
+  }
+
   if (!open || !mounted) return null;
 
   const ui = (
-    <div className="fixed inset-0 z-[200] bg-[#d9efff]">
+    <div className="fixed inset-0 z-[200] bg-[#3f4a45]">
       {office ? (
-        <ProjectOfficeCanvas
-          className="h-full w-full"
-          office={office}
-          interactive
-          peers={peers.filter((p) => p.userId !== userId)}
-          self={{
-            look,
-            x: pos.x,
-            y: pos.y,
-            facing: pos.facing,
-            walking,
-            displayName,
-            userId,
+        <div
+          className="h-full w-full cursor-grab touch-none select-none active:cursor-grabbing"
+          onPointerDown={(e) => {
+            if (lookPointer.current) return;
+            lookPointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            player.setLooking(true);
+            setMoved(true);
           }}
-          onFloorClick={(tx, ty) => {
-            const facing: OfficePresenceMeta["facing"] =
-              Math.abs(tx - pos.x) > Math.abs(ty - pos.y)
-                ? tx < pos.x
-                  ? "left"
-                  : "right"
-                : ty < pos.y
-                  ? "up"
-                  : "down";
-            const next = { x: tx, y: ty, facing };
-            setPos(next);
-            setWalking(true);
-            window.setTimeout(() => setWalking(false), 280);
-            void syncPresence(next);
+          onPointerMove={(e) => {
+            const last = lookPointer.current;
+            if (last?.id !== e.pointerId) return;
+            // 押した瞬間に捕まえると床のタップが届かないので、動き始めてから捕まえる
+            e.currentTarget.setPointerCapture(e.pointerId);
+            player.look(e.clientX - last.x, e.clientY - last.y);
+            last.x = e.clientX;
+            last.y = e.clientY;
           }}
-        />
+          onPointerUp={endLook}
+          onPointerCancel={endLook}
+        >
+          <ProjectOfficeCanvas
+            className="h-full w-full"
+            office={office}
+            player={player}
+            peers={others}
+            self={{ look, displayName, userId }}
+          />
+        </div>
       ) : (
-        <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+        <div className="flex h-full items-center justify-center text-sm text-white/70">
           {tx("読み込み中…", "Loading…")}
         </div>
       )}
@@ -270,13 +264,23 @@ export function ProjectOfficeFullscreen({
         </button>
       )}
 
-      {shopOpen ? null : (
-        <p className="pointer-events-none absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-40 rounded-full bg-black/40 px-3 py-1.5 text-[11px] text-white">
-          {tx(
-            "WASD / 矢印 / 床タップで移動",
-            "Move with WASD / arrows / tap floor",
+      {shopOpen || !office ? null : (
+        <div className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-40 flex flex-col items-start gap-2">
+          {moved ? null : (
+            <p className="pointer-events-none rounded-2xl bg-black/45 px-3 py-1.5 text-[11px] leading-relaxed text-white">
+              {tx("スティック・WASD・床タップで歩く", "Walk with the stick, WASD, or by tapping the floor")}
+              <br />
+              {tx("画面をなぞって見まわす", "Drag to look around")}
+            </p>
           )}
-        </p>
+          <WalkStick
+            label={tx("歩くスティック", "Walking stick")}
+            onChange={(forward, right) => {
+              player.setInput(forward, right);
+              setMoved(true);
+            }}
+          />
+        </div>
       )}
 
       {shopOpen && office ? (
