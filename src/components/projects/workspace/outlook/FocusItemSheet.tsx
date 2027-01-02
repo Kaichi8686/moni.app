@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { ArrowUp } from "lucide-react";
 import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { MissionSheet } from "@/components/projects/workspace/missions/MissionSheet";
-import { MISSION_CHIP, MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
+import { MISSION_BTN_WHITE, MISSION_CHIP, MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { FOCUS_TEXT_MAX, type FocusBucket, type FocusItem } from "@/lib/projects/focusList";
 
@@ -12,11 +13,12 @@ type Props = {
   buckets: { id: FocusBucket; label: string }[];
   onClose: () => void;
   onSave: (text: string, bucket: FocusBucket) => void;
+  onPromote: (text: string) => void;
   onDelete: () => void;
 };
 
-/** 1つを書き直す・移す・消す */
-export function FocusItemSheet({ item, buckets, onClose, onSave, onDelete }: Props) {
+/** メモ1つを書き直す・移す・ミッションにする・消す */
+export function FocusItemSheet({ item, buckets, onClose, onSave, onPromote, onDelete }: Props) {
   const { tx } = useI18n();
   const [text, setText] = useState(item.text);
   const [bucket, setBucket] = useState(item.bucket);
@@ -24,7 +26,7 @@ export function FocusItemSheet({ item, buckets, onClose, onSave, onDelete }: Pro
   return (
     <MissionSheet labelledBy="focus-item-title" onClose={onClose}>
       <h2 id="focus-item-title" className="mt-4 text-[12px] font-bold text-[#C76F00]">
-        {tx("書き直す・移す", "Edit or move")}
+        {tx("メモ", "Note")}
       </h2>
       <textarea
         rows={2}
@@ -52,8 +54,17 @@ export function FocusItemSheet({ item, buckets, onClose, onSave, onDelete }: Pro
       </DuoButton>
       <button
         type="button"
+        disabled={!text.trim()}
+        onClick={() => onPromote(text.trim())}
+        className={`${MISSION_BTN_WHITE} mt-3 min-h-[46px] w-full rounded-2xl text-[15px] shadow-[0_4px_0_#e3e5e8] enabled:active:translate-y-1`}
+      >
+        <ArrowUp className="h-4 w-4" strokeWidth={3} aria-hidden />
+        {tx("ミッションにする", "Make it a mission")}
+      </button>
+      <button
+        type="button"
         onClick={onDelete}
-        className="mt-2.5 min-h-11 w-full text-[14px] font-semibold text-[#d93025] active:opacity-60"
+        className="mt-3 min-h-11 w-full text-[14px] font-semibold text-[#d93025] active:opacity-60"
       >
         {tx("消す", "Delete")}
       </button>

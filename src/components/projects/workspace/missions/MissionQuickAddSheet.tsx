@@ -22,6 +22,8 @@ import type { CustomTaskGenreDef, Member, TaskGenre } from "@/lib/workspace/type
 /** 2日後・3日後・1週間後から選ぶ。日付指定・決めないも選べる */
 type DueChoice = MissionSize | "date" | "none";
 
+const MISSION_TITLE_MAX = 120;
+
 type Props = {
   genres: TaskGenre[];
   customGenres: CustomTaskGenreDef[];
@@ -29,6 +31,8 @@ type Props = {
   uid: string | null;
   /** AI 提案に渡す文脈 */
   aiContext: MissionIdeaContext;
+  /** メモをミッションに上げるとき、その文。名前に入れて開く */
+  fromMemo?: string;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -49,6 +53,7 @@ export function MissionQuickAddSheet({
   members,
   uid,
   aiContext,
+  fromMemo,
   onClose,
   onCreate,
   onSplit,
@@ -56,7 +61,7 @@ export function MissionQuickAddSheet({
 }: Props) {
   const { tx, locale } = useI18n();
   const [entered, setEntered] = useState(false);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(fromMemo?.slice(0, MISSION_TITLE_MAX) ?? "");
   const [genre, setGenre] = useState<TaskGenre>(genres[0] ?? "think");
   const [genreTouched, setGenreTouched] = useState(false);
   const [assignees, setAssignees] = useState<string[]>(uid ? [uid] : []);
@@ -154,7 +159,11 @@ export function MissionQuickAddSheet({
         <div className="mx-auto h-[5px] w-9 shrink-0 rounded-full bg-zinc-200" aria-hidden />
         <div className="mt-2 flex items-center justify-between gap-2">
           <h2 className="min-w-0 truncate text-[12px] font-bold text-[#C76F00]">
-            {aiContext.stepTitle
+            {fromMemo && aiContext.stepTitle
+              ? tx(`「${aiContext.stepTitle}」のミッションにする`, `Make it a mission in “${aiContext.stepTitle}”`)
+              : fromMemo
+                ? tx("ミッションにする", "Make it a mission")
+                : aiContext.stepTitle
               ? tx(`「${aiContext.stepTitle}」に追加`, `Add to “${aiContext.stepTitle}”`)
               : tx("ミッションを追加", "Add mission")}
           </h2>
@@ -175,7 +184,7 @@ export function MissionQuickAddSheet({
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) void save();
           }}
-          maxLength={120}
+          maxLength={MISSION_TITLE_MAX}
           placeholder={tx("例：クラスのインスタで告知する", "e.g. Announce it on the class Instagram")}
           aria-label={tx("ミッションの名前", "Mission name")}
           className="w-full shrink-0 border-b-2 border-[#eceef0] bg-transparent pb-3.5 pt-1 text-[20px] font-extrabold text-[#202124] caret-[#FF9600] outline-none transition-colors placeholder:font-bold placeholder:text-[#b0b5ba] focus:border-[#FF9600]"
@@ -299,6 +308,18 @@ export function MissionQuickAddSheet({
           </div>
         ) : null}
 
+        {fromMemo ? (
+          // 長期の課題は大きいので、1つのミッションにせず分ける道も出す
+          <button
+            type="button"
+            disabled={!title.trim()}
+            onClick={() => onSplit(title.trim())}
+            className="flex min-h-12 shrink-0 items-center gap-2 text-left text-[13px] font-semibold text-[#6F2BD9] transition active:opacity-60 disabled:opacity-60"
+          >
+            <Sparkles className="h-4 w-4" aria-hidden />
+            {tx("大きいときは、いくつかのミッションに分ける", "Too big? Break it into a few missions")}
+          </button>
+        ) : (
         <button
           type="button"
           disabled={aiLoading}
@@ -308,12 +329,18 @@ export function MissionQuickAddSheet({
           <Sparkles className="h-4 w-4" aria-hidden />
           {aiLoading ? tx("考え中…", "Thinking…") : tx("思いつかないときは AI に聞く", "Stuck? Ask AI for ideas")}
         </button>
+        )}
 
         {error ? <p className="pb-3 text-center text-[13px] font-bold text-[#d93025]">{error}</p> : null}
 
         <DuoButton fullWidth className="shrink-0" disabled={!canSave} onClick={() => void save()}>
-          {saving ? tx("追加中…", "Adding…") : tx("追加する", "Add")}
+          {saving
+            ? tx("追加中…", "Adding…")
+            : fromMemo
+              ? tx("ミッションにする", "Make it a mission")
+              : tx("追加する", "Add")}
         </DuoButton>
+        {fromMemo ? null : (
         <button
           type="button"
           onClick={() => onOpenDetailed(genre)}
@@ -321,6 +348,7 @@ export function MissionQuickAddSheet({
         >
           {tx("説明やファイルもつけて、くわしく作る", "Create with details and files")}
         </button>
+        )}
       </div>
     </div>,
     document.body,

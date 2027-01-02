@@ -9,6 +9,8 @@ export type FocusItem = {
   /** その場所に入れた日時。古い順に並べるので、移したものは一番下に入る */
   placedAt: string;
   doneAt?: string;
+  /** ミッションに上げたので、メモとしては終わり */
+  promoted?: true;
   /** 「思い出す」に出て、やる・まだ先 を選んだ日時 */
   seenAt?: string;
 };
@@ -36,6 +38,7 @@ export function parseFocusList(raw: unknown): FocusMap | undefined {
       createdAt,
       placedAt: typeof o.placedAt === "string" ? o.placedAt : createdAt,
       ...(typeof o.doneAt === "string" && o.doneAt ? { doneAt: o.doneAt } : {}),
+      ...(o.promoted === true && o.doneAt ? { promoted: true as const } : {}),
       ...(typeof o.seenAt === "string" && o.seenAt ? { seenAt: o.seenAt } : {}),
     };
   }
