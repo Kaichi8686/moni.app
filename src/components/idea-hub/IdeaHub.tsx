@@ -7,7 +7,6 @@ import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { IdeaGardenApp } from "@/components/idea-garden/IdeaGardenApp";
 import { AxisOnboardingApp } from "@/components/axis-onboarding/AxisOnboardingApp";
-import { AxisResumeCard } from "@/components/axis-onboarding/AxisResumeCard";
 import { ShapeApp } from "@/components/shape/ShapeApp";
 import { ShapeResumeCard } from "@/components/shape/ShapeResumeCard";
 import { WhyApp } from "@/components/why/WhyApp";
@@ -271,7 +270,6 @@ function IdeaHubInner() {
       {view === "mine" && sparkMode === "grow" ? (
         <div className={showSparkToggle ? "pt-14" : undefined}>
           <div className="mx-auto max-w-lg px-4 pt-2">
-            <AxisResumeCard variant="banner" />
             <WhyResumeCard variant="banner" />
             <ShapeResumeCard variant="banner" />
           </div>

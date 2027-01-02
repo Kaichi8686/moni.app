@@ -23,27 +23,27 @@ export function SettingsRow({ item, isLast }: Props) {
   const inner = (
     <>
       <div
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-        style={{ background: `${item.color}1A` }}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-white"
+        style={{ background: item.color }}
       >
-        <item.icon className="h-4 w-4" style={{ color: item.color }} aria-hidden />
+        <item.icon className="h-[18px] w-[18px]" aria-hidden />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-base font-semibold leading-snug text-zinc-900">{item.label}</p>
+        <p className="text-[15px] font-semibold leading-snug text-zinc-900">{item.label}</p>
         {item.description ? (
-          <p className="mt-0.5 text-sm leading-snug text-zinc-600">{item.description}</p>
+          <p className="mt-0.5 text-xs leading-snug text-zinc-500">{item.description}</p>
         ) : null}
       </div>
       {item.type === "toggle" && item.toggle ? (
         item.toggle
       ) : (
-        <ChevronRight className="h-5 w-5 shrink-0 text-zinc-500" aria-hidden />
+        <ChevronRight className="h-5 w-5 shrink-0 text-zinc-400" aria-hidden />
       )}
     </>
   );
 
-  const rowClass = `settings-card-row flex w-full items-center gap-3.5 px-4 py-4 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 ${
-    !isLast ? "border-b border-zinc-200" : ""
+  const rowClass = `settings-card-row flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 ${
+    !isLast ? "border-b border-zinc-100" : ""
   }`;
 
   if (item.href) {
