@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { addDaysYmdJapan, todayKeyJapan } from "@/lib/projects/teamActivityStreak";
@@ -9,12 +10,14 @@ type Props = {
   displayName: string;
   username: string;
   avatarUrl: string | null | undefined;
-  bio: string;
   whyText: string;
   isOwnProfile: boolean;
+  children?: ReactNode;
+};
+
+type ActivityProps = {
   activityStreak: number;
   activityLog: Record<string, number>;
-  followerCount: number;
 };
 
 const ACCENT = "#E8B64C";
@@ -36,18 +39,11 @@ export function ProfileCard({
   displayName,
   username,
   avatarUrl,
-  bio,
   whyText,
   isOwnProfile,
-  activityStreak,
-  activityLog,
-  followerCount,
+  children,
 }: Props) {
   const { tx } = useI18n();
-  const cells = buildWeeks(activityLog);
-  const days = [tx("月", "M"), tx("火", "T"), tx("水", "W"), tx("木", "T"), tx("金", "F"), tx("土", "S"), tx("日", "S")];
-  const totalDays = Object.keys(activityLog).length;
-  const totalSteps = Object.values(activityLog).reduce((a, b) => a + b, 0);
   const hasWhy = Boolean(whyText.trim());
 
   return (
@@ -63,7 +59,6 @@ export function ProfileCard({
         <div className="min-w-0">
           <h1 className="truncate text-[19px] font-bold leading-tight text-[#1B2430]">{displayName}</h1>
           <p className="truncate text-[12px] text-[#5B6675]">@{username}</p>
-          {bio ? <p className="mt-0.5 line-clamp-1 text-[12px] text-[#3A4452]">{bio}</p> : null}
         </div>
       </div>
 
@@ -87,47 +82,58 @@ export function ProfileCard({
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5 rounded-xl bg-[#F6F7F9] px-3 py-2">
-        <div className="flex items-baseline justify-between">
-          <span className="text-[12px] text-[#3A4452]">{tx("直近4週間", "Last 4 weeks")}</span>
-          <span className="text-[12px] text-[#1B2430]">
-            <b className="text-[16px]" style={{ color: ACCENT_TEXT }}>
-              {activityStreak}
-            </b>{" "}
-            {tx("日連続", "day streak")}
-          </span>
-        </div>
-        <div className="grid grid-cols-7 gap-[3px]" role="img" aria-label={tx("直近4週間の記録", "Activity in the last 4 weeks")}>
-          {days.map((d, i) => (
-            <span key={`d${i}`} className="text-center text-[10px] leading-none text-[#6b7785]" aria-hidden>
-              {d}
-            </span>
-          ))}
-          {cells.map((c) => (
-            <span
-              key={c.key}
-              className="h-2.5 rounded-[3px]"
-              style={{ background: c.future ? "transparent" : c.done ? ACCENT : "#E3E8EF" }}
-              aria-hidden
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div>
-          <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{totalDays}</p>
-          <p className="text-[11px] text-[#5B6675]">{tx("続けた日", "Days")}</p>
-        </div>
-        <div>
-          <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{totalSteps}</p>
-          <p className="text-[11px] text-[#5B6675]">{tx("残した一歩", "Steps")}</p>
-        </div>
-        <div>
-          <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{followerCount}</p>
-          <p className="text-[11px] text-[#5B6675]">{tx("フォロワー", "Followers")}</p>
-        </div>
-      </div>
+      {children}
     </article>
+  );
+}
+
+/** ログイン日の記録（直近4週間）と数字 */
+export function ProfileActivity({ activityStreak, activityLog }: ActivityProps) {
+  const { tx } = useI18n();
+  const cells = buildWeeks(activityLog);
+  const days = [tx("月", "M"), tx("火", "T"), tx("水", "W"), tx("木", "T"), tx("金", "F"), tx("土", "S"), tx("日", "S")];
+  const totalDays = Object.keys(activityLog).length;
+  const totalSteps = Object.values(activityLog).reduce((a, b) => a + b, 0);
+
+  return (
+    <section className="flex flex-col gap-2.5 rounded-xl border border-[#e1e6ec] bg-white px-3.5 py-3">
+      <div className="flex flex-col gap-1.5 rounded-xl bg-[#F6F7F9] px-3 py-2">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[12px] text-[#3A4452]">{tx("直近4週間", "Last 4 weeks")}</span>
+        <span className="text-[12px] text-[#1B2430]">
+          <b className="text-[16px]" style={{ color: ACCENT_TEXT }}>
+            {activityStreak}
+          </b>{" "}
+          {tx("日連続", "day streak")}
+        </span>
+      </div>
+      <div className="grid grid-cols-7 gap-[3px]" role="img" aria-label={tx("直近4週間の記録", "Activity in the last 4 weeks")}>
+        {days.map((d, i) => (
+          <span key={`d${i}`} className="text-center text-[10px] leading-none text-[#6b7785]" aria-hidden>
+            {d}
+          </span>
+        ))}
+        {cells.map((c) => (
+          <span
+            key={c.key}
+            className="h-2.5 rounded-[3px]"
+            style={{ background: c.future ? "transparent" : c.done ? ACCENT : "#E3E8EF" }}
+            aria-hidden
+          />
+        ))}
+      </div>
+    </div>
+
+    <div className="grid grid-cols-2 gap-2 text-center">
+      <div>
+        <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{totalDays}</p>
+        <p className="text-[11px] text-[#5B6675]">{tx("続けた日", "Days")}</p>
+      </div>
+      <div>
+        <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{totalSteps}</p>
+        <p className="text-[11px] text-[#5B6675]">{tx("残した一歩", "Steps")}</p>
+      </div>
+    </div>
+    </section>
   );
 }
