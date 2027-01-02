@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Lightbulb } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Lightbulb, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type QuickMemo = { id: string; text: string; createdAt: string };
@@ -26,10 +27,10 @@ function saveMemos(memos: QuickMemo[]) {
   }
 }
 
-type Props = { onSave: (texts: string[]) => void };
+type Props = { open: boolean; onClose: () => void; onSave: (texts: string[]) => void };
 
-/** 花を育てずに、思いついたアイデアをすぐ書き留める → 花壇に花として並ぶ */
-export function QuickIdeaMemo({ onSave }: Props) {
+/** 棚の＋から開く、アイデアを書いてすぐ花壇に植えるシート */
+export function QuickIdeaMemo({ open, onClose, onSave }: Props) {
   const { tx } = useI18n();
   const [text, setText] = useState("");
 
@@ -47,36 +48,65 @@ export function QuickIdeaMemo({ onSave }: Props) {
     if (!value) return;
     onSave([value]);
     setText("");
+    onClose();
   };
 
   return (
-    <section className="mx-auto mt-6 w-full max-w-md px-4 pb-6">
-      <div className="rounded-3xl border-2 border-[#E5E5E5] bg-white p-4 shadow-[0_4px_0_#E5E5E5]">
-        <div className="flex items-center gap-2">
-          <Lightbulb className="h-5 w-5 text-[#FF9600]" aria-hidden />
-          <h2 className="text-[15px] font-extrabold text-[#3C3C3C]">
-            {tx("ひらめきメモ", "Quick idea notes")}
-          </h2>
-        </div>
-        <p className="mt-1 text-[12px] font-semibold text-zinc-500">
-          {tx("書いたアイデアはそのまま花壇に並ぶよ", "Your note is planted on the shelf right away")}
-        </p>
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          rows={3}
-          placeholder={tx("思いついたアイデアを書く…", "Write down your idea…")}
-          className="mt-3 w-full resize-none rounded-2xl border-2 border-[#E5E5E5] bg-[#F7F7F7] px-3 py-2 text-[15px] text-[#3C3C3C] outline-none focus:border-[#FF9600]"
-        />
-        <button
-          type="button"
-          onClick={add}
-          disabled={!text.trim()}
-          className="mt-2 w-full rounded-2xl bg-[#FF9600] py-3 text-[15px] font-extrabold text-white shadow-[0_4px_0_#CC7800] transition-[transform,box-shadow] duration-75 active:translate-y-[4px] active:shadow-none disabled:opacity-40"
+    <AnimatePresence>
+      {open ? (
+        <motion.div
+          key="quick-memo"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
         >
-          {tx("花壇に植える", "Plant it")}
-        </button>
-      </div>
-    </section>
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={{ y: 40 }}
+            animate={{ y: 0 }}
+            exit={{ y: 40 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl"
+          >
+            <div className="flex items-center gap-2">
+              <Lightbulb className="h-5 w-5 text-[#FF9600]" aria-hidden />
+              <h2 className="flex-1 text-[16px] font-extrabold text-[#3C3C3C]">
+                {tx("アイデアを書く", "Write an idea")}
+              </h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={tx("閉じる", "Close")}
+                className="rounded-full p-1 text-zinc-400"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mt-1 text-[12px] font-semibold text-zinc-500">
+              {tx("書いたアイデアはそのまま花壇に並ぶよ", "Your idea is planted on the shelf right away")}
+            </p>
+            <textarea
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={4}
+              placeholder={tx("思いついたアイデアを書く…", "Write down your idea…")}
+              className="mt-3 w-full resize-none rounded-2xl border-2 border-[#E5E5E5] bg-[#F7F7F7] px-3 py-2 text-[16px] text-[#3C3C3C] outline-none focus:border-[#FF9600]"
+            />
+            <button
+              type="button"
+              onClick={add}
+              disabled={!text.trim()}
+              className="mt-3 w-full rounded-2xl bg-[#FF9600] py-3 text-[15px] font-extrabold text-white shadow-[0_4px_0_#CC7800] transition-[transform,box-shadow] duration-75 active:translate-y-[4px] active:shadow-none disabled:opacity-40"
+            >
+              {tx("花壇に植える", "Plant it")}
+            </button>
+          </motion.div>
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }

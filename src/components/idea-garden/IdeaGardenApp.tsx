@@ -112,6 +112,7 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [plants, setPlants] = useState<PlantedIdea[]>([]);
   const [screen, setScreen] = useState<GardenScreen>({ kind: "shelf" });
+  const [quickMemoOpen, setQuickMemoOpen] = useState(false);
 
   // grow flow local state
   const [bagIndex, setBagIndex] = useState(0);
@@ -741,7 +742,7 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
           onWeekIndex={setWeekIndex}
           plants={weekPlants}
           onPlantClick={(plant) => setScreen({ kind: "detail", plantId: plant.id })}
-          onAddClick={weekIndex === 0 ? startAddIdea : undefined}
+          onAddClick={weekIndex === 0 ? () => setQuickMemoOpen(true) : undefined}
           headerSlot={
             <div className="pt-1 text-center">
               <div className="flex justify-center">
@@ -783,7 +784,11 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
             </div>
           }
         />
-        <QuickIdeaMemo onSave={addQuickMemoPlant} />
+        <QuickIdeaMemo
+          open={quickMemoOpen}
+          onClose={() => setQuickMemoOpen(false)}
+          onSave={addQuickMemoPlant}
+        />
         <IdeaStreakCalendar
           open={streakCalendarOpen}
           onClose={() => setStreakCalendarOpen(false)}
