@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUp, Check, ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useProjectWorkspace } from "@/components/projects/workspace/ProjectWorkspaceContext";
 import { MISSION_BTN_WHITE, MISSION_CHIP, MISSION_CHIP_OFF, MISSION_CHIP_ON } from "@/components/projects/workspace/missions/missionStyles";
 import { FocusItemSheet } from "@/components/projects/workspace/outlook/FocusItemSheet";
@@ -16,7 +16,7 @@ const BTN_SMALL = `${MISSION_BTN_WHITE} relative min-h-9 shrink-0 rounded-xl px-
 
 /**
  * ミッションタブの「見通し」。思いついたことをすぐ書けて、忘れないための場所。
- * 先に書いてから、いまやる・これから・課題のどこに置くかを選ぶ。ステップには結びつけない。
+ * 先に書いてから、すぐやる・そのうち・長期の課題のどこに置くかを選ぶ。ステップには結びつけない。
  */
 export function FocusPanel({
   onPromote,
@@ -167,21 +167,24 @@ export function FocusPanel({
               `Written ${daysSince(reminder.createdAt, now)} days ago. Still on your mind?`,
             )}
           </p>
-          <p className="mt-1 line-clamp-3 break-words text-[15px] font-bold leading-snug text-[#202124]">
-            {reminder.text}
-          </p>
-          <div className="mt-2 flex items-center gap-2">
-            <button type="button" onClick={() => promote(reminder)} className={BTN_SMALL}>
-              <ArrowUp className="h-3.5 w-3.5" strokeWidth={3} aria-hidden />
-              {tx("ミッションへ", "Mission")}
-            </button>
+          <button
+            type="button"
+            onClick={() => setEditing(reminder)}
+            className="flex min-h-11 w-full items-center gap-2 text-left active:opacity-60"
+          >
+            <span className="line-clamp-3 min-w-0 flex-1 break-words text-[15px] font-bold leading-snug text-[#202124]">
+              {reminder.text}
+            </span>
+            <ChevronRight className="h-[18px] w-[18px] shrink-0 text-[#b0b5ba]" strokeWidth={2} aria-hidden />
+          </button>
+          <div className="mt-1 flex items-center gap-2">
             <button type="button" onClick={() => answer(reminder, true)} className={BTN_SMALL}>
-              {tx("いまやる", "Do now")}
+              {tx("すぐやる", "Do soon")}
             </button>
             <button
               type="button"
               onClick={() => answer(reminder, false)}
-              className="ml-auto min-h-11 shrink-0 px-2 text-[13px] font-semibold text-[#5f6368] active:opacity-60"
+              className="min-h-11 shrink-0 px-2 text-[13px] font-semibold text-[#5f6368] active:opacity-60"
             >
               {tx("まだ先", "Not yet")}
             </button>
@@ -203,7 +206,7 @@ export function FocusPanel({
                 setBucket(id);
                 setShowAll(false);
               }}
-              className={`relative flex min-h-[50px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap text-[14px] active:opacity-60 ${
+              className={`relative flex min-h-[50px] flex-auto items-center justify-center gap-1.5 whitespace-nowrap text-[14px] active:opacity-60 max-[359px]:gap-1 max-[359px]:text-[13px] ${
                 on ? "font-extrabold text-[#202124]" : "font-semibold text-[#5f6368]"
               }`}
             >

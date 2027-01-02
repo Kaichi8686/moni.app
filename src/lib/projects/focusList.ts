@@ -1,4 +1,4 @@
-/** now: いまやる / next: これから / issue: 課題 */
+/** now: すぐやる / next: そのうち / issue: 長期の課題 */
 export type FocusBucket = "now" | "next" | "issue";
 
 export type FocusItem = {
@@ -72,7 +72,7 @@ export function daysSince(iso: string, now: number): number {
 }
 
 /**
- * 忘れていそうなもの。「これから」「課題」で1週間触っていないものを、いちばん長く見ていない順に1つだけ。
+ * 忘れていそうなもの。「そのうち」「長期の課題」で1週間触っていないものを、いちばん長く見ていない順に1つだけ。
  * うるさくならないよう、答えたら次の日まで出さない。
  */
 export function pickReminder(map: FocusMap | undefined, now: number): FocusItem | null {

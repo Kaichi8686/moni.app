@@ -86,7 +86,7 @@ export type CoachingContext = {
   starterLog?: StarterLog;
   /** ロードマップの集大成として書いたドキュメント */
   roadmapSummaryDocumentId?: string;
-  /** いまやる・これから・課題のリスト（「見通し」）。保存するときは変えたものだけ渡す。null は削除 */
+  /** すぐやる・そのうち・長期の課題のメモ（「見通し」）。保存するときは変えたものだけ渡す。null は削除 */
   focusList?: FocusMap;
 };
 

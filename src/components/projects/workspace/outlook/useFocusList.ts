@@ -59,8 +59,8 @@ export const FOCUS_TONE: Record<FocusBucket, string> = {
 export function useFocusBuckets(): { id: FocusBucket; label: string }[] {
   const { tx } = useI18n();
   return [
-    { id: "now", label: tx("いまやる", "Now") },
-    { id: "next", label: tx("これから", "Next") },
-    { id: "issue", label: tx("課題", "Problems") },
+    { id: "now", label: tx("すぐやる", "Soon") },
+    { id: "next", label: tx("そのうち", "Someday") },
+    { id: "issue", label: tx("長期の課題", "Long-term") },
   ];
 }
