@@ -247,6 +247,7 @@ function IdeaHubInner() {
     >
       {inAiChat ? (
         <header className="sticky top-0 z-30 shrink-0 border-b border-zinc-100 bg-white md:bg-white/95 md:backdrop-blur">
+          <AppBrandHeader className="border-b-0" />
           <div className="mx-auto max-w-lg px-4 pb-2 pt-1 sm:px-5 sm:px-6 lg:px-8">
             <div>{sparkToggle}</div>
           </div>
@@ -254,9 +255,10 @@ function IdeaHubInner() {
       ) : null}
 
       {view === "mine" && sparkMode === "grow" && showSparkToggle ? (
-        <div className="pointer-events-none fixed inset-x-0 top-[max(0.4rem,env(safe-area-inset-top))] z-40 flex justify-center px-4">
-          <div className="pointer-events-auto w-full max-w-sm">{sparkToggle}</div>
-        </div>
+        <header className="sticky top-0 z-40 border-b border-zinc-100 bg-white pt-[env(safe-area-inset-top,0px)]">
+          <AppBrandHeader className="border-b-0" />
+          <div className="mx-auto w-full max-w-sm px-4 pb-2">{sparkToggle}</div>
+        </header>
       ) : null}
 
       {view === "board" || view === "interviews" ? (
@@ -268,7 +270,7 @@ function IdeaHubInner() {
       ) : null}
 
       {view === "mine" && sparkMode === "grow" ? (
-        <div className={showSparkToggle ? "pt-14" : undefined}>
+        <div>
           <div className="mx-auto max-w-lg px-4 pt-2">
             <WhyResumeCard variant="banner" />
             <ShapeResumeCard variant="banner" />

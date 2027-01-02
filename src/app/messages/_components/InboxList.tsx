@@ -7,6 +7,7 @@ import { Search, Users, X } from "lucide-react";
 import { ConversationAvatar } from "@/app/messages/_components/ConversationAvatar";
 import { GroupCreatePicker } from "@/app/messages/_components/GroupCreatePicker";
 import { InboxVoteCards } from "@/app/messages/_components/InboxVoteCards";
+import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { InboxListSkeleton } from "@/components/ui/Skeleton";
 import {
   ensureMyProjectConversations,
@@ -51,6 +52,7 @@ export function InboxHeader({ onCreateGroup }: { onCreateGroup?: () => void }) {
   const { tx } = useI18n();
   return (
     <header className="sticky top-0 z-10 bg-[#ffffff] pt-[env(safe-area-inset-top,0px)]">
+      <AppBrandHeader />
       <div className="flex h-[52px] items-center justify-between px-4">
         <h1 className="text-[22px] font-bold text-zinc-900">{tx("メッセージ", "Messages")}</h1>
         {onCreateGroup ? (
