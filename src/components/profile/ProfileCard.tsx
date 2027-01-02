@@ -51,7 +51,7 @@ export function ProfileCard({
   const hasWhy = Boolean(whyText.trim());
 
   return (
-    <article className="relative flex flex-col gap-3 rounded-[20px] border border-[#E3E8EF] bg-white p-[18px] shadow-[0_6px_18px_rgba(27,36,48,0.08)]">
+    <article className="relative flex flex-col gap-2.5 rounded-[20px] border border-[#E3E8EF] bg-white px-4 py-3.5 shadow-[0_6px_18px_rgba(27,36,48,0.08)]">
       <span
         className="absolute right-5 top-0 h-9 w-[22px]"
         style={{ background: ACCENT, clipPath: "polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)" }}
@@ -61,7 +61,7 @@ export function ProfileCard({
       <div className="flex items-center gap-3.5 pr-8">
         <ProfileAvatar displayName={displayName} avatarUrl={avatarUrl} size="header" />
         <div className="min-w-0">
-          <h1 className="truncate text-[21px] font-bold leading-tight text-[#1B2430]">{displayName}</h1>
+          <h1 className="truncate text-[19px] font-bold leading-tight text-[#1B2430]">{displayName}</h1>
           <p className="truncate text-[12px] text-[#5B6675]">@{username}</p>
           {bio ? <p className="mt-0.5 line-clamp-1 text-[12px] text-[#3A4452]">{bio}</p> : null}
         </div>
@@ -78,7 +78,7 @@ export function ProfileCard({
         ) : isOwnProfile ? (
           <Link
             href="/idea"
-            className="mt-1 inline-flex min-h-[44px] items-center rounded-md border border-dashed border-[#9aa8b8] px-3.5 text-[13px] font-medium text-[#1B2430] hover:bg-[#f7f9fb]"
+            className="mt-1 inline-flex min-h-[36px] items-center rounded-md border border-dashed border-[#9aa8b8] px-3.5 text-[13px] font-medium text-[#1B2430] hover:bg-[#f7f9fb]"
           >
             + {tx("WHY を書く", "Write your WHY")}
           </Link>
@@ -87,7 +87,7 @@ export function ProfileCard({
         )}
       </div>
 
-      <div className="flex flex-col gap-2 rounded-xl bg-[#F6F7F9] px-3 py-2.5">
+      <div className="flex flex-col gap-1.5 rounded-xl bg-[#F6F7F9] px-3 py-2">
         <div className="flex items-baseline justify-between">
           <span className="text-[12px] text-[#3A4452]">{tx("直近4週間", "Last 4 weeks")}</span>
           <span className="text-[12px] text-[#1B2430]">
@@ -97,16 +97,16 @@ export function ProfileCard({
             {tx("日連続", "day streak")}
           </span>
         </div>
-        <div className="grid grid-cols-7 gap-1" role="img" aria-label={tx("直近4週間の記録", "Activity in the last 4 weeks")}>
+        <div className="grid grid-cols-7 gap-[3px]" role="img" aria-label={tx("直近4週間の記録", "Activity in the last 4 weeks")}>
           {days.map((d, i) => (
-            <span key={`d${i}`} className="text-center text-[10px] text-[#6b7785]" aria-hidden>
+            <span key={`d${i}`} className="text-center text-[10px] leading-none text-[#6b7785]" aria-hidden>
               {d}
             </span>
           ))}
           {cells.map((c) => (
             <span
               key={c.key}
-              className="h-3.5 rounded"
+              className="h-2.5 rounded-[3px]"
               style={{ background: c.future ? "transparent" : c.done ? ACCENT : "#E3E8EF" }}
               aria-hidden
             />
@@ -116,15 +116,15 @@ export function ProfileCard({
 
       <div className="grid grid-cols-3 gap-2 text-center">
         <div>
-          <p className="text-[18px] font-bold text-[#1B2430]">{totalDays}</p>
+          <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{totalDays}</p>
           <p className="text-[11px] text-[#5B6675]">{tx("続けた日", "Days")}</p>
         </div>
         <div>
-          <p className="text-[18px] font-bold text-[#1B2430]">{totalSteps}</p>
+          <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{totalSteps}</p>
           <p className="text-[11px] text-[#5B6675]">{tx("残した一歩", "Steps")}</p>
         </div>
         <div>
-          <p className="text-[18px] font-bold text-[#1B2430]">{followerCount}</p>
+          <p className="text-[16px] font-bold leading-tight text-[#1B2430]">{followerCount}</p>
           <p className="text-[11px] text-[#5B6675]">{tx("フォロワー", "Followers")}</p>
         </div>
       </div>

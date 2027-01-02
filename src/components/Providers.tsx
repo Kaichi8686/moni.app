@@ -1,5 +1,6 @@
 "use client";
 
+import { DailyLoginTracker } from "@/components/DailyLoginTracker";
 import { PreventZoom } from "@/components/PreventZoom";
 import { LoginGate } from "@/components/auth/LoginGate";
 import { OnboardingGate } from "@/components/onboarding/OnboardingGate";
@@ -12,6 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <I18nProvider>
       <StaleAssetReload />
       <PreventZoom />
+      <DailyLoginTracker />
       <LoginGate>
         <OnboardingGate>{children}</OnboardingGate>
       </LoginGate>
