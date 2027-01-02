@@ -14,14 +14,16 @@ export function loadOwnProfileWhy(userId: string): ProfileWhy {
   if (typeof window === "undefined" || !userId) return EMPTY;
 
   const axis = loadBestAxisState(userId);
-  const axisText = axisLineOf(axis).trim();
+  // 旧形式（〜ことで、〜になってほしい）は、なってほしい姿（impact）だけを出す
+  const oldImpact = !axis.why?.text?.trim() ? (axis.why?.impact ?? "").trim() : "";
+  const axisText = axisLineOf(axis) ? oldImpact || axisLineOf(axis).trim() : "";
   if (axisText) {
     return { text: axisText, confirmedAt: axis.why?.confirmedAt ?? null };
   }
 
   const why = loadBestWhyState(userId);
   if (why.statement?.confirmedAt) {
-    const text = confirmedAxisText(why).trim();
+    const text = why.statement.impact?.trim() || confirmedAxisText(why).trim();
     if (text) return { text, confirmedAt: why.statement.confirmedAt };
   }
 
