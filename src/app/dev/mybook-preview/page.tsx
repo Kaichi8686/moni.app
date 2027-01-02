@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { MyBookView } from "@/components/mybook/MyBookView";
 import type { MyBookEntry } from "@/lib/mybook/types";
+import type { MyBookPlan } from "@/lib/mybook/myBookPlans";
 
 const mk = (id: string, d: string, title: string, body: string, mood: MyBookEntry["mood"]): MyBookEntry => ({
   id, userId: "u", entryDate: d, title, body, mood, isPrivate: true, createdAt: d, updatedAt: d,
@@ -19,6 +20,10 @@ const ENTRIES = [
 
 export default function Preview() {
   const [sel, setSel] = useState<string | null>("6");
+  const [plans, setPlans] = useState<MyBookPlan[]>([
+    { id: "p1", planDate: "2027-01-02", planTime: "19:00", title: "友達とごはん" },
+    { id: "p2", planDate: "2027-01-05", planTime: "", title: "始業式" },
+  ]);
   return (
     <div className="mybook-shell pb-bottom-nav">
       <header className="mybook-header">
@@ -30,7 +35,7 @@ export default function Preview() {
         <div className="mybook-action" />
       </header>
       <div className="mybook-inset">
-        <MyBookView entries={ENTRIES} selectedId={sel} onSelect={setSel} onWrite={() => {}} onDelete={() => {}} today="2027-01-02" />
+        <MyBookView entries={ENTRIES} selectedId={sel} onSelect={setSel} onWrite={() => {}} onDelete={() => {}} today="2027-01-02" plans={plans} onAddPlan={(p) => setPlans((l) => [...l, { ...p, id: String(Date.now()) }])} onDeletePlan={(id) => setPlans((l) => l.filter((p) => p.id !== id))} />
       </div>
       <AppBottomNav />
     </div>

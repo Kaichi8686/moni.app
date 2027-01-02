@@ -14,6 +14,7 @@ import {
   loadMyBookEntries,
   todayKeyJapan,
 } from "@/lib/mybook/myBookData";
+import { addMyBookPlan, deleteMyBookPlan, loadMyBookPlans, type MyBookPlan } from "@/lib/mybook/myBookPlans";
 import { MYBOOK_MOOD_OPTIONS, type MyBookEntry } from "@/lib/mybook/types";
 import { supabase, supabaseEnabled } from "@/lib/supabase";
 
@@ -34,6 +35,7 @@ export function MyBookScreen() {
   const { tx, locale } = useI18n();
   const [userId, setUserId] = useState<string | null>(null);
   const [entries, setEntries] = useState<MyBookEntry[]>([]);
+  const [plans, setPlans] = useState<MyBookPlan[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
@@ -47,8 +49,9 @@ export function MyBookScreen() {
     setLoading(true);
     setErr("");
     try {
-      const list = await loadMyBookEntries(supabase, uid);
+      const [list, planList] = await Promise.all([loadMyBookEntries(supabase, uid), loadMyBookPlans(supabase, uid)]);
       setEntries(list);
+      setPlans(planList);
       setSelectedId((prev) => {
         if (prev && list.some((e) => e.id === prev)) return prev;
         return list.at(-1)?.id ?? null;
@@ -178,6 +181,25 @@ export function MyBookScreen() {
             onSelect={setSelectedId}
             onWrite={(entry) => openEditor(entry)}
             onDelete={(entry) => void handleDelete(entry)}
+            plans={plans}
+            onAddPlan={async (plan) => {
+              if (!supabase || !userId) return;
+              try {
+                await addMyBookPlan(supabase, userId, plan);
+                setPlans(await loadMyBookPlans(supabase, userId));
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : tx("予定の保存に失敗しました", "Failed to save plan"));
+              }
+            }}
+            onDeletePlan={async (id) => {
+              if (!supabase || !userId) return;
+              try {
+                await deleteMyBookPlan(supabase, userId, id);
+                setPlans((prev) => prev.filter((p) => p.id !== id));
+              } catch (e) {
+                setErr(e instanceof Error ? e.message : tx("予定の削除に失敗しました", "Failed to delete plan"));
+              }
+            }}
           />
         )}
       </div>

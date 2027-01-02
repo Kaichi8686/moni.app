@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, MoreHorizontal, PenLine, Plus, Trash2, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { computeMyBookStats, countBodyChars, formatBookDate, todayKeyJapan } from "@/lib/mybook/myBookData";
+import { countBodyChars, formatBookDate, todayKeyJapan } from "@/lib/mybook/myBookData";
 import { MYBOOK_MOOD_OPTIONS, type MyBookEntry } from "@/lib/mybook/types";
+import type { MyBookPlan } from "@/lib/mybook/myBookPlans";
+import { MyBookCalendar } from "@/components/mybook/MyBookCalendar";
 
 function moodOption(mood: MyBookEntry["mood"]) {
   return mood ? MYBOOK_MOOD_OPTIONS.find((o) => o.value === mood) ?? null : null;
@@ -16,10 +18,13 @@ type Props = {
   onSelect: (id: string) => void;
   onWrite: (entry: MyBookEntry | null) => void;
   onDelete: (entry: MyBookEntry) => void;
+  plans: MyBookPlan[];
+  onAddPlan: (plan: Omit<MyBookPlan, "id">) => Promise<void> | void;
+  onDeletePlan: (id: string) => Promise<void> | void;
   today?: string;
 };
 
-export function MyBookView({ entries, selectedId, onSelect, onWrite, onDelete, today = todayKeyJapan() }: Props) {
+export function MyBookView({ entries, selectedId, onSelect, onWrite, onDelete, plans, onAddPlan, onDeletePlan, today = todayKeyJapan() }: Props) {
   const { tx, locale } = useI18n();
   const untitled = tx("無題のページ", "Untitled page");
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -28,7 +33,6 @@ export function MyBookView({ entries, selectedId, onSelect, onWrite, onDelete, t
   const stripRef = useRef<HTMLDivElement>(null);
   const touchX = useRef<number | null>(null);
 
-  const stats = useMemo(() => computeMyBookStats(entries.map((e) => e.entryDate), today), [entries, today]);
   const todayEntry = useMemo(() => entries.find((e) => e.entryDate === today) ?? null, [entries, today]);
   const index = entries.findIndex((e) => e.id === selectedId);
   const selected = index >= 0 ? entries[index] : null;
@@ -68,24 +72,14 @@ export function MyBookView({ entries, selectedId, onSelect, onWrite, onDelete, t
 
   return (
     <>
-      {/* 今日のステータス */}
-      <section className="mb2-stats" aria-label={tx("記録のようす", "Your progress")}>
-        <div className="mb2-stat">
-          <span className="mb2-stat-num">{stats.thisMonth}</span>
-          <span className="mb2-stat-label">{tx("今月", "this month")}</span>
-        </div>
-        <div className="mb2-stat">
-          <span className="mb2-stat-num">{stats.total}</span>
-          <span className="mb2-stat-label">{tx("合計", "total")}</span>
-        </div>
-        <button
-          type="button"
-          className={`mb2-today ${stats.wroteToday ? "is-done" : ""}`}
-          onClick={() => (todayEntry ? pick(todayEntry.id) : onWrite(null))}
-        >
-          {stats.wroteToday ? tx("今日は書きました ✓", "Written today ✓") : tx("今日のページを書く", "Write today")}
-        </button>
-      </section>
+      <MyBookCalendar
+        entries={entries}
+        plans={plans}
+        today={today}
+        onOpenEntry={pick}
+        onAddPlan={onAddPlan}
+        onDeletePlan={onDeletePlan}
+      />
 
       <div className="mb2-book">
         {/* しおり帯（横スクロール目次） */}

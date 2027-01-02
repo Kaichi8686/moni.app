@@ -3312,3 +3312,35 @@ html.moni-goal-stuck .project-workspace-header {
 .mybook-mood-pill.is-selected { background: #1b2430; border-color: #1b2430; color: #fff; }
 .mb2-stats { grid-template-columns: repeat(2, 1fr) auto; }
 .mb2-today { white-space: nowrap; }
+
+/* マイブック: カレンダー */
+.mb2-cal { margin-bottom: 0.9rem; padding: 0.75rem; border-radius: 16px; background: #fff; border: 1px solid var(--mb-border); box-shadow: var(--shadow-sm); }
+.mb2-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem; }
+.mb2-cal-head .mb2-nav { border: none; }
+.mb2-cal-title { font-size: 15px; font-weight: 700; color: #1b2430; }
+.mb2-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.mb2-cal-dow { text-align: center; font-size: 11px; font-weight: 600; color: #6b7785; padding-bottom: 4px; }
+.mb2-cal-dow.is-sun { color: #d14343; }
+.mb2-cal-dow.is-sat { color: #3b6fd1; }
+.mb2-cal-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-height: 46px; padding-top: 4px; border-radius: 10px; color: #1b2430; }
+.mb2-cal-day:hover { background: var(--mb-hover); }
+.mb2-cal-num { font-size: 13px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.mb2-cal-day.is-today .mb2-cal-num { color: #4f46e5; }
+.mb2-cal-day.is-selected { background: #1b2430; color: #fff; }
+.mb2-cal-day.is-selected .mb2-cal-num { color: #fff; }
+.mb2-cal-mark { font-size: 13px; line-height: 1.3; min-height: 17px; color: #9aa8b8; }
+.mb2-cal-dot { position: absolute; bottom: 4px; width: 5px; height: 5px; border-radius: 999px; background: #ff5c35; }
+.mb2-cal-day-panel { margin-top: 0.6rem; padding-top: 0.65rem; border-top: 1px solid var(--mb-border); }
+.mb2-cal-day-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
+.mb2-cal-day-title { font-size: 13px; font-weight: 700; color: #1b2430; }
+.mb2-cal-link { min-height: 36px; padding: 0 0.6rem; font-size: 12px; font-weight: 600; color: #4f46e5; }
+.mb2-plan-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 0.5rem; }
+.mb2-plan { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; padding: 0 0.25rem 0 0.7rem; border-radius: 10px; background: #f7f9fb; }
+.mb2-plan-time { flex: none; width: 3.2rem; font-size: 12px; font-weight: 600; color: #6b7785; font-variant-numeric: tabular-nums; }
+.mb2-plan-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; color: #1b2430; }
+.mb2-plan-del { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; color: #9aa8b8; }
+.mb2-plan-form { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
+.mb2-plan-input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.75rem; border-radius: 10px; border: 1px solid var(--mb-border); font-size: 16px; color: #1b2430; background: #fff; }
+.mb2-plan-input-time { flex: none; width: 6.5rem; padding: 0 0.5rem; }
+.mb2-plan-add { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; background: #1b2430; color: #fff; }
+.mb2-plan-add:disabled { opacity: 0.35; }
