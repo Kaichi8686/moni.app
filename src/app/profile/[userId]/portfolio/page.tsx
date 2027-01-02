@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ProfileActivityGraph } from "@/components/gamification/ProfileActivityGraph";
 import { MONI_TIER_META } from "@/lib/gamification/moniTier";
 import { loadProfileGamification } from "@/lib/gamification/profileGamification";
 import { buildPortfolioData, type PortfolioData } from "@/lib/portfolio/buildPortfolioData";
@@ -146,6 +147,7 @@ export default function PortfolioPage() {
           )}
         </section>
 
+        <ProfileActivityGraph activityLog={activityLog} />
       </main>
     </div>
   );
