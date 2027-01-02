@@ -700,25 +700,26 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
   }
 
   /** ひらめきメモ → 花壇に花として並べる */
-  const addQuickMemoPlant = (texts: string[]) => {
+  const addQuickMemoPlant = (items: { title?: string; text: string }[]) => {
     const kinds = SEED_BAGS.map((b) => b.id);
     let next = plants;
-    for (const text of texts) {
-      const [first, ...rest] = text.split("\n");
+    for (const { title: givenTitle, text } of items) {
+      const [first] = text.split("\n");
+      const ideaTitle = (givenTitle?.trim() || (first ?? text).trim()).slice(0, 40);
       const plant: PlantedIdea = {
         id: crypto.randomUUID(),
         weekKey: currentWeekKey,
         dateKey: gardenBusinessDateKey(),
         weekday: gardenBusinessWeekday(),
         flowerKind: kinds[(next.length + text.length) % kinds.length] ?? "daisy",
-        title: (first ?? text).trim().slice(0, 40),
+        title: ideaTitle,
         answer: text.trim(),
         promptId: QUICK_MEMO_PROMPT_ID,
         gold: false,
         createdAt: new Date().toISOString(),
       };
       next = upsertPlant(next, plant);
-      void createMyIdea({ title: plant.title, memo: rest.join("\n"), source: "manual" }).catch(
+      void createMyIdea({ title: plant.title, memo: plant.answer, source: "manual" }).catch(
         () => {},
       );
     }

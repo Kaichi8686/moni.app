@@ -27,12 +27,13 @@ function saveMemos(memos: QuickMemo[]) {
   }
 }
 
-type Props = { open: boolean; onClose: () => void; onSave: (texts: string[]) => void };
+type Props = { open: boolean; onClose: () => void; onSave: (items: { title?: string; text: string }[]) => void };
 
 /** 棚の＋から開く、アイデアを書いてすぐ花壇に植えるシート */
 export function QuickIdeaMemo({ open, onClose, onSave }: Props) {
   const { tx } = useI18n();
   const [text, setText] = useState("");
+  const [title, setTitle] = useState("");
 
   // 旧バージョンで保存したメモを花壇へ移す（1回だけ）
   useEffect(() => {
@@ -40,14 +41,16 @@ export function QuickIdeaMemo({ open, onClose, onSave }: Props) {
     if (old.length === 0) return;
     saveMemos([]);
     window.localStorage.removeItem(STORAGE_KEY);
-    onSave(old.slice().reverse().map((m) => m.text));
+    onSave(old.slice().reverse().map((m) => ({ text: m.text })));
   }, [onSave]);
 
   const add = () => {
     const value = text.trim();
-    if (!value) return;
-    onSave([value]);
+    const name = title.trim();
+    if (!value || !name) return;
+    onSave([{ title: name, text: value }]);
     setText("");
+    setTitle("");
     onClose();
   };
 
@@ -88,18 +91,31 @@ export function QuickIdeaMemo({ open, onClose, onSave }: Props) {
             <p className="mt-1 text-[12px] font-semibold text-zinc-500">
               {tx("書いたアイデアはそのまま花壇に並ぶよ", "Your idea is planted on the shelf right away")}
             </p>
-            <textarea
+            <label className="mt-3 block text-[12px] font-extrabold text-zinc-500">
+              {tx("タイトル", "Title")}
+            </label>
+            <input
               autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={40}
+              placeholder={tx("アイデアに名前をつけよう", "Give your idea a name")}
+              className="mt-1 w-full rounded-2xl border-2 border-[#E5E5E5] bg-[#F7F7F7] px-3 py-2.5 text-[16px] font-bold text-[#3C3C3C] outline-none focus:border-[#FF9600]"
+            />
+            <label className="mt-3 block text-[12px] font-extrabold text-zinc-500">
+              {tx("説明", "Description")}
+            </label>
+            <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={4}
               placeholder={tx("思いついたアイデアを書く…", "Write down your idea…")}
-              className="mt-3 w-full resize-none rounded-2xl border-2 border-[#E5E5E5] bg-[#F7F7F7] px-3 py-2 text-[16px] text-[#3C3C3C] outline-none focus:border-[#FF9600]"
+              className="mt-1 w-full resize-none rounded-2xl border-2 border-[#E5E5E5] bg-[#F7F7F7] px-3 py-2 text-[16px] text-[#3C3C3C] outline-none focus:border-[#FF9600]"
             />
             <button
               type="button"
               onClick={add}
-              disabled={!text.trim()}
+              disabled={!text.trim() || !title.trim()}
               className="mt-3 w-full rounded-2xl bg-[#FF9600] py-3 text-[15px] font-extrabold text-white shadow-[0_4px_0_#CC7800] transition-[transform,box-shadow] duration-75 active:translate-y-[4px] active:shadow-none disabled:opacity-40"
             >
               {tx("花壇に植える", "Plant it")}
