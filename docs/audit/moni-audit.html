@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>moni 粗探しレポート</title>
+<meta name="claude:search" content="学生向けアイデア→プロジェクトアプリの総点検レポート。4つの観点（戦略・使いやすさ・セキュリティ・コード品質）で見つかった問題を、重大度と観点で絞り込みながら読める。深い紺の地に5段階の導線図と、優先順位つきの問題リストが並ぶ監査報告書。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--deep:#071b30;--card:#0f3056;--ink:#f4f8fc;--mute:#a9c1d8;--sky:#8fd3ff;--pink:#ff5c8a;--amber:#ffc46b;--line:#1f4670}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Hanken Grotesk","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--sky)}
+code{font-size:13px;color:var(--sky);overflow-wrap:anywhere}
+html{scroll-padding-top:72px}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:56px 0 40px;background:var(--deep)}
+h1{font-weight:300;font-size:clamp(34px,6vw,52px);line-height:1.08;margin:0 0 18px}
+h1 b{font-weight:700}
+.lead{font-size:17px;max-width:68ch;color:var(--mute);margin:0}
+.lead strong{color:var(--ink)}
+.meta{font-size:13px;color:var(--mute);margin-top:18px}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:12px 20px;background:var(--bg);border-bottom:1px solid var(--line)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+nav a{flex:none;text-decoration:none;color:var(--mute);font-size:14px;padding:8px 14px;border-radius:999px}
+nav a:hover{color:var(--ink);background:var(--card)}
+section{padding:48px 0;border-bottom:1px solid var(--line)}
+h2{font-weight:500;font-size:clamp(24px,3.5vw,34px);line-height:1.15;margin:0 0 8px}
+.sub{color:var(--mute);margin:0 0 28px;max-width:70ch}
+/* journey */
+.journey{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:760px){.journey{grid-template-columns:minmax(0,1fr)}}
+.st{background:var(--card);border-radius:14px;padding:18px;border-top:5px solid var(--c)}
+.st .n{font-size:13px;color:var(--mute)}
+.st h3{margin:2px 0 10px;font-size:20px}
+.st .v{display:inline-block;font-size:13px;font-weight:700;color:var(--deep);background:var(--c);border-radius:6px;padding:2px 8px;margin-bottom:8px}
+.st p{margin:0;font-size:14px;color:var(--mute)}
+/* top3 */
+.top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.t{background:var(--sky);color:var(--deep);border-radius:16px;padding:22px}
+.t .k{font-size:44px;font-weight:300;line-height:1}
+.t h3{margin:8px 0;font-size:20px}
+.t ul{margin:0;padding-left:1.1em;font-size:15px}
+.t.p{background:var(--pink)}
+/* stats */
+.stats{display:flex;flex-wrap:wrap;gap:28px;margin-top:30px}
+.stats div{font-size:14px;color:var(--mute)}
+.stats b{display:block;font-size:38px;font-weight:300;color:var(--ink);line-height:1.1}
+.stats .r b{color:var(--pink)}
+/* filters */
+.f{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.f button{font:inherit;font-size:14px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mute);cursor:pointer}
+.f button[aria-pressed=true]{background:var(--ink);color:var(--deep);border-color:var(--ink)}
+.f button:focus-visible,input:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+input[type=search]{font:inherit;font-size:16px;width:100%;max-width:420px;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--deep);color:var(--ink);margin:6px 0 18px}
+.count{font-size:14px;color:var(--mute);margin-bottom:14px}
+.it{background:var(--card);border-radius:12px;padding:18px 20px;margin-bottom:10px;border-left:5px solid var(--sc)}
+.it .h{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.it h4{margin:0;font-size:17px;flex:1 1 320px}
+.tag{font-size:12px;border-radius:6px;padding:2px 8px;background:var(--deep);color:var(--mute)}
+.sev{font-weight:700;color:var(--deep);background:var(--sc)}
+.it dl{margin:10px 0 0;display:grid;grid-template-columns:5em minmax(0,1fr);gap:4px 12px;font-size:15px}
+.it dt{color:var(--mute)}
+.it dd{margin:0}
+.ok{color:var(--mute);font-size:14px}
+footer{padding:36px 0 60px;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="w">
+<h1>moni は<b>「アイデアから発表まで」</b>の<br>一本道がまだつながっていない</h1>
+<p class="lead">4つのAIが観点を分けて、コードと設計を読み込みました。結論は3つです。<strong>発表の段階が実質なく、相談は隠れ、入口もずれている</strong>こと。<strong>未成年が使うのに、権限・個人情報・DMの安全対策に大きな穴がある</strong>こと。<strong>周辺機能が増えすぎて、中心の流れが薄まっている</strong>こと。まず直すべきはセキュリティで、その次が導線の一本化です。</p>
+<p class="meta">対象：Kaichi8686/moni.app の main ブランチ（2027年1月時点）。コードを読んだだけの調査で、本番のデータベース設定と実際の画面操作は確認していません。</p>
+</div></header>
+
+<nav class="scroll" aria-label="目次">
+<a href="#journey">導線の現状</a><a href="#first">まずやる3つ</a><a href="#list">問題リスト</a><a href="#good">良かった点</a>
+</nav>
+
+<section id="journey"><div class="w">
+<h2>狙いの5段階のうち、まともに機能しているのは真ん中だけ</h2>
+<p class="sub">各段階が今どうなっているか。色は深刻さ（ピンク＝壊れている、黄＝弱い、水色＝ある程度機能）。</p>
+<div class="journey" id="jr"></div>
+<div class="stats">
+<div class="r"><b id="nC"></b>重大</div><div><b id="nM"></b>中</div><div><b id="nS"></b>小</div>
+<div class="r"><b>44</b>lint エラー</div><div><b>0</b>テスト</div><div><b>5,846</b>行の未使用コンポーネント</div>
+</div>
+</div></section>
+
+<section id="first"><div class="w">
+<h2>1週間でやるならこの3つ</h2>
+<p class="sub">4人のAIの推奨を突き合わせて、順番を決めました。1はどれも数行〜数十行で塞げる修正です。</p>
+<div class="top">
+<div class="t p"><div class="k">1</div><h3>穴を塞ぐ</h3><ul>
+<li>profiles の role を本人が書き換えられないようにする</li>
+<li>誕生日・性別を公開の読み取りから外す</li>
+<li>AI・プッシュ・週次メールの API に本人確認と回数制限を入れる</li>
+<li>DM にブロック・通報をつけ、既定は相互フォローにする</li></ul></div>
+<div class="t"><div class="k">2</div><h3>一本道を通す</h3><ul>
+<li>新規ユーザーは AI インタビューに着地させる</li>
+<li>Why/花 →「プロジェクトにする」→「募集を出す」→「みんなに質問」→「発表ページ」を「次へ」ボタンでつなぐ</li>
+<li>最低限の発表（成果ページ＋AIピッチ原稿）を作る</li>
+<li>投資シミュ・文化祭シフト・business-seed などをナビと LP から隠す</li></ul></div>
+<div class="t"><div class="k">3</div><h3>測って守る</h3><ul>
+<li>analytics を入れ、5段階の通過率と週次継続率を取る</li>
+<li>GitHub Actions で lint・型・ビルドを必須にする</li>
+<li>LP の「TODO: 実データ」と「—」を消す</li>
+<li>知り合いの1〜2チームに最後まで使ってもらう</li></ul></div>
+</div>
+</div></section>
+
+<section id="list"><div class="w">
+<h2>問題リスト</h2>
+<p class="sub">4つのレポートの重複をまとめ、重大度順に並べました。根拠のファイル位置はAIの報告によるもので、🔍 印は自分でもコードを開いて確認した項目です。</p>
+<div class="f" id="fs" role="group" aria-label="重大度"></div>
+<div class="f" id="fc" role="group" aria-label="観点"></div>
+<input type="search" id="q" placeholder="キーワードで絞り込み（例：DM、同期、発表）" aria-label="キーワード">
+<div class="count" id="cnt"></div>
+<div id="items"></div>
+</div></section>
+
+<section id="good"><div class="w">
+<h2>良かった点</h2>
+<p class="sub">直さなくていいところも記録しておきます。</p>
+<ul class="ok">
+<li>型チェックとビルドは通る。</li>
+<li>service role キーが <code>NEXT_PUBLIC_</code> に漏れていない。cron は CRON_SECRET で検証している。</li>
+<li>link-preview は認証と URL の許可リストがある。</li>
+<li>会話テーブルの乗っ取り対策など、後から当てた RLS 修正が一部ある。</li>
+<li>AI インタビュー・Why・Shape のプロンプトは丁寧に作られている（ただし返答が長すぎる）。</li>
+</ul>
+</div></section>
+
+<footer><div class="w">調査：戦略・使いやすさ／導線・セキュリティ／安全・コード品質の4担当AI ＋ 取りまとめ。コードは読むだけで変更していません。</div></footer>
+
+<script>
+{
+const J=[
+ ["見つける","入口がずれている","#ffc46b","登録直後は空のプロジェクト一覧に着地する。AI インタビューから始まらない。"],
+ ["形にする","肥大化","#8fd3ff","プロジェクト内に16ページ。Why/Shape を確定してもプロジェクト化につながらない。"],
+ ["仲間と組む","埋もれている","#ffc46b","「募集」は ⋯ メニューの奥。初期は検索が空っぽ。参加申請の結果が追えない。"],
+ ["相談する","ほぼ隠れている","#ff5c8a","みんなの掲示板への入口は2か所のみ。URL の tab=qna が AI と掲示板の二重の意味。"],
+ ["発表する","実質ない","#ff5c8a","/contest と /league は転送するだけ。ContestApp はどこからも使われていない。"]];
+document.getElementById('jr').innerHTML=J.map((s,i)=>`<div class="st" style="--c:${s[2]}"><div class="n">${i+1}</div><h3>${s[0]}</h3><span class="v">${s[1]}</span><p>${s[3]}</p></div>`).join('');
+
+const SC={"重大":"#ff5c8a","中":"#ffc46b","小":"#8fd3ff"};
+// [重大度, 観点, 見出し, 根拠, 改善案, 自分で確認]
+const D=[
+["重大","セキュリティ","自分で role='admin' に書き換えて運営管理者になれる（本番で要確認）","profiles の更新ポリシーが本人かどうかしか見ていない（<code>supabase/schema.sql:65</code>）。role を守るトリガーや revoke がない。管理用 API は role で判定（<code>src/lib/auth/appAdmin.ts</code>）。","role 列の update 権限を authenticated から外すか、BEFORE UPDATE トリガーで拒否する。管理者は service_role だけが書ける別テーブルで判定する。",1],
+["重大","セキュリティ","未成年の生年月日・性別・年齢がログインなしで誰でも読める","profiles の select が無条件（<code>schema.sql:63</code>）。同じテーブルに birthday・gender・age がある。is_private でも行は読める。","個人情報の列は本人専用テーブルに分けるか列権限で外す。公開用の view（表示名・アイコン・自己紹介）を用意する。",1],
+["重大","セキュリティ","プッシュ通知の登録・解除に本人確認がなく、他人のDM通知を横取り・停止できる","<code>src/app/api/push/subscribe/route.ts</code> が body の userId をそのまま service role で upsert/delete している。","userId はトークンから取る。DELETE も本人の行だけにする。通知本文にDMの全文を入れない。",1],
+["重大","セキュリティ","AI の API のほとんどに認証も回数制限もなく、費用を使い放題にされる","mentor、projects/gemini、coach（5本）、idea-interview、axis、pitch、invest-sim、business-seed、messages/ai-assist、gamification など。middleware もない。call/daily-room も同様。","共通の requireUser() を全 AI ルートに入れる。ユーザー・IP 単位の回数制限と日次上限を設け、プロバイダ側でも予算上限を設定する。",0],
+["重大","セキュリティ","週次レポートメール API で、他人のレポートを任意のアドレスへ送れる","<code>src/app/api/gamification/weekly-report/email/route.ts</code> が userId と email を信じて service role で読む。","本人確認し、userId はトークンから取る。送り先は登録済みメールに限定し、回数制限をつける。",0],
+["重大","安全","DM にブロック・通報・モデレーションがなく、知らない大人でもフォローするだけで DM を送れる","blocks や reports のテーブルがない。DM の条件は一方向フォローか同じプロジェクト（<code>api/messages/direct/route.ts:41-60</code>）。","ブロック・通報・運営の対応フローを作る。DM は相互フォローか承認制を既定にし、未成年は非公開を既定にする。",0],
+["重大","導線","最後の「発表」段階がアプリから消えている","<code>src/app/contest/page.tsx</code> と <code>league/page.tsx</code> は redirect だけ。ContestApp はどこからも import されていない。","プロジェクトの WHY・ロードマップ・成果から、公開の成果ページと3分ピッチ原稿を AI で作る。それまでは LP とナビの名残を消す。",0],
+["重大","導線","新規ユーザーの着地点が空のプロジェクト一覧で、アイデア探しから始まらない","<code>OnboardingGate.tsx:105</code> が /projects へ移動。空の状態は「新規プロジェクト」タイルだけ。","プロジェクトが0件なら AI インタビューへ。空の状態に「アイデアを探す／アイデアがある」の2択を出す。",0],
+["重大","導線","「みんなに質問」の入口がほぼない","掲示板への導線はロードマップ内のリンクと cron 通知だけ。IdeaHub の切り替えは花・軸・AI の3つ（<code>IdeaHub.tsx:208-237</code>）。","アイデアハブとプロジェクト内に常に表示する。AI の回答から「人にも聞く」へ送れるようにする。",0],
+["重大","戦略","周辺機能が多すぎて、中心の価値がぼやけている","invest-sim、bunkasai、bunkasai-shift、shift、business-seed、league、mybook などがトップレベルにある。README の最初の節は文化祭シフト。","5段階に直接関係しない機能は、ナビ・LP から外すか feature flag で隠す。文化祭シフトは学校への入口として使うなら別 URL に切り出す。",0],
+["重大","戦略","毎日戻ってくる理由が「ログインすること」そのもの","ゲーミフィケーションはログイン日数中心で、バッジは削除済み。","「今日の自分の次の一手」と「仲間が動いた」を毎朝通知し、週1回チームの振り返りを AI がまとめる。",0],
+["重大","戦略","利用状況を測る仕組みが何もない","analytics 系のパッケージ・コードが見当たらない。","北極星指標を「4週間以内に発表まで到達したプロジェクト数」に決め、5段階の通過率と週次継続率を取る。",0],
+["重大","戦略","人が少ない時期に、探す・DM・知恵袋が空っぽに見える","LP は「学校の外でもつながる」が売り。探すには「まだおすすめが少ないです」が出る。","最初は同じクラス・部活のチームを招待リンクで丸ごと入れる使い方に絞る。他校との交流はお題やコンテストで人を集中させてから。",0],
+["重大","コード","lint エラー44件のまま、チェックなしで本番デプロイしている","<code>npm run lint</code> が失敗（エラー44・警告133）。<code>deploy:prod</code> は check を通らない。CI もテストもない。","GitHub Actions で lint・型・ビルドを PR ごとに必須にし、デプロイは通った後だけにする。",0],
+["重大","コード","端末間の同期がエラーを黙って捨て、データが古い状態に戻る","<code>src/lib/cloudState.ts:46-51</code> が upsert の error を見ず、呼び出し側も catch で握りつぶす。時計はクライアント任せ。取り込みは1タブ1回だけ。","error を確認して再試行し「未同期」を表示する。updated_at は DB 側で付け、フォーカス時に再取り込みする。",0],
+["重大","コード","同期されるのは axis・why・shape の3種類だけ","<code>cloudState.ts:8</code>。localStorage を使うファイルは37個ある。","端末をまたいで残すべきデータを洗い出し、DB に置くか同期対象に入れる。",0],
+["重大","コード","描画中に Date.now や乱数を呼んでいる","react-hooks/purity 11件。<code>IssueWorkspaceCanvas.tsx</code> に集中。","ID や時刻はイベント時か初期化時に一度だけ作る。",0],
+["中","導線","オンボーディング7ステップが誕生日と性別から始まり、保護者同意の扱いもない","<code>SignupOnboardingWizard.tsx:331-339</code>。","最初はニックネームと興味の2〜3ステップにし、残りは後から聞く。年齢に応じて保護者同意の導線を入れる。",0],
+["中","導線","アイデアをプロジェクトにするボタンが「花を咲かせる」で、意味が伝わらない","<code>IdeaGardenApp.tsx:647-660</code>。Shape 完了時はハブに戻るだけ（<code>ShapeApp.tsx:809</code>）。","「プロジェクトにする（仲間を集める）」と明示し、Why/Shape の内容を概要に引き継ぐ。",0],
+["中","導線","仲間集めの「募集」がプロジェクト内で埋もれている","概要のクイックリンクに募集がなく、⋯ メニューの中だけ。","メンバーが少ないプロジェクトでは概要の最上段に「募集を出す」を置く。",0],
+["中","導線","URL の tab=qna が AI チャットと人間の掲示板の2つの意味","<code>IdeaHub.tsx:30-33, 146</code>。","tab=ai と tab=board に分け、画面上の名前も分ける。",0],
+["中","導線","ボトムナビの中身が状態によって入れ替わり、同じ「AI」でも行き先が違う","<code>AppBottomNav.tsx</code>（857行）の CLOSED_TABS / OPEN_TABS。","タブを固定し、プロジェクト内の切り替えは画面上部のタブで行う。",0],
+["中","導線","「ホーム」で最後に開いたプロジェクトへ飛ばされ、一覧に戻りにくい","<code>ProjectsHomeView.tsx:100-104</code>。","一覧を常に表示し、上部に「続きから」カードを置く。",0],
+["中","導線","軸・花・Why・Shape がつながっておらず、Why には通常の URL から到達できない","<code>IdeaHub.tsx:38-46</code> が why を axis に寄せる。なのに再開バナーは常に出る。","「きっかけ→かたち→プロジェクト化」を1本の順番付きフローにし、進捗バーで見せる。",0],
+["中","導線","参加申請を送った後の状態が追えない","<code>ExploreFriendProjectDetail.tsx:219-230</code> はトーストを出すだけ。","審査中・承認・却下をメッセージに通知し、承認後はグループチャットへ案内する。",0],
+["中","導線","ユーザーに開発者向けのエラー文言が見える","「Supabase 未接続」（<code>ExploreSearchApp.tsx:631</code>）、error.message の直結（<code>ProjectTabGlide.tsx:443</code> など）。","平易な文言と再試行ボタンにし、詳細はログへ送る。",0],
+["中","戦略","LP の説明と実際の製品がずれている","LP の主役は知恵袋だがナビにない。対象が「高校生・大学生」（<code>MoniLanding.tsx:219</code>）で狙いの中高生とずれている。実績欄が「—」と「TODO: 実データ」。","5段階を主軸に LP を作り直し、実画面を見せる。対象を絞る。実績欄は実データが出るまで消す。",0],
+["中","戦略","AI が入口に偏っていて、実行段階で使われていない。インタビューの返答も長い","Why・Shape は手厚いが、停滞検知・タスク分解・発表準備が弱い。返答は1回120〜280字で絵文字2〜5個の指定。","AI の出番を「止まったチームへの次の一手」と「発表準備」に振り直す。返答は短くし、選択肢ボタン中心にする。",0],
+["中","戦略","ChatGPT・Notion・LINE に対する強みが説明されていない","LP からもアプリからも moni ならではの理由が読み取れない。","強みを「学生向けの型が決まった一本道」と「先生に進み具合が見えること」に絞る。チャットはこれ以上作り込まない。",0],
+["中","戦略","先生・学校に広げる道筋がない","先生用の画面やクラス一括登録がない。","クラス全チームの段階と停滞が見える先生ダッシュボードを作る。探究学習の評価資料として出力できるようにする。",0],
+["中","戦略","開発が見た目の手直しに偏っている","直近60件のコミットの大半がプロフィール・ポートフォリオ・UI の変更。","毎週「5段階のどこの通過率を上げる変更か」を書いてから着手する。",0],
+["中","セキュリティ","文化祭シフトを、room 名を知っていれば誰でも読み書きできる","<code>api/bunkasai-shift/route.ts:18-45</code>。既定の room もある。","推測できない長いコードと編集キーを付け、回数制限を入れ、既定 room は廃止する。",0],
+["中","セキュリティ","/api/shift の作成・回答が無制限で、管理キーの比較も安全でない","<code>api/shift/route.ts</code>、<code>[code]/assign/route.ts:25</code>（!== で比較）。キーをクエリ文字列で受け取る。","回数制限と件数上限。キーはヘッダーで渡し、timingSafeEqual で比較する。",0],
+["中","セキュリティ","コンテストのアイデア詳細に XSS の疑い（要確認）","<code>IdeaDetailModal.tsx:43-51</code> がエスケープせずに dangerouslySetInnerHTML。","先に HTML エスケープするか、React 要素で組み立てる。",0],
+["中","安全","AI の出力側に未成年向けの安全対策がない","ユーザー文や他人の投稿をそのままプロンプトに入れている（<code>ai-assist</code>、<code>mentor</code>）。","system プロンプトに安全方針と自傷関連の窓口案内を入れ、入力を区切りで囲む。Gemini の safetySettings を最も厳しくする。",0],
+["中","安全","利用規約・プライバシーポリシーのページがない","「同意したものとみなします」の文言はあるが、ページがない（<code>AuthModal.tsx:402</code>）。","未成年の利用条件、保護者同意、外部 AI への送信、データ削除手順を明記したページを作る。",0],
+["中","セキュリティ","RLS に「ログインしていれば誰でも」の緩いポリシーが残る（本番で要確認）","<code>schema.sql:69</code>（articles の update）、:76（chat_messages の insert）など。","本番で pg_policies を確認し、後から当てた修正が効いているか見る。SQL をマイグレーション管理に移す。",0],
+["中","コード","開発用ページが本番から誰でも開ける","<code>src/app/dev/</code> の10ルートのうち6本にガードがない。","本番では dev ルートをまとめて404にする。",0],
+["中","コード","middleware/proxy がなく、ページ保護がすべてクライアント任せ","<code>src/middleware.ts</code> も <code>proxy.ts</code> もない。","proxy.ts でセッション確認と dev ルートの遮断を一か所で行う。",0],
+["中","コード","巨大コンポーネントが変更のたびに壊れるリスクを抱えている","IssueWorkspaceCanvas 5,516行、ProjectGoogleDocsShell 2,266行、ProjectWorkspaceContext 1,564行など。","タブや機能ごとに分割し、状態は reducer か zustand に移す。",0],
+["中","コード","setState-in-effect が29件あり、二重描画の温床","<code>discover/opportunities/page.tsx:57</code>、<code>ConversationView.tsx:205</code> ほか。","派生値は useMemo、データ取得は1つのフック（SWR など）にまとめる。",0],
+["中","コード","three.js の約900KBのチャンクが3つできている","ProjectOfficeCanvas を2か所で静的 import していると推測。","dynamic import で1つにまとめ、操作時に読み込む。スマホは静止画にする。",0],
+["中","コード","エラー監視もテストもない","catch で握りつぶす箇所が多く、Sentry なども未導入。テストは0件。","エラー監視を入れる。Vitest で lib の純粋関数から、Playwright で主要導線からテストを書く。",0],
+["中","コード","API の入力検証が手書きで各ルートにコピーされている","<code>api/projects/gemini/route.ts:41-60</code> など。","zod と共通ラッパー（認証・回数制限込み）で統一する。",0],
+["小","導線","使われていない巨大コンポーネントが残っている","MoniHomeApp（5,846行）、MyIdeasPanel、TodayActionCard、ProjectsWorkspace、ContestApp などが未 import。","削除する。",0],
+["小","導線","用語がばらばら","タスクが「ミッション」（キー名は navIdea）、チャットが「メール／グループライン／メッセージ」、「子ども起業家」ラベルなど。","用語集を作って統一する。",0],
+["小","導線","10〜11px の極小文字が628箇所","<code>text-[10px]</code> / <code>text-[11px]</code>。","本文は12〜13px 以上にする。",0],
+["小","導線","確認がブラウザ標準の confirm/alert","20箇所（例：<code>MyIdeasPanel.tsx:87</code>）。","アプリ内のシート UI に統一する。",0],
+["小","導線","中身のない「インタビュー記事」画面が残っている","<code>InterviewsComingSoon.tsx</code> がモック記事をロック表示。","公開まで入口ごと消す。",0],
+["小","導線","全画面モードでボトムナビが消え、抜けにくい","<code>IdeaHub.tsx:203-204</code>。","常に「×」と戻る導線を置く。",0],
+["小","導線","日本語の直書きと i18n が混在","<code>ProjectTabGlide.tsx</code>、<code>IdeaHub.tsx:226</code>（軸）。","tx に統一する。",0],
+["小","戦略","マイブックの予定機能やポートフォリオの作り込みは時期尚早","カレンダーアプリと競合する。発表・成果が揃う前のポートフォリオ。","発表までの導線ができてから手をつける。",0],
+["小","セキュリティ","管理者メールがソースに直書き、cron/check が秘密の有無を返す","<code>appAdmin.ts:1</code>、<code>api/cron/check/route.ts:12</code>。","環境変数のみにし、デバッグ用エンドポイントは本番で無効化する。",0],
+["小","コード","依存パッケージの重複・配置ミス","swiper・@use-gesture・@dnd-kit が重複気味。@types/three が dependencies にある。","bundle-analyzer で可視化して棚卸しする。",0],
+["小","コード","lint 警告133件（未使用変数・import など）","<code>projectTemplates.ts:11</code> ほか。","eslint --fix と手作業で掃除し、警告0件を保つ。",0]];
+
+const sev=["すべて","重大","中","小"],cats=["すべて",...new Set(D.map(d=>d[1]))];
+let S="すべて",C="すべて";
+const cnt=k=>D.filter(d=>d[0]===k).length;
+nC.textContent=cnt("重大");nM.textContent=cnt("中");nS.textContent=cnt("小");
+const btns=(el,arr,get,set)=>{el.innerHTML=arr.map(a=>`<button type="button" aria-pressed="${a===get()}">${a}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(!b)return;set(b.textContent);btns(el,arr,get,set);draw()}};
+btns(fs,sev,()=>S,v=>S=v);btns(fc,cats,()=>C,v=>C=v);
+const strip=s=>s.replace(/<[^>]+>/g,'');
+function draw(){
+ const q=document.getElementById('q').value.trim().toLowerCase();
+ const r=D.filter(d=>(S==="すべて"||d[0]===S)&&(C==="すべて"||d[1]===C)&&(!q||strip(d.slice(2,5).join(' ')).toLowerCase().includes(q)));
+ cnt_=r.length;
+ document.getElementById('cnt').textContent=`${r.length} 件を表示中（全 ${D.length} 件）`;
+ document.getElementById('items').innerHTML=r.map(d=>`<article class="it" style="--sc:${SC[d[0]]}"><div class="h"><h4>${d[5]?'🔍 ':''}${d[2]}</h4><span class="tag sev">${d[0]}</span><span class="tag">${d[1]}</span></div><dl><dt>根拠</dt><dd>${d[3]}</dd><dt>改善案</dt><dd>${d[4]}</dd></dl></article>`).join('');
+}
+var cnt_=0;
+document.getElementById('q').addEventListener('input',draw);
+draw();
+}
+</script>
+</body>
+</html>
