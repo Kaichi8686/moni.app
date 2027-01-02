@@ -1,5 +1,6 @@
 "use client";
 
+import { pullCloudState } from "@/lib/cloudState";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   useCallback,
@@ -250,7 +251,13 @@ export function WhyApp({ onExit, onContinueToShape }: Props) {
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth
+      .getSession()
+      .then(async (res) => {
+        await pullCloudState(res.data.session?.user?.id ?? null);
+        return res;
+      })
+      .then(({ data }) => {
       if (cancelled) return;
       const uid = data.session?.user?.id ?? null;
       setOwnerId(uid);

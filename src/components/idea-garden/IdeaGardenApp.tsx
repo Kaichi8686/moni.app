@@ -7,6 +7,7 @@ import { DuoButton } from "@/components/idea-garden/DuoButton";
 import { IdeaStreakBadge } from "@/components/idea-garden/IdeaStreakBadge";
 import { IdeaStreakCalendar } from "@/components/idea-garden/IdeaStreakCalendar";
 import { InterruptControl } from "@/components/idea-garden/InterruptMenu";
+import { QuickIdeaMemo } from "@/components/idea-garden/QuickIdeaMemo";
 import { QuestionPanel } from "@/components/idea-garden/QuestionPanel";
 import { SeedBagCarousel } from "@/components/idea-garden/SeedBagCarousel";
 import { ShelfView } from "@/components/idea-garden/ShelfView";
@@ -31,6 +32,7 @@ import {
   ideaStreakDays,
   loadGarden,
   plantForDate,
+  QUICK_MEMO_PROMPT_ID,
   plantsForWeek,
   saveGarden,
   upsertPlant,
@@ -110,6 +112,7 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [plants, setPlants] = useState<PlantedIdea[]>([]);
   const [screen, setScreen] = useState<GardenScreen>({ kind: "shelf" });
+  const [quickMemoOpen, setQuickMemoOpen] = useState(false);
 
   // grow flow local state
   const [bagIndex, setBagIndex] = useState(0);
@@ -639,6 +642,23 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
               {descriptionParts.join("\n\n")}
             </p>
           </div>
+          <div className="mt-5 w-full">
+            <DuoButton
+              tone="orange"
+              fullWidth
+              onClick={() => {
+                const q = new URLSearchParams({
+                  list: "1",
+                  create: "1",
+                  name: plant.title,
+                  desc: descriptionParts.join("\n\n"),
+                });
+                window.location.assign(`/projects?${q.toString()}`);
+              }}
+            >
+              {tx("花を咲かせる", "Make it bloom")}
+            </DuoButton>
+          </div>
         </motion.div>
 
         <AnimatePresence>
@@ -696,6 +716,34 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
     );
   }
 
+  /** ひらめきメモ → 花壇に花として並べる */
+  const addQuickMemoPlant = (items: { title?: string; text: string }[]) => {
+    const kinds = SEED_BAGS.map((b) => b.id);
+    let next = plants;
+    for (const { title: givenTitle, text } of items) {
+      const [first] = text.split("\n");
+      const ideaTitle = (givenTitle?.trim() || (first ?? text).trim()).slice(0, 40);
+      const plant: PlantedIdea = {
+        id: crypto.randomUUID(),
+        weekKey: currentWeekKey,
+        dateKey: gardenBusinessDateKey(),
+        weekday: gardenBusinessWeekday(),
+        flowerKind: kinds[(next.length + text.length) % kinds.length] ?? "daisy",
+        title: ideaTitle,
+        answer: text.trim(),
+        promptId: QUICK_MEMO_PROMPT_ID,
+        gold: false,
+        createdAt: new Date().toISOString(),
+      };
+      next = upsertPlant(next, plant);
+      void createMyIdea({ title: plant.title, memo: plant.answer, source: "manual" }).catch(
+        () => {},
+      );
+    }
+    persist(next, null);
+    setWeekIndex(0);
+  };
+
   /* ——— SHELF (個人専用) ——— */
   if (screen.kind === "shelf") {
     const canStartGrow = isGrowDay() && !plantForDate(plants, gardenBusinessDateKey());
@@ -712,7 +760,7 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
           onWeekIndex={setWeekIndex}
           plants={weekPlants}
           onPlantClick={(plant) => setScreen({ kind: "detail", plantId: plant.id })}
-          onAddClick={weekIndex === 0 ? startAddIdea : undefined}
+          onAddClick={weekIndex === 0 ? () => setQuickMemoOpen(true) : undefined}
           headerSlot={
             <div className="pt-1 text-center">
               <div className="flex justify-center">
@@ -753,6 +801,11 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
               ) : null}
             </div>
           }
+        />
+        <QuickIdeaMemo
+          open={quickMemoOpen}
+          onClose={() => setQuickMemoOpen(false)}
+          onSave={addQuickMemoPlant}
         />
         <IdeaStreakCalendar
           open={streakCalendarOpen}

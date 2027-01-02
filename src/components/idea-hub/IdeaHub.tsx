@@ -1,12 +1,12 @@
 "use client";
 
+import { pullCloudState } from "@/lib/cloudState";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppBottomNav } from "@/components/AppBottomNav";
 import { AppBrandHeader } from "@/components/AppBrandHeader";
 import { IdeaGardenApp } from "@/components/idea-garden/IdeaGardenApp";
 import { AxisOnboardingApp } from "@/components/axis-onboarding/AxisOnboardingApp";
-import { AxisResumeCard } from "@/components/axis-onboarding/AxisResumeCard";
 import { ShapeApp } from "@/components/shape/ShapeApp";
 import { ShapeResumeCard } from "@/components/shape/ShapeResumeCard";
 import { WhyApp } from "@/components/why/WhyApp";
@@ -80,7 +80,13 @@ function IdeaHubInner() {
   useEffect(() => {
     if (!supabaseEnabled || !supabase) return;
     let cancelled = false;
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth
+      .getSession()
+      .then(async (res) => {
+        await pullCloudState(res.data.session?.user?.id ?? null);
+        return res;
+      })
+      .then(({ data }) => {
       if (cancelled) return;
       const uid = data.session?.user?.id ?? null;
       setWhyOwnerId(uid);
@@ -264,7 +270,6 @@ function IdeaHubInner() {
       {view === "mine" && sparkMode === "grow" ? (
         <div className={showSparkToggle ? "pt-14" : undefined}>
           <div className="mx-auto max-w-lg px-4 pt-2">
-            <AxisResumeCard variant="banner" />
             <WhyResumeCard variant="banner" />
             <ShapeResumeCard variant="banner" />
           </div>

@@ -33,7 +33,7 @@ async function fetchGamificationRow(client: SupabaseClient, userId: string) {
   return null;
 }
 
-/** 投稿・コメント・マイルストーン記録などで1日1回ストリークを進める */
+/** 活動日を記録してストリークを進める（主にログイン日。DailyLoginTracker から呼ばれる） */
 export async function recordUserActivity(
   client: SupabaseClient,
   userId: string,

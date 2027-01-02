@@ -60,6 +60,9 @@ type Props = {
   reloadSignal?: number;
   /** 一覧表示時に新規作成モーダルを最初から開く */
   startCreate?: boolean;
+  /** 花壇のアイデアから作るときの初期値 */
+  initialName?: string;
+  initialDescription?: string;
 };
 
 /** 一覧用の列のみ。`select *` + order で RLS が重く statement timeout になりやすいため分割取得する */
@@ -155,6 +158,8 @@ export function ProjectTabGlide({
   fillViewport = false,
   reloadSignal = 0,
   startCreate = false,
+  initialName = "",
+  initialDescription = "",
 }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -239,7 +244,11 @@ export function ProjectTabGlide({
       window.removeEventListener("storage", syncRecent);
     };
   }, []);
-  const [form, setForm] = useState<CreateProjectFormValue>(EMPTY_CREATE_PROJECT_FORM);
+  const [form, setForm] = useState<CreateProjectFormValue>(() => ({
+    ...EMPTY_CREATE_PROJECT_FORM,
+    name: initialName.slice(0, 80),
+  }));
+  const prefillDescriptionRef = useRef(initialDescription);
   const load = useCallback(async () => {
     if (!supabase) {
       setLoading(false);
@@ -363,7 +372,7 @@ export function ProjectTabGlide({
     const fullPayload = {
       owner_id: uid,
       name: form.name.trim(),
-      description: "",
+      description: prefillDescriptionRef.current.trim(),
       coaching_context: {},
       business_type: form.business_type,
       category: "探究",
@@ -492,6 +501,7 @@ export function ProjectTabGlide({
   function finishCreateForm() {
     closeCreate();
     setForm(EMPTY_CREATE_PROJECT_FORM);
+    prefillDescriptionRef.current = "";
   }
 
   function enterNewProject() {

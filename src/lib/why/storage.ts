@@ -1,3 +1,4 @@
+import { markLocalStateChanged } from "@/lib/cloudState";
 import { isKnownStepId } from "@/lib/why/steps";
 import type {
   StoryId,
@@ -235,6 +236,7 @@ export function loadBestWhyState(ownerId?: string | null): WhyPersistedState {
 export function saveWhyState(state: WhyPersistedState, ownerId?: string | null): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(whyStorageKey(ownerId), JSON.stringify(state));
+  markLocalStateChanged(whyStorageKey(ownerId));
 }
 
 export function upsertAnswer(

@@ -2,14 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
-  Bell,
-  ChevronDown,
   ChevronLeft,
+  ChevronRight,
+  Eye,
   Flag,
   HelpCircle,
   Lock,
-  Paintbrush,
   UserCircle,
 } from "lucide-react";
 import { AppAdminDashboard } from "@/components/admin/AppAdminDashboard";
@@ -22,34 +22,20 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { supabase } from "@/lib/supabase";
 import type { Session } from "@supabase/supabase-js";
 
-const OPEN_KEY = "moni-settings-open-sections";
-
-function loadOpenMap(): Record<string, boolean> {
-  if (typeof window === "undefined") return { profile: true, notifications: true };
-  try {
-    const raw = window.localStorage.getItem(OPEN_KEY);
-    if (!raw) return { profile: true, notifications: true };
-    return JSON.parse(raw) as Record<string, boolean>;
-  } catch {
-    return { profile: true, notifications: true };
-  }
-}
+const ROLE_BADGE: Record<string, [string, string]> = {
+  child: ["子ども", "Child"],
+  parent: ["保護者", "Parent"],
+  investor: ["投資家/起業家", "Investor"],
+  admin: ["運営管理者", "Admin"],
+};
 
 export function SettingsList() {
   const router = useRouter();
   const { tx, locale } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<string | null>(null);
-  const [openMap, setOpenMap] = useState<Record<string, boolean>>({
-    profile: true,
-    privacy: false,
-    support: false,
-    notifications: true,
-  });
-
-  useEffect(() => {
-    setOpenMap(loadOpenMap());
-  }, []);
+  const [displayName, setDisplayName] = useState<string>("");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase) return;
@@ -59,10 +45,12 @@ export function SettingsList() {
       if (!data.session) return;
       const { data: profile } = await client
         .from("profiles")
-        .select("role")
+        .select("role, display_name, avatar_url")
         .eq("id", data.session.user.id)
         .maybeSingle();
       setRole((profile?.role as string) ?? null);
+      setDisplayName(((profile?.display_name as string) ?? "").trim());
+      setAvatarUrl((profile?.avatar_url as string) || null);
     });
   }, []);
 
@@ -81,11 +69,11 @@ export function SettingsList() {
           color: "#18181B",
         },
         {
-          icon: Paintbrush,
+          icon: Eye,
           label: tx("プロフィールを見る", "View profile"),
           description: tx("公開プロフィールのプレビュー", "Preview your public profile"),
           href: "/profile",
-          color: "#3F3F46",
+          color: "#8B5CF6",
         },
       ],
     },
@@ -95,8 +83,8 @@ export function SettingsList() {
       items: [
         {
           icon: Lock,
-          label: tx("ログイン", "Log in"),
-          description: tx("アカウントの切り替え", "Switch account"),
+          label: tx("アカウント切り替え", "Switch account"),
+          description: tx("別のアカウントでログイン", "Log in with another account"),
           href: "/?auth=signin",
           color: "#059669",
         },
@@ -108,7 +96,7 @@ export function SettingsList() {
       items: [
         {
           icon: HelpCircle,
-          label: tx("ランディングを見る", "About moni"),
+          label: tx("moniについて", "About moni"),
           description: tx("サービスの説明ページ", "Product overview"),
           href: "/?landing=1",
           color: "#52525B",
@@ -117,23 +105,11 @@ export function SettingsList() {
           icon: Flag,
           label: tx("不具合を報告", "Report a problem"),
           href: "mailto:support@moni.app?subject=不具合報告",
-          color: "#52525B",
+          color: "#EF4444",
         },
       ],
     },
   ];
-
-  function toggleSection(id: string) {
-    setOpenMap((prev) => {
-      const next = { ...prev, [id]: !prev[id] };
-      try {
-        window.localStorage.setItem(OPEN_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  }
 
   async function signOut() {
     if (supabase) await supabase.auth.signOut();
@@ -142,7 +118,7 @@ export function SettingsList() {
   }
 
   return (
-    <div className="flex min-h-[100dvh] w-full flex-col bg-[#FAFAFA] pb-bottom-nav text-zinc-900 antialiased">
+    <div className="flex min-h-[100dvh] w-full flex-col bg-zinc-100 pb-bottom-nav text-zinc-900 antialiased">
       <AppBrandHeader
         left={
           <button
@@ -157,96 +133,83 @@ export function SettingsList() {
         className="border-[#E5E7EB]"
       />
 
-      {session && isAdmin ? (
-        <div className="shrink-0 border-b border-[#E5E7EB] bg-white p-4 sm:px-6">
-          <AppAdminDashboard session={session} language={locale} />
-        </div>
-      ) : null}
-
-      <nav
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-0 py-2"
-        aria-label={tx("設定メニュー", "Settings menu")}
-      >
-        <ul className="flex w-full flex-1 flex-col">
-          {settingsGroups.map((group) => {
-            const open = Boolean(openMap[group.id]);
-            return (
-              <li key={group.id} className="border-b border-[#E5E7EB]">
-                <button
-                  type="button"
-                  onClick={() => toggleSection(group.id)}
-                  className={`flex w-full items-center gap-2 px-4 py-3.5 text-left transition hover:bg-white sm:px-6 ${
-                    open ? "bg-white" : "bg-[#FAFAFA]"
-                  }`}
-                  aria-expanded={open}
-                >
-                  <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-[#6B7280] transition-transform ${open ? "" : "-rotate-90"}`}
-                    aria-hidden
-                  />
-                  <span className="text-[14px] font-bold text-[#1A1A1A]">{group.title}</span>
-                  <span className="ml-auto text-[11px] font-medium text-[#9CA3AF]">{group.items.length}</span>
-                </button>
-                {open ? (
-                  <ul className="bg-white pb-1">
-                    {group.items.map((item, i) => (
-                      <li key={item.label}>
-                        <SettingsRow item={item} isLast={i === group.items.length - 1} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </li>
-            );
-          })}
-
-          {session ? (
-            <li className="border-b border-[#E5E7EB]">
-              <button
-                type="button"
-                onClick={() => toggleSection("notifications")}
-                className={`flex w-full items-center gap-2 px-4 py-3.5 text-left transition hover:bg-white sm:px-6 ${
-                  openMap.notifications ? "bg-white" : "bg-[#FAFAFA]"
-                }`}
-                aria-expanded={Boolean(openMap.notifications)}
-              >
-                <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-[#6B7280] transition-transform ${
-                    openMap.notifications ? "" : "-rotate-90"
-                  }`}
-                  aria-hidden
-                />
-                <Bell className="h-4 w-4 text-[#6B7280]" aria-hidden />
-                <span className="text-[14px] font-bold text-[#1A1A1A]">{tx("通知・言語", "Notifications & language")}</span>
-              </button>
-              {openMap.notifications ? (
-                <div className="bg-white">
-                  <NotificationSettings
-                    userId={session.user.id}
-                    email={session.user.email}
-                    variant="embedded"
-                  />
-                </div>
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-4 pb-6 pt-4 sm:px-6">
+        {session ? (
+          <Link
+            href="/profile/edit"
+            className="flex items-center gap-3 rounded-[18px] bg-white p-4 transition active:scale-[0.99]"
+          >
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+            ) : (
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-500 text-xl font-bold text-white">
+                {(displayName || session.user.email || "?").slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[17px] font-bold text-zinc-900">
+                {displayName || tx("名前未設定", "No name")}
+              </p>
+              <p className="truncate text-[13px] text-zinc-500">{session.user.email}</p>
+              {role && ROLE_BADGE[role] ? (
+                <span className="mt-1.5 inline-block rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-700">
+                  {tx(ROLE_BADGE[role][0], ROLE_BADGE[role][1])}
+                </span>
               ) : null}
-            </li>
-          ) : null}
-        </ul>
+            </div>
+            <ChevronRight className="h-5 w-5 shrink-0 text-zinc-400" aria-hidden />
+          </Link>
+        ) : null}
 
-        <WhyRebuildPanel />
+        {session && isAdmin ? (
+          <div className="mt-3">
+            <AppAdminDashboard session={session} language={locale} compact />
+          </div>
+        ) : null}
 
-        <div className="mt-auto space-y-3 px-4 py-5 sm:px-6">
+        <nav aria-label={tx("設定メニュー", "Settings menu")}>
+          {settingsGroups.map((group, gi) => (
+            <section key={group.id}>
+              <h2 className="mx-1 mb-2 mt-5 text-xs font-bold text-zinc-500">{group.title}</h2>
+              <ul className="overflow-hidden rounded-[18px] bg-white">
+                {group.items.map((item, i) => (
+                  <li key={item.label}>
+                    <SettingsRow item={item} isLast={i === group.items.length - 1} />
+                  </li>
+                ))}
+              </ul>
+              {gi === 0 && session ? (
+                <>
+                  <h2 className="mx-1 mb-2 mt-5 text-xs font-bold text-zinc-500">
+                    {tx("通知・言語", "Notifications & language")}
+                  </h2>
+                  <div className="overflow-hidden rounded-[18px] bg-white">
+                    <NotificationSettings userId={session.user.id} email={session.user.email} variant="embedded" />
+                  </div>
+                </>
+              ) : null}
+            </section>
+          ))}
+        </nav>
+
+        <div className="mt-5">
+          <WhyRebuildPanel />
+        </div>
+
+        <div className="mt-auto pt-5">
           {session ? (
             <button
               type="button"
               onClick={() => void signOut()}
-              className="w-full rounded-lg border border-rose-200 bg-rose-50 py-3 text-sm font-bold text-rose-700 transition hover:bg-rose-100 active:scale-[0.99]"
+              className="w-full rounded-[18px] bg-white py-4 text-[15px] font-bold text-rose-600 transition hover:bg-rose-50 active:scale-[0.99]"
             >
               {tx("ログアウト", "Log out")}
             </button>
           ) : null}
-          <p className="text-center text-xs font-medium text-zinc-500">moni v2.0.0</p>
+          <p className="mt-4 text-center text-xs font-medium text-zinc-400">moni v2.0.0</p>
         </div>
-      </nav>
+      </div>
     </div>
   );
 }

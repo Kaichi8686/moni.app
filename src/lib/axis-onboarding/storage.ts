@@ -1,3 +1,4 @@
+import { markLocalStateChanged } from "@/lib/cloudState";
 import { emptyBoard } from "@/lib/axis-onboarding/board";
 import { FORGIVE_OPTIONS } from "@/lib/axis-onboarding/boardData";
 import { emptyRoot, isRootScreen, normalizeRoot, rootAnswersStarted } from "@/lib/axis-onboarding/rootCanvas";
@@ -330,6 +331,7 @@ export function loadBestAxisState(ownerId?: string | null): AxisOnboardingState 
 export function saveAxisState(state: AxisOnboardingState, ownerId?: string | null): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(axisStorageKey(ownerId), JSON.stringify(state));
+  markLocalStateChanged(axisStorageKey(ownerId));
   if (ownerId) {
     window.localStorage.setItem(axisStorageKey(null), JSON.stringify(state));
   }
