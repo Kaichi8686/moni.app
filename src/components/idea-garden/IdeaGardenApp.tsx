@@ -656,7 +656,7 @@ export function IdeaGardenApp({ onImmersiveChange }: Props) {
                 window.location.assign(`/projects?${q.toString()}`);
               }}
             >
-              {tx("このアイデアでプロジェクトを作る", "Start a project from this idea")}
+              {tx("花を咲かせる", "Make it bloom")}
             </DuoButton>
           </div>
         </motion.div>
