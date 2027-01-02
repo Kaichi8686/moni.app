@@ -47,7 +47,7 @@ export function ProfileCard({
   const hasWhy = Boolean(whyText.trim());
 
   return (
-    <article className="relative flex flex-col gap-2.5 rounded-[20px] border border-[#E3E8EF] bg-white px-4 py-3.5 shadow-[0_6px_18px_rgba(27,36,48,0.08)]">
+    <article className="relative flex flex-col gap-4 rounded-[20px] border border-[#E3E8EF] bg-white px-5 py-5 shadow-[0_6px_18px_rgba(27,36,48,0.08)]">
       <span
         className="absolute right-5 top-0 h-9 w-[22px]"
         style={{ background: ACCENT, clipPath: "polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)" }}
@@ -63,11 +63,11 @@ export function ProfileCard({
       </div>
 
       <div>
-        <p className="text-[10px] tracking-[0.3em]" style={{ color: ACCENT_TEXT }}>
+        <p className="text-[11px] font-bold tracking-[0.2em]" style={{ color: ACCENT_TEXT }}>
           MY WHY
         </p>
         {hasWhy ? (
-          <p className="mt-1 font-[family-name:var(--font-profile-why),serif] text-[17px] leading-[1.55] text-[#1B2430]">
+          <p className="mt-1.5 font-[family-name:var(--font-profile-why),serif] text-[18px] leading-[1.55] text-[#1B2430]">
             「{whyText}」
           </p>
         ) : isOwnProfile ? (

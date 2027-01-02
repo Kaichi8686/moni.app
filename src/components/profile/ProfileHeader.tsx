@@ -39,12 +39,12 @@ const headerBtn =
   "inline-flex min-h-[44px] items-center justify-center rounded-md px-4 text-[14px] font-semibold transition";
 
 function TagList({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap gap-1.5">{children}</div>;
+  return <div className="flex flex-wrap gap-2">{children}</div>;
 }
 
 function TagChip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-[#d5dbe3] bg-[#F3F5F7] px-2.5 py-1 text-[12px] font-medium text-[#1F3A5F]">
+    <span className="inline-flex items-center rounded-full bg-[#EEF2F7] px-3 py-1 text-[13px] font-medium leading-5 text-[#1F3A5F]">
       {children}
     </span>
   );
@@ -64,7 +64,7 @@ function UnsetLink({ label }: { label: string }) {
 function DetailBlock({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <p className="mb-1.5 text-[12px] font-medium tracking-wide text-[#6b7785]">{title}</p>
+      <p className="mb-2 text-[12px] font-bold tracking-wide text-[#5B6675]">{title}</p>
       {children}
     </div>
   );
@@ -196,7 +196,7 @@ export function ProfileHeader({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[960px] px-4 pt-3 pb-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[960px] px-4 pt-3 pb-32 sm:px-6">
       <div className="mx-auto flex w-full max-w-[480px] flex-col gap-2.5">
         <ProfileCard
           displayName={profile.displayName}
@@ -205,9 +205,9 @@ export function ProfileHeader({
           whyText={why.text}
           isOwnProfile={isOwnProfile}
         >
-          <div className="border-t border-[#EEF1F5] pt-2.5">
+          <div className="border-t border-[#EEF1F5] pt-4">
           {bio ? (
-            <p className="whitespace-pre-wrap text-[13px] leading-[1.65] text-[#243140]">{bio}</p>
+            <p className="whitespace-pre-wrap text-[15px] leading-[1.75] text-[#1B2430]">{bio}</p>
           ) : isOwnProfile ? (
             <div>
               <UnsetLink label={tx("自己紹介", "Bio")} />
@@ -219,21 +219,20 @@ export function ProfileHeader({
           )}
 
           {facts.length ? (
-            <p className="mt-1 text-[12px] text-[#6b7785]">{facts.join(" · ")}</p>
+            <p className="mt-2 text-[13px] text-[#6b7785]">{facts.join(" · ")}</p>
           ) : null}
 
 
           {filledTags.length ? (
-            <div className="mt-2 flex flex-col gap-1.5">
+            <div className="mt-4 flex flex-col gap-3.5 border-t border-[#EEF1F5] pt-4">
               {filledTags.map((item) => (
-                <div key={item.key} className="flex items-start gap-2">
-                  <span className="w-[72px] shrink-0 pt-1 text-[11px] text-[#6b7785]">{item.title}</span>
-                  <div className="min-w-0 flex-1">{item.body}</div>
-                </div>
+                <DetailBlock key={item.key} title={item.title}>
+                  {item.body}
+                </DetailBlock>
               ))}
             </div>
           ) : null}
-          <div className="mt-1 flex flex-wrap items-center gap-x-4">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4">
             {website ? (
               <a
                 href={website.startsWith("http") ? website : `https://${website}`}

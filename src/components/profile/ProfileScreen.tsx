@@ -18,6 +18,7 @@ import {
   loadFollowList,
   loadProfileView,
 } from "@/lib/profile/profileData";
+import { pullCloudState } from "@/lib/cloudState";
 import { loadOwnProfileWhy, type ProfileWhy } from "@/lib/profile/loadProfileWhy";
 import type { ProfileView } from "@/lib/profile/types";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -66,7 +67,13 @@ export function ProfileScreen({ userId: propUserId }: Props) {
           setError(tx("プロフィールが見つかりません", "Profile not found"));
           return;
         }
-        setWhy(uid === targetId ? loadOwnProfileWhy(targetId) : { text: "", confirmedAt: null });
+        if (uid === targetId) {
+          // 別端末（PCなど）で書いた WHY をクラウドから取り込んでから読む
+          await pullCloudState(targetId);
+          setWhy(loadOwnProfileWhy(targetId));
+        } else {
+          setWhy({ text: "", confirmedAt: null });
+        }
         setProfile(view);
         const gam = await loadProfileGamification(supabase, targetId);
         setActivity({ streak: gam.activityStreak, log: gam.activityLog });
